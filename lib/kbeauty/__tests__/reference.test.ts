@@ -40,10 +40,10 @@ import { BASES, LONG_RUN_FROM } from "../tradeCodes";
 import { exportsViews } from "../boardTabs";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
 import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
-import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_SCOPE_EXCLUDES, UNIT_VALUE_LIMIT, UNIT_VALUE_NOT_PRICE, US_KG_FROM, WEIGHT_ROW_LABEL, fellReadsAs } from "../importRules";
+import { AU_THRESHOLD, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, NFDH_ATTRIBUTION, UNIT_VALUE_LIMIT, UNIT_VALUE_NOT_PRICE, US_KG_FROM, WEIGHT_ROW_LABEL, fellReadsAs } from "../importRules";
 import { IMPORT_MARKETS, buildImportPayload, buildMarketView, marketDecl } from "../importShare";
 import { AMAZON_ROW_LABEL } from "../importShelf";
-import { censusFixtureRows, censusHs10FixtureName, estatFixtureName, importFixtureRows, readImportFixture } from "../fixtures/importFixture";
+import { censusFixtureRows, censusHs10FixtureName, estatFixtureName, importFixtureRows, nfdhFixtureQuarters, readImportFixture } from "../fixtures/importFixture";
 import { SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "../overview";
 import { WINDOW_OK_DAYS } from "../history";
 import { KRX_CLOSED_BY_KST_MINUTES } from "../equityIndex";
@@ -579,7 +579,7 @@ describe("About the data", () => {
     expect(imports.cadence).toContain("cached for six hours, and a copy up to a day older may be shown while it refreshes");
     // Why the EU-27 starts in Jan 2021, not at the UK's exit in Feb 2020: until the transition ended its trade was recorded as intra-EU.
     expect(imports.measures).toContain(
-      "(Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from Jan 2010, the first month the Census Bureau's API carries)",
+      "(Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from Jan 2010, the first month the Census Bureau's API carries; Australia from Nov 2005, the first month after the ABS raised the value below which imports are left out to A$1,000, its 12-month windows from Jul 2020, where its months start)",
     );
     // The scope is make-up and skin-care — never "beauty", which reads as all cosmetics — and what HS 3304
     // leaves out is ONE sentence, printed under the view's header and in the measures. It names no sheet-mask
@@ -594,16 +594,21 @@ describe("About the data", () => {
     expect(panel).toContain("Korea’s share · Make-up &amp; skin-care (HS 3304)");
     expect(panel).toMatch(/<p className="[^"]*">\{IMPORT_SCOPE_EXCLUDES\}<\/p>/);
     // Each importer's own production is outside its share — Japan's of Japan's, the EU-27's of every member's (France leads Japan's block).
+    // Australia's re-imports (goods of Australian origin returned) are in its total, so its line says so.
     expect(imports.limits).toContain(
-      "A share of imports, not of the market: Japan's imports leave out goods made in Japan, the EU-27's leave out goods made in any EU member, and US imports leave out goods made in the US.",
+      "A share of imports, not of the market: Japan's imports leave out goods made in Japan, the EU-27's leave out goods made in any EU member, US imports leave out goods made in the US, and Australia's leave out goods made in Australia, but for the few it re-imports.",
     );
-    expect(panel).toContain("Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member; US imports leave out goods made in the US.");
+    expect(panel.replace(/\s+/g, " ")).toContain(
+      "Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member; US imports leave out goods made in the US; Australia’s leave out goods made in Australia, but for the few it re-imports.",
+    );
     expect(panel).not.toMatch(/goods made in Japan or in the EU|Japan’s share leaves out/);
     // Per line of a declaration, not per item: "per item" reads as per article, and nearly every cosmetic is under ¥200,000.
     expect(panel.replace(/\s+/g, " ")).toContain("Japan leaves out goods of ¥200,000 or less per line of a customs declaration (one statistical code), such as most cross-border e-commerce parcels;");
     expect(panel).not.toMatch(/per item/);
     // Japan's Jan 2015 is where the stored series starts — no break, unlike the EU-27's: one clause each, by semicolons.
-    expect(panel).toContain("Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition; the US from Jan 2010; and never across");
+    expect(panel.replace(/\s+/g, " ")).toContain(
+      "Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition; the US from Jan 2010; Australia from {monthLabel(IMPORT_FIRST_MONTH.AU)}, after its threshold last changed, with its 12-month windows from Jul 2020, where its months start; and never across",
+    );
     // The United Kingdom's statistics are by country of dispatch (HMRC: "For goods entering the UK, country data is based
     // on the country of dispatch"); there is no regular origin release — the 2024 one was ad hoc — so the line no longer
     // says "origin figures come only in an annual release". HMRC HOLDS the origin (a declaration field) but does not
@@ -654,7 +659,7 @@ describe("About the data", () => {
 
   it("states the US source as the Census Bureau's terms ask — its notice word for word, in the Reference, the Method and the US block", () => {
     const imports = ABOUT_THE_DATA.find((s) => s.id === "imports")!;
-    expect(imports.name).toBe("Importers' trade statistics — Japan, the EU-27 and the US");
+    expect(imports.name).toBe("Importers' trade statistics — Japan, the EU-27, the US and Australia");
     expect(CENSUS_NOTICE).toBe("This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.");
     // Where the origin cannot be determined the Census Bureau credits the country of shipment (Guide, sec2); Japan books such goods to "Unknown".
     expect(imports.measures).toContain(
@@ -693,8 +698,52 @@ describe("About the data", () => {
     expect(panel.replace(/\s+/g, " ")).toContain(`${threshold} ${deMinimis}`.replace(/'/g, "’"));
     for (const text of [panel, ...imports.limits]) expect(text).not.toMatch(/since then it does|the rise shows|did not (record|include)[^.;]* at all|The US did not record|at either date/i);
     expect(imports.leavesOut.join(" ")).toContain("The Census Bureau's country groupings (the EU, the OECD, the continents and others) are not read.");
-    expect(panel).toContain("the US from Jan 2010; and never across");
+    expect(panel).toContain("the US from Jan 2010; Australia");
     expect(panel).toContain("Why these markets → Reference");
+  });
+
+  it("states Australia as its source and the code have it — the ABS's attribution word for word, SITC 553.20 for HS 3304, its threshold, its quarters, and what its block leaves out", () => {
+    const imports = ABOUT_THE_DATA.find((s) => s.id === "imports")!;
+    const panel = read("components/kbeauty/ImportSharePanel.tsx");
+    const flat = panel.replace(/\s+/g, " ");
+    // The attribution the ABS's conditions and the licence ask for: in the Reference, the Method (a line of its own) and the block.
+    expect(NFDH_ATTRIBUTION).toBe(
+      "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU / CC BY 4.0.",
+    );
+    expect(imports.measures).toContain(NFDH_ATTRIBUTION);
+    expect(panel).toContain('<p className="text-text-dim">{NFDH_ATTRIBUTION}</p>');
+    const view = buildImportPayload({ rows: importFixtureRows(), quarters: nfdhFixtureQuarters(), now: new Date("2026-10-19T00:00:00Z"), source: "fixture", provisioned: false });
+    expect(view.markets.find((m) => m.reporter === "AU")!.notice!.startsWith(NFDH_ATTRIBUTION)).toBe(true);
+    // Not HS data: the face says SITC 553.20 is HS 3304's heading, the Reference that the match is the wording and the ABS's coding.
+    expect(imports.measures).toContain("coded in SITC, not HS: subgroup 553.20, whose heading is HS 3304's word for word.");
+    expect(flat).toContain("They are coded in SITC, not HS: subgroup 553.20, whose heading is HS 3304’s.");
+    expect(imports.limits).toContain(
+      "Australia's figures are SITC subgroup 553.20, not an HS line: the ABS files carry no HS code, so the match to HS 3304 is the two headings' identical wording, and the ABS's own coding of goods to it.",
+    );
+    // Its like-for-like start: the first month after the threshold rose to A$1,000 (ABS 5439.0, Jun 2015 Quality Declaration).
+    expect(IMPORT_FIRST_MONTH.AU).toBe("2005-11");
+    expect(imports.limits[imports.limits.indexOf(AU_THRESHOLD) - 1]).toMatch(/^US trade statistics did not include duty-free parcels/);
+    expect(AU_THRESHOLD).toBe(
+      "Australia leaves out imports valued under A$1,000 (A$250 before Nov 2005), for which customs needs no declaration — more declarations than those counted, though under 1% of all import value; they are in neither Korea's figure nor the total.",
+    );
+    expect(panel).toContain(`{AU_THRESHOLD.replace(/'/g, "’")}`);
+    // Its months and quarters: the cadence from the data, never a month written by hand; the quarters for calendar years only.
+    expect(imports.cadence).toContain("the block's window ends with the newest month the file holds");
+    expect(imports.cadence).toContain("(Australia's file at 21:30 KST, downloaded only when it has changed)");
+    expect([imports.measures, imports.cadence, ...imports.limits, ...imports.leavesOut].join(" ")).not.toMatch(/Apr 2026|7 Jul 2026/);
+    expect(imports.leavesOut).toContain(
+      "Australia before Jul 2020: its history is by calendar quarter, so it gives calendar years only — no 12-month window, and no change in share, reaches before its months start; 2005, a half year, is not drawn.",
+    );
+    // Weight: incomplete, not unpublished — the files have a weight column; and no Amazon store read for Australia.
+    expect(imports.leavesOut).toContain(
+      "Value and weight for Australia: its files carry a weight, but an incomplete one — many rows with a value weigh nothing and most give no quantity — so none is read, and its block has no such row.",
+    );
+    expect([imports.measures, ...imports.limits, ...imports.leavesOut].join(" ")).not.toMatch(/Australia[^.]*(not published|publishes no weight)/);
+    expect(imports.leavesOut).toContain("Amazon top 100 for Australia: the board reads no Amazon Australia store, so its block has no Amazon line.");
+    expect(IMPORT_AMAZON_STORES.AU).toEqual([]);
+    // Re-imports count in the total, never ranked.
+    expect(imports.leavesOut.join(" ")).toContain("Australia's re-imports and unknown-country codes count in the total but are never ranked or named.");
+    expect(flat).toContain("and Australia’s re-imports count in the total but are never ranked.");
   });
 
   it("states Korea's share's new rows once — the long-run share, the shares that fell and the Amazon row — from the constants that decide them", () => {
@@ -717,7 +766,7 @@ describe("About the data", () => {
     expect(imports.measures).toContain(
       "Amazon top 100: K-brand slots in the board's own Beauty top-100 read (Amazon best-seller ladders) — Japan's store for Japan; Germany's, France's and Spain's stores for the EU-27; the US's store for the US — each store on its own line: the mean over the days read in the 7 days to its newest read day, with their number when fewer.",
     );
-    expect(IMPORT_AMAZON_STORES).toEqual({ JP: ["JP"], EU27: ["DE", "FR", "ES"], US: ["US"] });
+    expect(IMPORT_AMAZON_STORES).toEqual({ JP: ["JP"], EU27: ["DE", "FR", "ES"], US: ["US"], AU: [] });
     // The view's header says the two bases once, and its Limit that nothing here is set against Korea's export figures.
     const panel = read("components/kbeauty/ImportSharePanel.tsx").replace(/\s+/g, " ");
     expect(panel).toContain("Korean-origin goods: made in Korea, not necessarily a Korean brand; K-brands made abroad are not counted. The Amazon rows count K-brands, wherever made.");
@@ -810,7 +859,13 @@ describe("About the data", () => {
       "A value or a value per kg in yen, euros or dollars: the value-and-weight row gives growth rates and shares only, since a level set beside another origin's or another market's would compare different products, and between markets different currencies and valuation bases.",
     );
     const view = buildImportPayload({ rows: importFixtureRows(), now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
-    expect(view.markets.every((m) => m.weight)).toBe(true);
+    // Every block but Australia's, whose weight is never read (its own leaves-out line, below).
+    expect(view.markets.map((m) => [m.reporter, Boolean(m.weight)])).toEqual([
+      ["JP", true],
+      ["EU27", true],
+      ["US", true],
+      ["AU", false],
+    ]);
     expect(JSON.stringify(view.markets.map((m) => m.weight))).not.toMatch(/"kg"|"value"|¥|€|\$/);
     // "Price" only to say what value per kg is not; never premium, repricing, discounting, tariffs or transfer prices.
     const weightLines = [imports.measures, UNIT_VALUE_LIMIT, left, ...imports.leavesOut.filter((l) => l.startsWith("A value or a value per kg"))];
@@ -876,7 +931,7 @@ describe("About the data", () => {
     const imports = ABOUT_THE_DATA.find((s) => s.id === "imports")!;
     const line = (start: string) => imports.leavesOut.find((l) => l.startsWith(start))!;
     // The UK: no block is declared for it.
-    expect(IMPORT_MARKETS.map((m) => m.reporter)).toEqual(["JP", "EU27", "US"]);
+    expect(IMPORT_MARKETS.map((m) => m.reporter)).toEqual(["JP", "EU27", "US", "AU"]);
     expect(line("The United Kingdom:")).toContain("to the country they were dispatched from, not where they were made");
     // EU members: the EU-27 is one block, from the extra-EU aggregate.
     expect(IMPORT_MARKETS.filter((m) => m.source === "comext").map((m) => m.reporter)).toEqual(["EU27"]);

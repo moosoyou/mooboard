@@ -1,11 +1,11 @@
-import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, CENSUS_TOTAL, COMEXT_EXTRA, COMEXT_SUM_TOLERANCE, COMEXT_UK_SPLIT, censusKind, comextBanked } from "./importCodes";
+import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, CENSUS_TOTAL, COMEXT_EXTRA, COMEXT_SUM_TOLERANCE, COMEXT_UK_SPLIT, NFDH_KOREA, NFDH_KOREA_NAME, censusKind, comextBanked, nfdhKind } from "./importCodes";
 import { US_KG_FROM } from "./importRules";
-import { makePeriod, type Period } from "./tradePeriods";
+import { addMonths, makePeriod, type Period } from "./tradePeriods";
 
 /**
- * The three sources of the import-share view, and their parsers. No scraping
- * of an interactive page: each is a public file or a public API answer. Japan
- * and the EU-27 are keyless; the US needs a free Census API key
+ * The four sources of the import-share view, and their parsers. No scraping
+ * of an interactive page: each is a public file or a public API answer. Japan,
+ * the EU-27 and Australia are keyless; the US needs a free Census API key
  * (CENSUS_API_KEY), sent on every query and never written anywhere else.
  *
  *  · JAPAN — Ministry of Finance trade statistics, published on e-Stat as
@@ -24,12 +24,21 @@ import { makePeriod, type Period } from "./tradePeriods";
  *    general imports at CIF value (GEN_CIF_MO), every country of origin and
  *    the total (SUMMARY_LVL=DET), monthly from Jan 2010; and, for weight, a
  *    second call per year from 2020 at HS10 (the API has no quantity at HS4).
+ *  · AUSTRALIA — the ABS's international merchandise trade, imports, as the
+ *    National Freight Data Hub (Department of Infrastructure) republishes it:
+ *    two ZIP files, one CSV each — monthly from Jul 2020, replaced whole at each
+ *    update, and quarterly for Jul 2005 – Jun 2020, frozen — one row per
+ *    origin, port pair, mode and state, in SITC, with no HS code: subgroup
+ *    553.20 is HS 3304's heading word for word (NFDH_COMMODITY). Read from the
+ *    ZIP's central directory with byte ranges and inflated as a stream
+ *    (importNfdh.ts); FOB value in Australian dollars.
  *
  * WHAT A PARSER RETURNS. The 3304 value per origin and month, for the months
  * the file says are PUBLISHED, in the importer's own currency (yen; euros;
- * dollars) — and, when weight is asked for (`kg: true`), its kilograms from
- * the same file or call: a number, or null where the importer publishes none
- * (the US before Jan 2020; a Comext cell with a value and no quantity). No
+ * dollars; Australian dollars) — and, when weight is asked for (`kg: true`),
+ * its kilograms from the same file or call: a number, or null where the
+ * importer publishes none (the US before Jan 2020; a Comext cell with a value
+ * and no quantity; Australia always — below). No
  * other heading and no other quantity is kept. Without `kg` a parser reads
  * and checks exactly what it did before weight was added, and its cells
  * carry no `kg` at all: the refresh asks for weight only once the store has
@@ -59,8 +68,8 @@ export const IMPORT_USER_AGENT = "Mooboard/1.0 (+https://mooboard.xyz; monthly i
 /** At least this long between two calls to the same host. */
 export const IMPORT_CALL_GAP_MS = 2_000;
 
-export type ImportReporter = "JP" | "EU27" | "US";
-export type ImportSourceId = "estat" | "comext" | "census";
+export type ImportReporter = "JP" | "EU27" | "US" | "AU";
+export type ImportSourceId = "estat" | "comext" | "census" | "nfdh";
 
 /** One origin's HS 3304 imports in one month, in the importer's currency. */
 export interface ImportCell {
@@ -725,4 +734,254 @@ export function withCensusKg(
     missing,
     zeroKg,
   };
+}
+
+/* ── Australia: the ABS's import files, on the National Freight Data Hub ── */
+
+/** The dataset's catalogue page (CKAN id b30acf6d-c176-4cd4-b122-8ff2c35c27ce, publisher ABS, organisation nfdh). */
+export const NFDH_DATASET_URL = "https://catalogue.data.infrastructure.gov.au/dataset/abs-data-for-international-merchandise-trade";
+/** The monthly imports file: one ZIP, one entry (imports.csv, ~4.4 GB), Jul 2020 on; replaced whole at each update. */
+export const NFDH_MONTHLY_URL = "https://aueprod01ckanstg.blob.core.windows.net/public-catalogue/public/82d5fb9d-61ae-4ddd-873b-5c9501b6b743/imports.csv.zip";
+/** The quarterly imports file: one ZIP (qtr_imports.csv, ~1.6 GB, and its decode files), Jul 2005 – Jun 2020; frozen (last replaced 24 Nov 2022). */
+export const NFDH_QUARTERLY_URL = "https://aueprod01ckanstg.blob.core.windows.net/public-catalogue/3296c1a6d5d6d070c97a56c2e839bbd00e1e8d3f_data/imports_qtrs_july_2005_June_2020.zip";
+export const NFDH_MONTHLY_ENTRY = "imports.csv";
+export const NFDH_QUARTERLY_ENTRY = "qtr_imports.csv";
+
+/**
+ * The SITC subgroup read, and the monthly file's heading for it. SITC 553.20
+ * is "Beauty or make-up preparations for the care of the skin (excl.
+ * medicaments) including sunscreen or suntan preparations; manicure or
+ * pedicure preparations" — HS 3304's heading, matched one to one (the files
+ * carry no HS code). A file whose 55320 rows name anything else has changed:
+ * layout_changed, so the code is looked at before it is read as HS 3304.
+ */
+export const NFDH_COMMODITY = "55320";
+export const NFDH_COMMODITY_TEXT =
+  "Beauty or make-up preparations for the care of the skin (excl. medicaments) including sunscreen or suntan preparations; manicure or pedicure preparations (excl. soaps)";
+
+/** The monthly file's columns, exactly (verified on the file of 7 Jul 2026). */
+export const NFDH_MONTHLY_HEADER = [
+  "month", "mode", "mode_description", "commodity_code", "commodity_description", "ausport_code", "ausport_description", "osport_code",
+  "osport_description", "state", "country_code", "country_description", "weight", "valuefob", "valuecif", "unit_quantity", "quantity",
+] as const;
+/** The quarterly file's columns, exactly: codes only (verified on the file of 24 Nov 2022). */
+export const NFDH_QUARTERLY_HEADER = [
+  "quarter", "mode", "commodity_code", "ausport_code", "osport_code", "state_code", "country_code", "weight", "valuefob", "valuecif", "unit_quantity", "quantity",
+] as const;
+
+/**
+ * The bytes a 553.20 row always holds, quoted as both files quote their codes
+ * (`…,"55320",…`): the stream (importNfdh.ts) hands the parser only the lines
+ * that hold them, so 15 million rows of other goods are never split into
+ * fields. A file that stopped quoting its codes would hand over none, and the
+ * parser says so (layout_changed).
+ */
+export const NFDH_LINE_NEEDLE = `,"${NFDH_COMMODITY}",`;
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** A calendar quarter as stored in kb_import_qtr: "2019-Q1". */
+export type Quarter = string;
+
+/** One origin's 553.20 imports in one calendar quarter, in Australian dollars (the quarterly file). */
+export interface ImportQtrCell {
+  partner: string;
+  quarter: Quarter;
+  value: number;
+}
+
+export type QtrParseResult = { ok: true; cells: ImportQtrCell[]; published: Quarter[] } | { ok: false; status: "layout_changed"; reason: string };
+
+/**
+ * One CSV line's fields — quoted fields may hold commas (the commodity
+ * descriptions do) and doubled quotes. Null for a line that is not CSV (an
+ * unclosed quote, or anything but a comma after a closing one).
+ */
+export function csvFields(line: string): string[] | null {
+  const out: string[] = [];
+  let i = 0;
+  for (;;) {
+    if (line[i] === '"') {
+      let v = "";
+      i++;
+      for (;;) {
+        const q = line.indexOf('"', i);
+        if (q < 0) return null;
+        v += line.slice(i, q);
+        if (line[q + 1] === '"') {
+          v += '"';
+          i = q + 2;
+          continue;
+        }
+        i = q + 1;
+        break;
+      }
+      out.push(v);
+    } else {
+      const c = line.indexOf(",", i);
+      const end = c < 0 ? line.length : c;
+      out.push(line.slice(i, end));
+      i = end;
+    }
+    if (i >= line.length) return out;
+    if (line[i] !== ",") return null;
+    i++;
+  }
+}
+
+/** Australian dollars to the cent, without binary-fraction noise from summing (the quarterly file's values are single-precision floats). */
+function cents(x: number): number {
+  return Math.round(x * 100) / 100;
+}
+
+/** "June 2025" → "2025-06"; null for anything else. */
+export function nfdhMonth(text: string): Period | null {
+  const m = /^([A-Z][a-z]+) (\d{4})$/.exec(text);
+  const k = m ? MONTH_NAMES.indexOf(m[1]) : -1;
+  return m && k >= 0 ? makePeriod(Number(m[2]), k + 1) : null;
+}
+
+/** "20191" (the file's calendar-quarter code: 2019, March quarter) → "2019-Q1"; null for anything else. */
+export function nfdhQuarter(code: string): Quarter | null {
+  const m = /^(\d{4})([1-4])$/.exec(code);
+  return m ? `${m[1]}-Q${m[2]}` : null;
+}
+
+/** The quarter after `q`: "2019-Q4" → "2020-Q1". */
+export function nextQuarter(q: Quarter): Quarter {
+  const y = Number(q.slice(0, 4));
+  const n = Number(q.slice(6));
+  return n === 4 ? `${y + 1}-Q1` : `${y}-Q${n + 1}`;
+}
+
+/**
+ * A parser for one NFDH import file, fed line by line — the header first,
+ * then each row (or only the rows holding NFDH_LINE_NEEDLE: the stream's
+ * filter; any other line is ignored here too) — so a 4 GB file is never held
+ * whole. `line` answers a reason to stop (layout_changed), or null.
+ *
+ *  · The header must be the file's columns exactly (NFDH_MONTHLY_HEADER,
+ *    NFDH_QUARTERLY_HEADER).
+ *  · Every 553.20 row: all its fields; a period of the file's kind ("June
+ *    2025"; "20191"); the monthly file's commodity text exactly
+ *    NFDH_COMMODITY_TEXT; a country code of 2–5 capitals, never an aggregate
+ *    (importCodes.NFDH_AGGREGATES — it would count its members twice), and
+ *    RKOR named "Korea, Republic of (South)" wherever the file names it; an FOB
+ *    value that is a non-negative number.
+ *  · Rows are summed per country of origin and period (each row is one
+ *    origin's goods through one port pair, mode and state: the overseas port
+ *    is where the goods were loaded, never the origin), to the cent.
+ *  · A period counts as PUBLISHED when it has a 553.20 row; the published
+ *    periods must run without a gap, and there must be some.
+ *  · Weight is not read: the files' `weight` (tonnes) and `quantity` (kg)
+ *    columns are incomplete — many 553.20 rows with a value carry weight 0, and
+ *    quantity is "Not Recorded" in most — so with `kg` every cell's weight is
+ *    null (none), never a figure built on part of the rows.
+ */
+export interface NfdhParser<R> {
+  header(line: string): string | null;
+  line(line: string): string | null;
+  done(): R;
+}
+
+function nfdhParser<R>(
+  kind: "monthly" | "quarterly",
+  finish: (sums: Map<string, number>, periods: Set<string>) => R,
+): NfdhParser<R> {
+  const head = kind === "monthly" ? NFDH_MONTHLY_HEADER : NFDH_QUARTERLY_HEADER;
+  const at = (name: string) => (head as readonly string[]).indexOf(name);
+  const iPeriod = 0;
+  const iCode = at("commodity_code");
+  const iCountry = at("country_code");
+  const iFob = at("valuefob");
+  const iText = kind === "monthly" ? at("commodity_description") : -1;
+  const iName = kind === "monthly" ? at("country_description") : -1;
+  const sums = new Map<string, number>();
+  const periods = new Set<string>();
+  let rows = 0;
+  let headed = false;
+  let failed: string | null = null;
+  const fail = (reason: string) => (failed ??= reason);
+  return {
+    header(line) {
+      const h = csvFields(line.replace(/^﻿/, "").replace(/\r$/, ""));
+      headed = true;
+      if (!h || h.join(",") !== head.join(",")) return fail(`unexpected ${kind} header: ${line.slice(0, 200)}`);
+      return null;
+    },
+    line(raw) {
+      if (failed) return failed;
+      if (!headed) return fail("no header line");
+      const line = raw.replace(/\r$/, "");
+      if (!line.includes(NFDH_LINE_NEEDLE)) return null;
+      const r = csvFields(line);
+      // Every line holding the needle must be a whole row; one whose needle is in another column (a port code) is then skipped.
+      if (!r || r.length !== head.length) return fail(`a line holding ${NFDH_LINE_NEEDLE} is not ${head.length} CSV fields: ${line.slice(0, 120)}`);
+      if (r[iCode] !== NFDH_COMMODITY) return null;
+      rows++;
+      const period = kind === "monthly" ? nfdhMonth(r[iPeriod]) : nfdhQuarter(r[iPeriod]);
+      if (!period) return fail(`${kind} period "${r[iPeriod]}" is not one this parser knows`);
+      if (kind === "monthly" && r[iText] !== NFDH_COMMODITY_TEXT) return fail(`${NFDH_COMMODITY} is described as "${r[iText].slice(0, 160)}", not HS 3304's heading`);
+      const code = r[iCountry];
+      if (!/^[A-Z]{2,5}$/.test(code) || nfdhKind(code) === "aggregate") return fail(`country code "${code}" (${period}) is not a single origin`);
+      if (kind === "monthly" && code === NFDH_KOREA && r[iName] !== NFDH_KOREA_NAME) return fail(`code ${NFDH_KOREA} is "${r[iName]}", not ${NFDH_KOREA_NAME}`);
+      const raw$ = r[iFob];
+      if (!/^\d+(\.\d+)?$/.test(raw$)) return fail(`${period} ${code}: FOB value "${raw$}" is not a non-negative number`);
+      periods.add(period);
+      const key = `${code}|${period}`;
+      sums.set(key, (sums.get(key) ?? 0) + Number(raw$));
+      return null;
+    },
+    done() {
+      if (failed) return { ok: false, status: "layout_changed", reason: failed } as R;
+      if (!headed) return { ok: false, status: "layout_changed", reason: "the file is empty" } as R;
+      if (!rows) return { ok: false, status: "layout_changed", reason: `no ${NFDH_COMMODITY} row (the stream looks for ${NFDH_LINE_NEEDLE})` } as R;
+      return finish(sums, periods);
+    },
+  };
+}
+
+/** The monthly file's parser: Australia's 553.20 imports per origin and month, FOB, in Australian dollars. */
+export function nfdhMonthlyParser(opts: ParseOptions = {}): NfdhParser<ParseResult> {
+  return nfdhParser<ParseResult>("monthly", (sums, periods) => {
+    const published = [...periods].sort();
+    for (let k = 1; k < published.length; k++) {
+      if (published[k] !== addMonths(published[k - 1], 1)) return { ok: false, status: "layout_changed", reason: `published months have a gap: ${published[k - 1]} → ${published[k]}` };
+    }
+    const cells: ImportCell[] = [];
+    for (const [key, v] of sums) {
+      const [partner, period] = key.split("|");
+      const value = cents(v);
+      if (value > 0) cells.push(opts.kg ? { partner, period, value, kg: null } : { partner, period, value });
+    }
+    cells.sort((a, b) => a.period.localeCompare(b.period) || a.partner.localeCompare(b.partner));
+    return { ok: true, cells, published };
+  });
+}
+
+/** The quarterly file's parser: Australia's 553.20 imports per origin and calendar quarter, FOB, in Australian dollars. */
+export function nfdhQuarterlyParser(): NfdhParser<QtrParseResult> {
+  return nfdhParser<QtrParseResult>("quarterly", (sums, periods) => {
+    const published = [...periods].sort();
+    for (let k = 1; k < published.length; k++) {
+      if (published[k] !== nextQuarter(published[k - 1])) return { ok: false, status: "layout_changed", reason: `published quarters have a gap: ${published[k - 1]} → ${published[k]}` };
+    }
+    const cells: ImportQtrCell[] = [];
+    for (const [key, v] of sums) {
+      const [partner, quarter] = key.split("|");
+      const value = cents(v);
+      if (value > 0) cells.push({ partner, quarter, value });
+    }
+    cells.sort((a, b) => a.quarter.localeCompare(b.quarter) || a.partner.localeCompare(b.partner));
+    return { ok: true, cells, published };
+  });
+}
+
+/** A whole file's text through a parser — the tests' and the fixture's way in; the refresh streams instead (importNfdh.ts). */
+export function parseNfdhText<R>(text: string, parser: NfdhParser<R>): R {
+  const lines = text.split("\n");
+  const first = lines.shift() ?? "";
+  if (first.length) parser.header(first);
+  for (const l of lines) if (l.length) parser.line(l);
+  return parser.done();
 }

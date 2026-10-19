@@ -258,6 +258,7 @@ never reach the browser. Display timezone is **KST**.
 | [e-Stat](https://www.e-stat.go.jp) (Japan's Ministry of Finance trade statistics) | Japan's imports by country of origin, HS 3304, monthly since 2015, for Exports · Share of imports | public CSV files, keyless (Government of Japan Standard Terms of Use 2.0) |
 | [Eurostat Comext](https://ec.europa.eu/eurostat/comext/) (DS-045409) | EU-27 imports from outside the EU by country of origin, HS 3304, monthly since 2021, for Exports · Share of imports | public SDMX API, keyless (© European Union) |
 | [US Census Bureau](https://www.census.gov/data/developers/data-sets/international-trade.html) international trade API (`timeseries/intltrade/imports/hs`) | US general imports by country of origin, HS 3304, CIF value, monthly since 2010, for Exports · Share of imports | public API with a free key (`CENSUS_API_KEY`); "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau." |
+| [National Freight Data Hub](https://catalogue.data.infrastructure.gov.au/dataset/abs-data-for-international-merchandise-trade) (Australian Bureau of Statistics international merchandise trade, republished) | Australia's imports by country of origin, SITC 553.20 (HS 3304's heading; the files carry no HS code), FOB value in AUD — monthly since Jul 2020, quarterly Jul 2005 – Jun 2020 — for Exports · Share of imports | two public ZIP files, keyless, read by byte range and streamed (~450 MB and ~420 MB); "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU / CC BY 4.0." |
 | [Twelve Data](https://twelvedata.com) | **no longer used** — the original US candle source, retired when charts moved to the in-house engine on Yahoo / Hyperliquid (June 2026); nothing reads `TWELVEDATA_API_KEY` | — |
 
 **Where your data lives**
@@ -339,7 +340,9 @@ K-Beauty Amazon shelf (daily, 07:00 KST), pipeline snapshots (daily,
 window after Korea Customs' release around the 15th) and K-Beauty import
 shares (21:00 KST on the 1st, 8th, 15th and 22nd; Japan's e-Stat files and
 Eurostat Comext, both keyless, and the US Census Bureau's API, with a free
-key) — run on a schedule, each guarded by a shared secret.
+key; Australia's NFDH file in a run of its own at 21:30 KST, `?source=nfdh`,
+downloaded only when its ZIP entry has changed) — run on a schedule, each
+guarded by a shared secret.
 
 **Environment variables**
 
@@ -414,6 +417,12 @@ runner, and only some have their DDL in the repo:
   main reads only Japan and the EU-27, so US rows stored first stay unseen
   until the merge, while a merge first would name the US in the view's Method
   with no US block (and the weekly cron reads only the last two years)
+- `scripts/kbeauty-imports-koreas-share.sql` — adds `kb_import_obs.kg`
+  (weight), widens the checks to Australia (source `nfdh`, reporter `AU`,
+  currency `AUD`) and creates `kb_import_qtr` (Australia's quarterly history,
+  kept apart from the months); then `npm run backfill:kb-imports -- --only au`
+  fills Australia from both NFDH files (about 3,800 monthly and 3,600
+  quarterly rows; `--dry` first, `--verify` after)
 
 The rest were created out-of-band and have **no DDL in the repo**:
 `trial_snapshots`, `trial_changes`, `nct_ticker` and `nct_sponsor` (trial

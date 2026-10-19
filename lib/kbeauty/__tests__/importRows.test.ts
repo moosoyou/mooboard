@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { importFixtureRows, readImportFixture } from "../fixtures/importFixture";
+import { importFixtureRows, nfdhFixtureQuarters, readImportFixture } from "../fixtures/importFixture";
 import { chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, windowKey } from "../importChart";
 import { UNIT_VALUE_NOT_PRICE, WEIGHT_ROW_LABEL } from "../importRules";
 import { blockRows, hasWeightRow, listSep, weightPhrases, type ShelfRead } from "../importRows";
@@ -30,12 +30,17 @@ function store(market: string): ShelfMarketRead {
 const READ: ShelfRead = { state: "read", markets: ["US", "UK", "DE", "FR", "ES", "JP"].map(store), events: [] };
 const OTHER_STATES: ShelfRead[] = [{ state: "pending" }, { state: "failed" }];
 
-const payload = buildImportPayload({ rows: importFixtureRows(), now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
+const payload = buildImportPayload({ rows: importFixtureRows(), quarters: nfdhFixtureQuarters(), now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
+/** Today's answer as a release before Australia built it: Japan, the EU-27 and the US — every older answer the edge can hold. */
+const beforeAu: ImportPayload = { ...payload, markets: payload.markets.filter((m) => m.reporter !== "AU") };
+/** The blocks with rows C and D: every one but Australia's (its files' weight is incomplete, and the board reads no Amazon Australia store). */
+const weighed = beforeAu.markets;
+const au = payload.markets.find((m) => m.reporter === "AU")!;
 /** The same answer as an older release served it: without the fields Korea's share added (step 1's four, and step 2's row C). */
 const ADDED = new Set(["fell", "longRun", "fellLabel", "fellReadsAs", "weight"]);
-const older = JSON.parse(JSON.stringify(payload, (k, v) => (ADDED.has(k) ? undefined : v))) as ImportPayload;
+const older = JSON.parse(JSON.stringify(beforeAu, (k, v) => (ADDED.has(k) ? undefined : v))) as ImportPayload;
 /** As step 1's release served it: rows A, B and D, without row C's `weight`. */
-const step1 = JSON.parse(JSON.stringify(payload, (k, v) => (k === "weight" ? undefined : v))) as ImportPayload;
+const step1 = JSON.parse(JSON.stringify(beforeAu, (k, v) => (k === "weight" ? undefined : v))) as ImportPayload;
 /** Main 6188b5c's Japan and EU-27 views, as that release built them — written long before Korea's share. */
 const main6188 = JSON.parse(readImportFixture("views-jp-eu-6188b5c.json")) as ImportMarketView[];
 
@@ -105,8 +110,11 @@ describe("the rows below the hairline, on today's answer", () => {
     expect(blockRows(payload.markets[0], READ)!.fell!.spans[0].items).toEqual(["the US 19.8% → 7.9% (−11.9pp)", "France 33.3% → 23.7% (−9.6pp)", "the UK 6.7% → 2.2% (−4.5pp)"]);
   });
 
-  it("sets row C as the fold wrote it — its label, the growths, the unit-value tail, then the shares — in every block", () => {
-    for (const m of payload.markets) {
+  it("sets row C as the fold wrote it — its label, the growths, the unit-value tail, then the shares — in every block that has one", () => {
+    // Australia's has none: the fold leaves it out (its weight is never read), and so does the view.
+    expect(au.weight).toBeNull();
+    expect(blockRows(au, READ)!.weight).toBeNull();
+    for (const m of weighed) {
       const w = blockRows(m, READ)!.weight!;
       expect(w).toMatchObject({ label: WEIGHT_ROW_LABEL, text: m.weight!.text, tail: UNIT_VALUE_NOT_PRICE, shares: m.weight!.shares });
       // Cut into phrases, the sentences are the fold's, character for character.
@@ -138,7 +146,7 @@ describe("the rows below the hairline, on today's answer", () => {
     ]);
     expect(weightPhrases("value per kg +1.0%, then (all other origins −2.0%)").filter((p) => p.whole).map((p) => p.text)).toEqual(["value per kg +1.0%", "(all other origins −2.0%)"]);
     // The words between are free to wrap: none holds a growth figure, and the one share in them is Korea's by weight, a word of its own.
-    for (const m of payload.markets) {
+    for (const m of weighed) {
       const w = blockRows(m, READ)!.weight!;
       const free = [...w.textPhrases, ...w.sharesPhrases].filter((x) => !x.whole).map((x) => x.text);
       for (const t of free) expect(t, m.reporter).not.toMatch(/[+−]\d/);
@@ -164,9 +172,17 @@ describe("the rows below the hairline, on today's answer", () => {
     }
   });
 
-  it("gives a market the page code maps to no Amazon store (one a newer answer adds) no row D, and no throw", () => {
-    const au = { ...payload.markets[0], reporter: "AU" } as unknown as ImportMarketView;
+  it("gives Australia's block row B alone: no row C, and no row D in any shelf state — the board reads no Amazon Australia store", () => {
     const rows = blockRows(au, READ)!;
+    expect(rows.fell).not.toBeNull();
+    expect(rows.weight).toBeNull();
+    expect(rows.amazon).toBeNull();
+    for (const s of OTHER_STATES) expect(blockRows(au, s)).toMatchObject({ weight: null, amazon: null });
+  });
+
+  it("gives a market the page code maps to no Amazon store (one a newer answer adds) no row D, and no throw", () => {
+    const nz = { ...payload.markets[0], reporter: "NZ" } as unknown as ImportMarketView;
+    const rows = blockRows(nz, READ)!;
     expect(rows.amazon).toBeNull();
     expect(rows.fell).not.toBeNull();
   });

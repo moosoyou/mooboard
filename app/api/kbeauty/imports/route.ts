@@ -1,18 +1,19 @@
 import { NextResponse } from "next/server";
 import { IMPORTS_CACHE_CONTROL, IMPORTS_EMPTY_CACHE_CONTROL } from "@/lib/kbeauty/cachePolicy";
-import { censusFixtureRows, importFixtureRows, importsFixtureEnabled, importsUsFixtureEnabled } from "@/lib/kbeauty/fixtures/importFixture";
-import { buildImportPayload, type ImportObs, type ImportPayload } from "@/lib/kbeauty/importShare";
-import { importStoreNotProvisioned, readAllImportObs } from "@/lib/kbeauty/importStore.supabase";
+import { censusFixtureRows, importFixtureRows, importsFixtureEnabled, importsUsFixtureEnabled, nfdhFixtureQuarters } from "@/lib/kbeauty/fixtures/importFixture";
+import { buildImportPayload, type ImportObs, type ImportPayload, type ImportQtrObs } from "@/lib/kbeauty/importShare";
+import { importStoreNotProvisioned, readAllImportObs, readImportQtrs } from "@/lib/kbeauty/importStore.supabase";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** ~30,000 banked rows in three paged reads side by side, then a small fold. */
+/** ~34,000 banked rows in four paged reads side by side, Australia's ~3,600 quarters beside them, then a small fold. */
 export const maxDuration = 60;
 
 export type { ImportPayload };
 
 /**
- * Korea's share of Japan's, the EU-27's and the US's own HS 3304 imports, folded
+ * Korea's share of Japan's, the EU-27's, the US's and Australia's own HS 3304 imports
+ * (Australia's: SITC 553.20, its heading), folded
  * server-side (lib/kbeauty/importShare.ts) into the view's payload: per
  * market, the latest full 12 months, the same window a year earlier when like
  * for like, the calendar years, the ranks and every sentence the view prints.
@@ -33,18 +34,22 @@ export type { ImportPayload };
  *    before scripts/kbeauty-imports-koreas-share.sql the store reads without
  *    it (importStore.supabase.ts), and the blocks simply have no Value and
  *    weight row;
+ *  · Australia's quarterly history (kb_import_qtr) is read beside the months
+ *    and feeds its calendar years only; before the table exists the read is
+ *    empty (importStore.supabase.readImportQtrs), never a failure;
  *  · otherwise 200 with every market that has a full 12-month window.
  */
 export async function GET() {
   const now = new Date();
   if (importsFixtureEnabled()) {
-    const payload = buildImportPayload({ rows: importFixtureRows(), now, source: "fixture", provisioned: false });
+    const payload = buildImportPayload({ rows: importFixtureRows(), quarters: nfdhFixtureQuarters(), now, source: "fixture", provisioned: false });
     return NextResponse.json(payload, { headers: { "Cache-Control": "no-store" } });
   }
   let rows: ImportObs[];
+  let quarters: ImportQtrObs[] = [];
   let provisioned = true;
   try {
-    rows = await readAllImportObs();
+    [rows, quarters] = await Promise.all([readAllImportObs(), readImportQtrs()]);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (!importStoreNotProvisioned(message)) return NextResponse.json({ error: `import share read failed: ${message}`, kind: "failed" }, { status: 500 });
@@ -52,13 +57,13 @@ export async function GET() {
     provisioned = false;
   }
   if (importsUsFixtureEnabled() && !rows.some((r) => r.reporter === "US")) {
-    const payload = buildImportPayload({ rows: [...rows, ...censusFixtureRows()], now, source: "banked", provisioned, usFixture: true });
+    const payload = buildImportPayload({ rows: [...rows, ...censusFixtureRows()], quarters, now, source: "banked", provisioned, usFixture: true });
     return NextResponse.json(payload, { headers: { "Cache-Control": "no-store" } });
   }
   if (!provisioned) {
     const payload = buildImportPayload({ rows: [], now, source: "banked", provisioned: false });
     return NextResponse.json(payload, { headers: { "Cache-Control": IMPORTS_EMPTY_CACHE_CONTROL } });
   }
-  const payload = buildImportPayload({ rows, now, source: "banked", provisioned: true });
+  const payload = buildImportPayload({ rows, quarters, now, source: "banked", provisioned: true });
   return NextResponse.json(payload, { headers: { "Cache-Control": payload.markets.length ? IMPORTS_CACHE_CONTROL : IMPORTS_EMPTY_CACHE_CONTROL } });
 }

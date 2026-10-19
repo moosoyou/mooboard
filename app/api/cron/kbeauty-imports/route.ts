@@ -9,12 +9,16 @@ export const dynamic = "force-dynamic";
  * (~70 kB each), with weight two to four more at HS10 (~300 kB each), 2 s apart per host; 300 s is margin. The worst case is
  * one 90 s timeout per source (each source stops at its first): 270 s, and an HS10 timeout would add 90 s more — so no HS10
  * call is made once the run has used KG_CALL_BUDGET_MS (200 s); that year keeps its stored weight and is read next run.
+ * Australia's run (?source=nfdh) is a run of its own: two small calls, and — only when the NFDH entry is new — one ~450 MB
+ * stream, inflated as it arrives, allowed NFDH_STREAM_TIMEOUT_MS (240 s).
  */
 export const maxDuration = 300;
 
 /**
  * Import-share refresh — Japan (e-Stat) and the EU-27 (Comext), keyless, and
- * the US (the Census Bureau's API, with CENSUS_API_KEY).
+ * the US (the Census Bureau's API, with CENSUS_API_KEY); and, in a run of its
+ * own (?source=nfdh, half an hour later — vercel.json), Australia (the ABS's
+ * monthly import file on the National Freight Data Hub, keyless).
  *
  * Runs at 12:00 UTC (21:00 KST) on the 1st, 8th, 15th and 22nd (vercel.json):
  * weekly. Japan's file for a month appears on e-Stat near the end of the next
@@ -43,6 +47,16 @@ export const maxDuration = 300;
  * HS4 call has some, is `layout_changed` (502) whatever else the run wrote,
  * and every year's values are still written, each row keeping its stored
  * weight.
+ *
+ * AUSTRALIA, ?source=nfdh: the monthly NFDH file only — its ZIP directory
+ * (a HEAD and one ~66 kB byte range), and the entry itself only when its date
+ * and CRC-32 are not the ones stored (the file is replaced whole at each
+ * update, last on 7 Jul 2026): 2 calls a run, 3 when it is new. Its quarterly
+ * history is frozen and is loaded once by the backfill (--only au). A run of
+ * its own because the new entry's stream (~450 MB, ~4.4 GB inflated) needs
+ * the time Japan, the EU-27 and the US already use. Before
+ * scripts/kbeauty-imports-koreas-share.sql the store refuses Australia's rows
+ * and it is `not_configured`, as the US before its SQL.
  *
  * THE US IS OPTIONAL UNTIL IT IS SET UP. Without CENSUS_API_KEY the US is
  * reported `not_configured` and not called; before
@@ -84,6 +98,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   const dry = req.nextUrl.searchParams.get("dry") === "1";
+  const source = req.nextUrl.searchParams.get("source");
+  if (source !== null && source !== "nfdh") return NextResponse.json({ error: `unknown source "${source}" (only nfdh runs on its own)` }, { status: 400 });
 
   let ready: boolean;
   try {
@@ -97,16 +113,20 @@ export async function GET(req: NextRequest) {
 
   let summary: Awaited<ReturnType<typeof runImportRefresh>>;
   try {
-    summary = await runImportRefresh({
-      store: supabaseImportStore,
-      jpYears: scheduledJpYears(new Date()),
-      eu: true,
-      usYears: scheduledUsYears(new Date()),
-      censusKey: process.env.CENSUS_API_KEY || undefined,
-      kgBudgetMs: KG_CALL_BUDGET_MS,
-      dry,
-      log: (line) => console.log(`[kbeauty-imports] ${line}`),
-    });
+    summary = await runImportRefresh(
+      source === "nfdh"
+        ? { store: supabaseImportStore, jpYears: [], eu: false, au: true, dry, log: (line) => console.log(`[kbeauty-imports nfdh] ${line}`) }
+        : {
+            store: supabaseImportStore,
+            jpYears: scheduledJpYears(new Date()),
+            eu: true,
+            usYears: scheduledUsYears(new Date()),
+            censusKey: process.env.CENSUS_API_KEY || undefined,
+            kgBudgetMs: KG_CALL_BUDGET_MS,
+            dry,
+            log: (line) => console.log(`[kbeauty-imports] ${line}`),
+          },
+    );
   } catch (e) {
     // The refresh records every source failure itself; reaching here is a bug — still a JSON answer.
     return NextResponse.json({ ok: false, dry, status: "error", note: e instanceof Error ? e.message : String(e) }, { status: 500 });

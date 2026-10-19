@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { CHART_H, OTHER_DASH, chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, stepPoint, windowKey } from "@/lib/kbeauty/importChart";
-import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_SCOPE_EXCLUDES, UNIT_VALUE_NOT_PRICE, US_KG_FROM } from "@/lib/kbeauty/importRules";
+import { AU_THRESHOLD, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, NFDH_ATTRIBUTION, UNIT_VALUE_NOT_PRICE, US_KG_FROM } from "@/lib/kbeauty/importRules";
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { blockRows, hasWeightRow, listSep, type Phrase, type ShelfRead } from "@/lib/kbeauty/importRows";
 import { AMAZON_ROW_LABEL, amazonChange, amazonLevelParts } from "@/lib/kbeauty/importShelf";
@@ -16,7 +16,7 @@ import { AboutLink, TurnoverTerm } from "./ReferenceLinks";
 
 /**
  * Exports · Korea's share — Korea's share of each importer's OWN HS 3304
- * imports, Japan, the EU-27 and the US, computed inside that importer's statistics
+ * imports, Japan, the EU-27, the US and Australia, computed inside that importer's statistics
  * (lib/kbeauty/importShare.ts decides every figure, rank and sentence; this
  * component only lays them out), and, under each market's import rows, the
  * K-brand slots on that market's Amazon stores (lib/kbeauty/importShelf.ts, on
@@ -26,7 +26,7 @@ import { AboutLink, TurnoverTerm } from "./ReferenceLinks";
  * and its Korea Customs status strip are not on this view, because none of
  * them applies, and no Korean export figure is on it.
  *
- * One block per market, in a fixed order (Japan, the EU-27, then the US): no
+ * One block per market, in a fixed order (Japan, the EU-27, the US, then Australia): no
  * total and no ranking across markets. Each block is row A (Korea's share: the
  * figure, rank, change and long run, beside the chart), then, below a
  * hairline, row B (the other origins' shares that fell most, neutral), row C
@@ -85,8 +85,8 @@ function Board({ data, history }: { data: ImportPayload; history: ReturnType<typ
         <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">
           <b className="mr-1 font-semibold uppercase tracking-wider text-text-dim">Limit</b>
           A share of imports, not of the market:
-          Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member; US imports leave out goods made in the US. Not reconciled
-          with Korea’s export figures, and never divided by them.
+          Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member; US imports leave out goods made in the US; Australia’s
+          leave out goods made in Australia, but for the few it re-imports. Not reconciled with Korea’s export figures, and never divided by them.
         </p>
         {/* A failed load, not an empty fact: said once, here, for every block's Amazon top 100 row; the import rows below still stand. */}
         {shelf.state === "failed" && data.markets.length > 0 && <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">Amazon reads could not be loaded, so no block shows its Amazon top 100 row.</p>}
@@ -95,7 +95,7 @@ function Board({ data, history }: { data: ImportPayload; history: ReturnType<typ
         <div className="max-w-[90ch] px-4 py-6">
           <p className="text-sm font-semibold text-text">No import share is stored yet.</p>
           <p className="mt-2 text-data text-text-dim">
-            This view shows Korea’s share of Japan’s, the EU-27’s and the US’s own make-up and skin-care imports, over the latest full 12 months and by calendar year,
+            This view shows Korea’s share of Japan’s, the EU-27’s, the US’s and Australia’s own make-up and skin-care imports, over the latest full 12 months and by calendar year,
             from each importer’s published trade statistics. Nothing is estimated or filled in.
           </p>
           {SHOW_SETUP && !data.provisioned && <p className="mt-2 text-label text-text-faint">Import tables not provisioned — run scripts/kbeauty-imports.sql, then the backfill.</p>}
@@ -483,13 +483,21 @@ function Method({ weighed }: { weighed: boolean }) {
           </p>
           {/* The Census Bureau's required notice, on a line of its own, word for word, in the dim tone of the US block's copy. */}
           <p className="text-text-dim">{CENSUS_NOTICE}</p>
+          {/* Australia's: the ABS's attribution and the licence, word for word, on a line of their own; then what the files are. */}
+          <p className="text-text-dim">{NFDH_ATTRIBUTION}</p>
+          <p>
+            Australia’s figures are the ABS’s merchandise imports by country of origin, at FOB value, in Australian dollars against Australian dollars — monthly
+            from Jul 2020, and before that by calendar quarter, which gives calendar years only. They are coded in SITC, not HS: subgroup 553.20, whose heading is
+            HS 3304’s.
+          </p>
           <p>
             <b className="font-medium text-text-dim">Rules</b> A share is over a full 12 published months, or a calendar year. A change in share is shown only when the two windows are like for like:
-            Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition; the US from Jan 2010; and never across
+            Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition; the US from Jan 2010; Australia
+            from {monthLabel(IMPORT_FIRST_MONTH.AU)}, after its threshold last changed, with its 12-month windows from Jul 2020, where its months start; and never across
             a declared code change (HS 2028, from Jan 2028).{" "}
             {weighed ? "No value and no value per kg is shown — shares, points and growth rates only — so no currency is converted." : "Shares only — no value is shown, so no currency is converted."}{" "}
-            Korea’s rank is among countries of origin, at the printed precision; Japan’s special areas and the EU’s special
-            codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked. Each point sits at the end of its twelve months.
+            Korea’s rank is among countries of origin, at the printed precision; Japan’s special areas, the EU’s special
+            codes (stores and provisions, high seas, countries not specified) and Australia’s re-imports count in the total but are never ranked. Each point sits at the end of its twelve months.
           </p>
           <p>
             <b className="font-medium text-text-dim">Long-run share</b> Korea’s share and rank in the first and the newest calendar year drawn, both in one like-for-like
@@ -533,11 +541,12 @@ function Method({ weighed }: { weighed: boolean }) {
             such as most cross-border e-commerce parcels; they are in neither Korea’s figure nor the total. The US records goods by product for shipments over $2,000
             and some smaller ones; the rest the Census Bureau estimates by country only, so they are in neither Korea’s figure nor the total. US trade statistics did
             not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong);
-            HS 3304 shows no step at any of these dates.
+            HS 3304 shows no step at any of these dates. {AU_THRESHOLD.replace(/'/g, "’")}
           </p>
           <p>
             <b className="font-medium text-text-dim">Provisional</b> Japan’s newest month is provisional until its detailed release a month later, which replaces it. The
-            US revises its months once a year: each June the Census Bureau recompiles the three years before.
+            US revises its months once a year: each June the Census Bureau recompiles the three years before. Australia’s monthly file is replaced whole at each
+            update, which brings the ABS’s amendments to the six months before.
           </p>
           <p>
             <AboutLink entry="imports">Why these markets → Reference</AboutLink>

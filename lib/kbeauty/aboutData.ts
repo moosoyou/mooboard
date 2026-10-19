@@ -23,7 +23,7 @@ import { YTD_ADDED_MOST } from "./tradeCountries";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
-import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, UNIT_VALUE_LIMIT, US_KG_FROM, WEIGHT_ROW_LABEL, fellReadsAs } from "./importRules";
+import { AU_THRESHOLD, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, NFDH_ATTRIBUTION, UNIT_VALUE_LIMIT, US_KG_FROM, WEIGHT_ROW_LABEL, fellReadsAs } from "./importRules";
 
 /**
  * "About the data" — one entry per source the board reads: what it measures,
@@ -451,8 +451,10 @@ export function relatedPartySentence(r: typeof US_RELATED_PARTY = US_RELATED_PAR
 /** The Amazon stores the import blocks read, in words: "Japan's store for Japan; Germany's, France's and Spain's for the EU-27; the US's for the US". */
 function importStoresSentence(): string {
   const owner = (m: string) => `${m === "US" ? "the US" : MARKET_LABEL[m].replace(/^Amazon /, "")}'s`;
-  const of = { JP: "Japan", EU27: "the EU-27", US: "the US" } as const;
+  const of = { JP: "Japan", EU27: "the EU-27", US: "the US", AU: "Australia" } as const;
+  // A market whose store the board does not read (Australia) is named in leavesOut, not here.
   return (Object.keys(IMPORT_AMAZON_STORES) as (keyof typeof IMPORT_AMAZON_STORES)[])
+    .filter((r) => IMPORT_AMAZON_STORES[r].length > 0)
     .map((r) => `${listJoin(IMPORT_AMAZON_STORES[r].map(owner))} ${IMPORT_AMAZON_STORES[r].length > 1 ? "stores" : "store"} for ${of[r]}`)
     .join("; ");
 }
@@ -513,14 +515,17 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
   },
   {
     id: "imports",
-    name: "Importers' trade statistics — Japan, the EU-27 and the US",
+    name: "Importers' trade statistics — Japan, the EU-27, the US and Australia",
     feeds: "Exports — Korea's share",
     measures:
       "Korea's share of each importer's own imports of HS 3304 (make-up and skin-care preparations, including sunscreens and nail preparations), by value, computed inside that importer's statistics: " +
       "Japan's Ministry of Finance trade statistics (imports by country of origin, all origins; the e-Stat files, in yen), Eurostat Comext DS-045409 (EU-27 imports from outside the EU by country of origin, in euros; EU members are not in the count) " +
       "and the US Census Bureau's international trade data (general imports — every arrival from abroad, bonded warehouses and foreign-trade zones included — by country of origin, or of shipment where the origin cannot be determined, all origins, at CIF value, in dollars; read through the Census Bureau Data API). " +
+      // The files carry no HS code: 553.20's heading is HS 3304's (importSource.NFDH_COMMODITY_TEXT, which the parser checks on every row).
+      "Australia's: the Australian Bureau of Statistics' international merchandise trade as the National Freight Data Hub (Department of Infrastructure) republishes it — imports by country of origin, all origins, at FOB value, in Australian dollars — monthly from Jul 2020, and by calendar quarter from Jul 2005 to Jun 2020, the quarters giving calendar years only; coded in SITC, not HS: subgroup 553.20, whose heading is HS 3304's word for word. " +
+      `${NFDH_ATTRIBUTION} ` +
       `${IMPORT_SCOPE_EXCLUDES} ` +
-      `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}, where the stored series starts; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from ${monthLabel(IMPORT_FIRST_MONTH.US)}, the first month the Census Bureau's API carries). ` +
+      `Over the latest full 12 published months and by calendar year, with Korea's rank among countries of origin; a change in share only between like-for-like windows (Japan from ${monthLabel(IMPORT_FIRST_MONTH.JP)}, where the stored series starts; the EU-27 from ${monthLabel(IMPORT_FIRST_MONTH.EU27)}, the first month after the Brexit transition, from which goods from Great Britain are declared at EU customs and recorded by country of origin like any non-member's; the US from ${monthLabel(IMPORT_FIRST_MONTH.US)}, the first month the Census Bureau's API carries; Australia from ${monthLabel(IMPORT_FIRST_MONTH.AU)}, the first month after the ABS raised the value below which imports are left out to A$1,000, its 12-month windows from Jul 2020, where its months start). ` +
       "Long-run share: Korea's share and rank in the first and the newest calendar year drawn, with each year's change on the year before in the chart's readout. " +
       `Shares that fell most: the other origins whose printed share fell most over the same two years as the long-run share and over the latest 12 months against a year earlier — up to ${FELL_MAX}, more only where a printed tie falls at the cut, none under ${FELL_MIN_PP.toFixed(1)}pp — from the same windows and printed shares as Korea's. ` +
       `${WEIGHT_ROW_LABEL}: imports from Korea over the latest 12 months against the same months a year earlier — the growth of their value, of their weight and of their value per kg, the same value-per-kg growth for all other origins combined (the importer's total less Korea), and Korea's share by weight beside its share by value. ` +
@@ -529,9 +534,11 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     cadence:
       "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends; the Census Bureau publishes a month on its monthly trade release day, about five weeks after the month ends. " +
       "Japan's newest month is provisional until its detailed release a month later, which replaces it. The US revises its months once a year: each June the Census Bureau recompiles the three years before. " +
-      "The board checks weekly, on the 1st, 8th, 15th and 22nd at 21:00 KST; a re-statement replaces the stored value. Its reads are cached for six hours, and a copy up to a day older may be shown while it refreshes.",
+      // NFDH lists the file as monthly; the imports file was last replaced on 7 Jul 2026 (to Apr 2026), the exports file on 15 Oct.
+      "Australia's monthly file is listed as monthly but is replaced whole, at irregular intervals, months after the month it ends with — the block's window ends with the newest month the file holds — and each replacement brings the ABS's amendments to the six months before; its quarterly history (Jul 2005 – Jun 2020) is fixed. " +
+      "The board checks weekly, on the 1st, 8th, 15th and 22nd at 21:00 KST (Australia's file at 21:30 KST, downloaded only when it has changed); a re-statement replaces the stored value. Its reads are cached for six hours, and a copy up to a day older may be shown while it refreshes.",
     limits: [
-      "A share of imports, not of the market: Japan's imports leave out goods made in Japan, the EU-27's leave out goods made in any EU member, and US imports leave out goods made in the US.",
+      "A share of imports, not of the market: Japan's imports leave out goods made in Japan, the EU-27's leave out goods made in any EU member, US imports leave out goods made in the US, and Australia's leave out goods made in Australia, but for the few it re-imports.",
       "Goods made in Korea, whatever the brand: Korean-made goods for foreign brands count; K-brands made abroad do not.",
       "Each importer's customs assign the code: some Korean sheet masks sit in 3304 in EU data and in 3307 in Korea's, so this is not the Korean exports HS 3304 basis, and it is not reconciled with Korea's export figures.",
       // Checked 2026-10-09 against Japan Customs' own trade statistics search
@@ -567,6 +574,9 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // did not step at any of the dates, so the changes across them are
       // stated, and the dates named.
       "US trade statistics did not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong); HS 3304 shows no step at any of these dates.",
+      // ABS 5439.0 Quality Declaration, Jun 2015 (importRules.AU_THRESHOLD).
+      AU_THRESHOLD,
+      "Australia's figures are SITC subgroup 553.20, not an HS line: the ABS files carry no HS code, so the match to HS 3304 is the two headings' identical wording, and the ABS's own coding of goods to it.",
       `A declared code change stops every comparison across it: ${IMPORT_BREAKS.map((b) => `HS 2028 from ${monthLabel(b)}`).join(", ")}, until its lines are checked.`,
       // No block's own denominator (Japan's and the US's "all other origins", the EU-27's "all other non-EU origins"): the one sentence covers all three.
       fellReadsAs("the other imports in that importer's total"),
@@ -598,7 +608,8 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Taiwan: no public file or API with its imports by product and country of origin together has been found; that detail is in an interactive web query, and this view reads public files and APIs, never a query page.",
       "ASEAN: its members each publish their own trade statistics; none is read.",
       "A market without a full 12 published months has no block; a change in share across a declared break, or before a market's first like-for-like month, is not shown; a calendar year with a month not published is not drawn, and a market with no complete calendar year has no chart.",
-      "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing) and the EU's special codes (stores and provisions, high seas, countries not specified) count in the total but are never ranked or named. The Census Bureau's country groupings (the EU, the OECD, the continents and others) are not read.",
+      "Ranks are among countries of origin only: Japan's special areas (For Order, Unknown, bonded manufacturing), the EU's special codes (stores and provisions, high seas, countries not specified) and Australia's re-imports and unknown-country codes count in the total but are never ranked or named. The Census Bureau's country groupings (the EU, the OECD, the continents and others) are not read.",
+      "Australia before Jul 2020: its history is by calendar quarter, so it gives calendar years only — no 12-month window, and no change in share, reaches before its months start; 2005, a half year, is not drawn.",
       "EU members one by one: goods from outside the EU are credited to the member where they clear customs, which need not be where they are sold, so a single member's figures do not show what it buys; the EU-27 is shown as one unit.",
       // Japan's production statistics (METI's monthly survey of chemical products, on e-Stat): the research of 2026-10-16
       // put a 2025 supply share near 17% with biases both ways it could not size (the survey's coverage of small makers,
@@ -613,6 +624,9 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       `Amazon top 100: a store with no read, or one whose newest read is ${SHELF_STALE_DAYS} days or more behind the ladder's newest day, has no line; its 30-day change is left out wherever the Overview leaves it blank, as when either week has fewer than ${WINDOW_OK_DAYS} of its ${SHELF_WINDOW_DAYS} days read (Amazon best-seller ladders). Amazon UK has no line: the UK has no import block.`,
       // Pinned to the fold's rule (importShare.weightRow) and US_KG_FROM by reference.test.ts.
       `${WEIGHT_ROW_LABEL}: a market's row is left out unless Korea's change in share is shown and every month of both 12-month windows has a weight for Korea and for the total — so for the US it starts with the 12 months to ${monthLabel(addMonths(US_KG_FROM, 23))}, its weight starting in ${monthLabel(US_KG_FROM)}.`,
+      // The files' weight (tonnes) and quantity (kg) columns: many rows with a value weigh 0, and quantity is "Not Recorded" in most (importSource.nfdhParser).
+      `${WEIGHT_ROW_LABEL} for Australia: its files carry a weight, but an incomplete one — many rows with a value weigh nothing and most give no quantity — so none is read, and its block has no such row.`,
+      "Amazon top 100 for Australia: the board reads no Amazon Australia store, so its block has no Amazon line.",
       "A value or a value per kg in yen, euros or dollars: the value-and-weight row gives growth rates and shares only, since a level set beside another origin's or another market's would compare different products, and between markets different currencies and valuation bases.",
     ],
     notice: CENSUS_NOTICE,

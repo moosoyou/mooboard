@@ -66,8 +66,39 @@ import type { Period } from "./tradePeriods";
  * Aug 2026 — three months after the cutoff. All countries': $2.0–2.2bn a
  * month in Jan–Apr 2025, $2.6–3.4bn from Jul 2025, the rise before 29 Aug
  * mostly China's.
+ *
+ * Australia from Nov 2005, the first month after the ABS raised the value
+ * under which imports are left out of its statistics from A$250 to A$1,000
+ * (AU_THRESHOLD, below) — its quarterly file on the National Freight Data Hub
+ * starts with the Sep quarter 2005, a quarter before — with no break declared
+ * since: both files code goods in SITC, and subgroup 553.20 is HS 3304's
+ * heading word for word (importSource.NFDH_COMMODITY_TEXT; the files carry
+ * no HS code). Before Jul 2020 the history is quarterly only, so it gives
+ * calendar years (four quarters each; the first drawn is 2006) and no
+ * 12-month window: the windows, and so every change in share,
+ * start with the monthly file in Jul 2020. The two files do not overlap (the
+ * quarterly ends with Jun 2020, the monthly starts with Jul 2020), so 2020 is
+ * its March and June quarters from the one and Jul–Dec from the other.
+ * Checked on the files of 24 Nov 2022 and 7 Jul 2026: Korea's quarterly share
+ * of 553.20 ran 4.4–5.1% in 2019, 5.4% and 6.4% in the March and June
+ * quarters of 2020 (the June quarter's total down 29% on the March
+ * quarter's), then 4.8% and 5.4% in the first two quarters of the monthly
+ * file and 5.0–6.9% in 2021 — no step at Jul 2020; RKOR keeps its code across
+ * the ABS's change of country codes on 1 Jan 2024.
  */
-export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01", US: "2010-01" } as const satisfies Record<string, Period>;
+export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01", US: "2010-01", AU: "2005-11" } as const satisfies Record<ImportReporter, Period>;
+
+/**
+ * Australia's threshold, in the Method's Threshold line and the Reference's
+ * limits: Customs needs no lodgement for imports below A$1,000, and all imports
+ * below it are left out of the ABS's merchandise trade statistics — more
+ * lodgements than those counted, under 1% of import value; the threshold was
+ * A$250 until Oct 2005 (ABS, 5439.0 International Merchandise Imports, Jun 2015
+ * Quality Declaration, read 2026-10-19 — the latest such statement found; it
+ * names Customs and Border Protection, the agency of the day).
+ */
+export const AU_THRESHOLD =
+  "Australia leaves out imports valued under A$1,000 (A$250 before Nov 2005), for which customs needs no declaration — more declarations than those counted, though under 1% of all import value; they are in neither Korea's figure nor the total.";
 
 /** Declared breaks in the HS classification: no change in share is computed across one, and no line is drawn across one. */
 export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];
@@ -81,6 +112,18 @@ export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];
 export const CENSUS_NOTICE = "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.";
 
 /**
+ * Australia's attribution, wherever its figures are shown: the Australian
+ * block's source line, the view's Method and the Reference. The ABS's
+ * conditions ask for "Based on Australian Bureau of Statistics data" on
+ * material it has been changed or aggregated into — the board sums rows and
+ * computes shares — and the National Freight Data Hub's catalogue lists the
+ * dataset under Creative Commons Attribution 3.0 Australia, the ABS's own
+ * material being CC BY 4.0.
+ */
+export const NFDH_ATTRIBUTION =
+  "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU / CC BY 4.0.";
+
+/**
  * The Amazon stores each import block's Amazon top 100 row reads (importShelf.ts):
  * the market's own stores — the EU-27's three, each on its own line, never
  * summed. Amazon UK stays on the Shelf tab: the UK has no import block.
@@ -89,6 +132,8 @@ export const IMPORT_AMAZON_STORES: Readonly<Record<ImportReporter, readonly stri
   JP: ["JP"],
   EU27: ["DE", "FR", "ES"],
   US: ["US"],
+  // The board reads no Amazon Australia store, so Australia's block has no Amazon top 100 row.
+  AU: [],
 };
 
 /**

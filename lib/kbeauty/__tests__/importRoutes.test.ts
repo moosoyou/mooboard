@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
 import { IMPORTS_CACHE_CONTROL, IMPORTS_EMPTY_CACHE_CONTROL } from "../cachePolicy";
-import { COMEXT_FIXTURE, censusFixtureName, importFixtureRows, readImportFixture } from "../fixtures/importFixture";
+import { COMEXT_FIXTURE, censusFixtureName, importFixtureRows, nfdhFixtureQuarters, readImportFixture } from "../fixtures/importFixture";
 import type { ImportObsRow, ImportRunRow } from "../importRefresh";
 import { IMPORT_FIXTURE_BANNER, IMPORT_US_FIXTURE_BANNER } from "../importShare";
 
@@ -14,6 +14,7 @@ import { IMPORT_FIXTURE_BANNER, IMPORT_US_FIXTURE_BANNER } from "../importShare"
  */
 const store = vi.hoisted(() => ({
   readAllImportObs: vi.fn(),
+  readImportQtrs: vi.fn(),
   importTablesReady: vi.fn(),
   importStoreNotProvisioned: (m: string) => /not configured|not provisioned|does not exist|schema cache|42P01/i.test(m),
   supabaseImportStore: {} as Record<string, unknown>,
@@ -25,7 +26,8 @@ vi.mock("@/lib/kbeauty/importRefresh", () => refresh);
 const ENV = { ...process.env };
 const realFetch = globalThis.fetch;
 beforeEach(() => {
-  for (const f of [store.readAllImportObs, store.importTablesReady, refresh.runImportRefresh]) f.mockReset();
+  for (const f of [store.readAllImportObs, store.readImportQtrs, store.importTablesReady, refresh.runImportRefresh]) f.mockReset();
+  store.readImportQtrs.mockResolvedValue([]);
   for (const k of Object.keys(store.supabaseImportStore)) delete store.supabaseImportStore[k];
   delete process.env.KB_IMPORTS_FIXTURE;
   delete process.env.KB_IMPORTS_US_FIXTURE;
@@ -49,14 +51,23 @@ const uncached = (res: Response) => expect(res.headers.get("cache-control") ?? "
 describe("read route", () => {
   it("folds the banked rows and caches an answer with markets for six hours", async () => {
     store.readAllImportObs.mockResolvedValue(importFixtureRows());
+    store.readImportQtrs.mockResolvedValue(nfdhFixtureQuarters());
     const res = await read();
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.source).toBe("banked");
     expect(body.provisioned).toBe(true);
     expect(body.banner).toBeUndefined();
-    expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);
+    expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US", "AU"]);
+    // Australia's stored quarters reach its calendar years (2019, from the quarterly fixture), never a window.
+    const au = body.markets[3] as { years: { label: string }[]; prior: { label: string } };
+    expect(au.years.map((y) => y.label)).toEqual(["2019", "2024", "2025"]);
+    expect(au.prior.label).toBe("12 months to Apr 2025");
     expect(res.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
+    // Without its quarters (kb_import_qtr empty, or not created yet) the block stands, its years from the months alone.
+    store.readImportQtrs.mockResolvedValue([]);
+    const bare = await (await read()).json();
+    expect(bare.markets[3].years.map((y: { label: string }) => y.label)).toEqual(["2024", "2025"]);
   });
 
   it("before scripts/kbeauty-imports-koreas-share.sql (a bank with no weight): 200, every block, cached as ever — and no Value and weight row", async () => {
@@ -74,17 +85,24 @@ describe("read route", () => {
       ["JP", null],
       ["EU27", null],
       ["US", null],
+      ["AU", null],
     ]);
     // Every value figure, rank and sentence as with weight — but the US source line, which names growth rates only beside row C.
     const strip = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (k === "weight" || k === "generatedAt" ? undefined : k === "notice" ? v.replace("shares and growth rates computed", "shares computed") : v)));
     expect(strip(body)).toEqual(strip(withKg));
     expect(body.markets[2].notice).toMatch(/; shares computed by Mooboard\. /);
     expect(withKg.markets[2].notice).toMatch(/; shares and growth rates computed by Mooboard\. /);
-    expect(withKg.markets.every((m: { weight: unknown }) => m.weight)).toBe(true);
+    // Every block but Australia's, whose weight is never read.
+    expect(withKg.markets.map((m: { reporter: string; weight: unknown }) => [m.reporter, Boolean(m.weight)])).toEqual([
+      ["JP", true],
+      ["EU27", true],
+      ["US", true],
+      ["AU", false],
+    ]);
   });
 
   describe("the US preview (KB_IMPORTS_US_FIXTURE=1, never on Vercel)", () => {
-    const jpEu = () => importFixtureRows().filter((r) => r.reporter !== "US");
+    const jpEu = () => importFixtureRows().filter((r) => r.reporter === "JP" || r.reporter === "EU27");
 
     it("adds the captured US answers to the stored Japan and EU-27 rows while no US row is stored — banner, uncached", async () => {
       process.env.KB_IMPORTS_US_FIXTURE = "1";
@@ -223,6 +241,35 @@ describe("cron", () => {
     expect(res.status).toBe(500);
     await cron("Bearer s3cret", "?dry=1");
     expect(refresh.runImportRefresh.mock.calls.at(-1)![0].dry).toBe(true);
+  });
+
+  it("runs Australia on its own (?source=nfdh): the monthly NFDH file only, no other source, the same status rules", async () => {
+    store.importTablesReady.mockResolvedValue(true);
+    refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "nfdh", status: "up_to_date" }], calls: 2, upserted: 0, dry: false });
+    let res = await cron("Bearer s3cret", "?source=nfdh");
+    expect(res.status).toBe(200);
+    const opts = refresh.runImportRefresh.mock.calls[0][0];
+    expect(opts).toMatchObject({ jpYears: [], eu: false, au: true, dry: false });
+    expect(opts.usYears ?? []).toEqual([]);
+    expect(opts.auQuarterly).toBeUndefined();
+    // A layout the parser does not know is red, as for every source; so is a file that could not be read at all.
+    refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "nfdh", status: "layout_changed" }], calls: 3, upserted: 0, dry: false });
+    expect((await cron("Bearer s3cret", "?source=nfdh")).status).toBe(502);
+    refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "nfdh", status: "error" }], calls: 1, upserted: 0, dry: false });
+    expect((await cron("Bearer s3cret", "?source=nfdh")).status).toBe(502);
+    // Before its SQL: not configured, never red.
+    refresh.runImportRefresh.mockResolvedValue({ sources: [{ source: "nfdh", status: "not_configured" }], calls: 3, upserted: 0, dry: false });
+    expect((await cron("Bearer s3cret", "?source=nfdh")).status).toBe(200);
+    // The default run never reads Australia; an unknown source is refused before any call.
+    await cron();
+    expect(refresh.runImportRefresh.mock.calls.at(-1)![0].au).toBeUndefined();
+    const calls = refresh.runImportRefresh.mock.calls.length;
+    res = await cron("Bearer s3cret", "?source=census");
+    expect(res.status).toBe(400);
+    expect(refresh.runImportRefresh.mock.calls.length).toBe(calls);
+    // Scheduled half an hour after the main run, on the same days.
+    const crons = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../vercel.json"), "utf8")).crons as { path: string; schedule: string }[];
+    expect(crons.find((c) => c.path === "/api/cron/kbeauty-imports?source=nfdh")?.schedule).toBe("30 12 1,8,15,22 * *");
   });
 
   describe("a source that cannot be reached (the real refresh, the network stubbed)", () => {

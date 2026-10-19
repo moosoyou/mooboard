@@ -1,11 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { COMEXT_FIXTURE, censusFixtureName, censusFixtureRows, censusHs10FixtureName, readImportFixture } from "../fixtures/importFixture";
-import { importBackfillFailed, overlayImportRows, readOnlyImportStore, runImportBackfill } from "../importBackfill";
+import { COMEXT_FIXTURE, NFDH_MONTHLY_FIXTURE, NFDH_QUARTERLY_FIXTURE, censusFixtureName, censusFixtureRows, censusHs10FixtureName, nfdhFixtureQuarters, nfdhFixtureRows, readImportFixture } from "../fixtures/importFixture";
+import { importBackfillFailed, overlayImportRows, overlayQtrRows, readOnlyImportStore, runImportBackfill } from "../importBackfill";
+import { memoryZipHost } from "../importNfdh";
 import type { FetchAnswer, ImportObsRow, ImportRefreshSummary, ImportRunRow, ImportStore } from "../importRefresh";
 import type { ImportObs } from "../importShare";
-import { censusHs10Url, censusUrl, comextUrl } from "../importSource";
+import { NFDH_MONTHLY_ENTRY, NFDH_MONTHLY_URL, NFDH_QUARTERLY_ENTRY, NFDH_QUARTERLY_URL, censusHs10Url, censusUrl, comextUrl } from "../importSource";
+import { makeZip } from "./nfdhZip";
 
 /**
  * The backfill's run (scripts/backfill-kb-imports.mjs is a shell around it):
@@ -132,6 +134,39 @@ describe("runImportBackfill", () => {
     for (const bad of ["error", "layout_changed", "refused"]) expect(importBackfillFailed(summary(...jpEuOk, ["census", bad]), { dry: false }), bad).toBe(true);
     expect(importBackfillFailed({ ...summary(...jpEuOk), storeError: "boom" } as ImportRefreshSummary, { dry: true })).toBe(true);
     expect(importBackfillFailed(summary(...jpEuOk, ["census", "throttled"]), { dry: false, censusKey: KEY })).toBe(false);
+  });
+
+  it("--only au --dry: both NFDH files read, nothing written; the months and the quarters each overlaid on their own table as it would be", async () => {
+    const store = { ...spyStore(), readQuarters: vi.fn(async () => [{ partner: "RKOR", quarter: "2019-Q1", value: 1 }]), upsertQtr: vi.fn(async () => {}) } satisfies ImportStore;
+    const zipHost = memoryZipHost({
+      [NFDH_MONTHLY_URL]: makeZip([{ name: NFDH_MONTHLY_ENTRY, text: readImportFixture(NFDH_MONTHLY_FIXTURE) }]),
+      [NFDH_QUARTERLY_URL]: makeZip([{ name: NFDH_QUARTERLY_ENTRY, text: readImportFixture(NFDH_QUARTERLY_FIXTURE) }]),
+    });
+    const r = await runImportBackfill({
+      run: { dry: true, force: false, jpYears: [], eu: false, au: true, auQuarterly: true, maxCalls: 60 },
+      ready: true,
+      store,
+      readAll: async () => [],
+      readQtrs: async () => [{ reporter: "AU", partner: "RKOR", quarter: "2019-Q1", value: 1 }],
+      zipHost,
+      sleep: async () => {},
+    });
+    const months = nfdhFixtureRows().length;
+    const quarters = nfdhFixtureQuarters().length;
+    expect(r.summary.sources.map((x) => [x.source, x.status, x.toWrite])).toEqual([["nfdh", "ok", months + quarters]]);
+    expect(r.closing).toBe(`DRY RUN — nothing was written. ${(months + quarters).toLocaleString("en-US")} rows differ from the bank and would be written (Australia ${(months + quarters).toLocaleString("en-US")}).`);
+    expect(store.upsertObs).not.toHaveBeenCalled();
+    expect(store.upsertQtr).not.toHaveBeenCalled();
+    expect(store.putRun).not.toHaveBeenCalled();
+    expect(await r.bankAfter()).toHaveLength(months);
+    const after = await r.qtrsAfter();
+    expect(after).toHaveLength(quarters);
+    expect(after.find((q) => q.partner === "RKOR" && q.quarter === "2019-Q1")!.value).not.toBe(1);
+    // A store refusing Australia (its SQL not run) fails a real run; a dry one never fails on set-up.
+    const summary = { sources: [{ source: "nfdh", status: "not_configured" }] } as unknown as ImportRefreshSummary;
+    expect(importBackfillFailed(summary, { dry: false })).toBe(true);
+    expect(importBackfillFailed(summary, { dry: true })).toBe(false);
+    expect(overlayQtrRows([], [{ source: "nfdh", reporter: "AU", partner: "USA", hs: "3304", quarter: "2020-Q2", value: 3, currency: "AUD" }])).toEqual([{ reporter: "AU", partner: "USA", quarter: "2020-Q2", value: 3 }]);
   });
 
   it("the script runs through this module, so --dry reaches the refresh", () => {

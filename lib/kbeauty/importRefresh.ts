@@ -2,6 +2,11 @@ import {
   COMEXT_FROM,
   IMPORT_CALL_GAP_MS,
   IMPORT_USER_AGENT,
+  NFDH_LINE_NEEDLE,
+  NFDH_MONTHLY_ENTRY,
+  NFDH_MONTHLY_URL,
+  NFDH_QUARTERLY_ENTRY,
+  NFDH_QUARTERLY_URL,
   censusHs10Url,
   censusKeyRefused,
   censusQueryRefused,
@@ -14,14 +19,21 @@ import {
   parseComextCsv,
   parseEstatCsv,
   parseEstatListing,
+  nfdhMonthlyParser,
+  nfdhQuarterlyParser,
   pickEstatFile,
   redactKey,
   withCensusKg,
   type CensusHs10Result,
   type ImportCell,
+  type ImportQtrCell,
   type ImportReporter,
+  type ParseResult,
+  type QtrParseResult,
   type ImportSourceId,
+  type Quarter,
 } from "./importSource";
+import { fetchZipHost, readZipDirectory, streamZipEntryLines, zipEntryTag, type ZipHost } from "./importNfdh";
 import { CENSUS_TOTAL } from "./importCodes";
 import { US_KG_FROM } from "./importRules";
 import { makePeriod, periodYear, type Period } from "./tradePeriods";
@@ -33,7 +45,10 @@ import { makePeriod, periodYear, type Period } from "./tradePeriods";
  *
  * PER SOURCE, IN ORDER: Japan (one listing per year asked for, then each
  * file not already banked), then the EU-27 (one Comext call), then the US
- * (one Census call per year asked for — with weight, a second, at HS10).
+ * (one Census call per year asked for — with weight, a second, at HS10),
+ * then Australia (per NFDH file asked for: a HEAD and one byte range for the
+ * ZIP's directory, then — only for a file not already banked — the one entry,
+ * streamed: importNfdh.ts).
  * Calls to a host are at least IMPORT_CALL_GAP_MS apart. A throttling answer
  * (429, 403, 503) stops that source at once — nothing is retried around it;
  * so does any other refusal from the Census API (an unknown key, an HTTP
@@ -128,6 +143,21 @@ import { makePeriod, periodYear, type Period } from "./tradePeriods";
  * A year whose weight was not read whole is not named as read (its file tag),
  * so a later run reads it again. `usKgOnly` (the backfill's --kg) makes the
  * HS10 call alone, checked against the values already stored.
+ *
+ * AUSTRALIA, BY FILE (`au`, `auQuarterly`). Each NFDH file is named in its run
+ * row by its ZIP entry's own date and CRC-32 ("nfdh:imports.csv@2026-07-07/
+ * 694dba38", importNfdh.zipEntryTag), read from the directory alone, so a run
+ * that finds the same entry downloads nothing — the monthly file is replaced
+ * whole at each update and was last replaced on 7 Jul 2026. A new entry is
+ * streamed (~450 MB, ~4.4 GB inflated) and every month it publishes compared
+ * with the bank, as Japan's files are. The quarterly file (Jul 2005 – Jun
+ * 2020, frozen since Nov 2022) goes to kb_import_qtr, never to the monthly
+ * table, and only when asked for (the backfill's --only au): the cron reads
+ * the monthly file only. Weight is never read for Australia: its files'
+ * weight is incomplete (importSource.nfdhParser), so with the kg column every
+ * row's kg is null. Until scripts/kbeauty-imports-koreas-share.sql has run,
+ * the store's checks refuse an Australian row, and Australia stops as
+ * `not_configured`, as the US does before its SQL.
  */
 
 export type ImportRunStatus = "ok" | "up_to_date" | "partial" | "layout_changed" | "refused" | "throttled" | "error" | "not_configured" | "not_published";
@@ -151,9 +181,20 @@ export interface ImportObsRow {
   hs: "3304";
   period: Period;
   value: number;
-  currency: "JPY" | "EUR" | "USD";
+  currency: "JPY" | "EUR" | "USD" | "AUD";
   /** Kilograms, or null where none is published. ABSENT — the key itself, not only its value — while the store has no kg column. */
   kg?: number | null;
+}
+
+/** One origin-quarter for kb_import_qtr: Australia's quarterly history (Jul 2005 – Jun 2020). */
+export interface ImportQtrRow {
+  source: "nfdh";
+  reporter: "AU";
+  partner: string;
+  hs: "3304";
+  quarter: Quarter;
+  value: number;
+  currency: "AUD";
 }
 
 /** A stored key as the writer compares it: its value, and its weight when asked for (null when none is stored; absent when the store has no kg column). */
@@ -173,6 +214,9 @@ export interface ImportStore {
   readRuns(limit?: number): Promise<ImportRunRow[]>;
   /** Whether kb_import_obs has its kg column (scripts/kbeauty-imports-koreas-share.sql). A store without this method has none. */
   kgStored?(): Promise<boolean>;
+  /** The banked value of every key for these quarters (kb_import_qtr). A store without the two quarter methods cannot hold Australia's history. */
+  readQuarters?(q: { source: "nfdh"; reporter: "AU"; quarters: Quarter[] }): Promise<{ partner: string; quarter: Quarter; value: number }[]>;
+  upsertQtr?(rows: ImportQtrRow[]): Promise<void>;
 }
 
 export interface FetchAnswer {
@@ -192,6 +236,14 @@ export const IMPORT_FETCH_TIMEOUT_MS = 90_000;
  * each for Japan, the EU-27 and the US (270 s); the HS10 call would add one.
  */
 export const KG_CALL_BUDGET_MS = 200_000;
+
+/**
+ * How long one NFDH entry's stream may take, download and inflation together:
+ * the monthly file is ~450 MB, read and inflated in ~6 s from a local disk and
+ * in ~90 s over a 5 MB/s line. The cron reads Australia in a run of its own
+ * (?source=nfdh), so this is that run's, inside its 300 s.
+ */
+export const NFDH_STREAM_TIMEOUT_MS = 240_000;
 
 /** The plain fetch the cron and the backfill use: a descriptive user agent and a timeout. */
 export const defaultFetchText: FetchText = async (url) => {
@@ -237,6 +289,12 @@ export interface ImportRefreshOptions {
   kg?: boolean;
   /** The US's HS10 call alone, for weight, checked against the values already stored (the backfill's --kg); no HS4 call, no value changed. */
   usKgOnly?: boolean;
+  /** Read Australia's monthly NFDH file (Jul 2020 on) into kb_import_obs. */
+  au?: boolean;
+  /** Read Australia's quarterly NFDH file (Jul 2005 – Jun 2020) into kb_import_qtr — once: it is frozen. */
+  auQuarterly?: boolean;
+  /** Where the NFDH files are read from. Default: the web (fetchZipHost), each entry's stream allowed NFDH_STREAM_TIMEOUT_MS. */
+  zipHost?: ZipHost;
   /**
    * No US HS10 call once this many ms have passed since the run started: that
    * year's values are still written, each row keeping its stored weight, and
@@ -252,6 +310,8 @@ export interface ImportRefreshOptions {
    * from these, since a dry run writes nothing.
    */
   onPlan?: (rows: ImportObsRow[]) => void;
+  /** The same for Australia's quarters (kb_import_qtr). */
+  onPlanQtr?: (rows: ImportQtrRow[]) => void;
   fetchText?: FetchText;
   sleep?: (ms: number) => Promise<void>;
   log?: (line: string) => void;
@@ -310,6 +370,26 @@ export function censusYearFinal(year: number, now: Date): boolean {
 /** The store refused a US row because scripts/kbeauty-imports-us.sql has not been run: its checks still allow only Japan and the EU-27. */
 export function storeRefusesUs(message: string): boolean {
   return /violates check constraint "kb_import_(obs|runs)_(source|reporter|currency)_check"/.test(message);
+}
+
+/**
+ * The store cannot take Australia yet: scripts/kbeauty-imports-koreas-share.sql
+ * has not been run, so its checks refuse source 'nfdh', reporter 'AU' or
+ * currency 'AUD' — or kb_import_qtr does not exist.
+ */
+export function storeRefusesAu(message: string): boolean {
+  return storeRefusesUs(message) || /kb_import_qtr\b[\s\S]*(not provisioned|does not exist|schema cache|42P01|PGRST205)/i.test(message);
+}
+
+/** The writes Australia's quarters need against kb_import_qtr: planImportWrites' rule, a quarter for a month (value only — the table has no weight). */
+export function planQtrWrites(cells: ImportQtrCell[], published: Quarter[], banked: { partner: string; quarter: Quarter; value: number }[]): { rows: ImportQtrRow[]; unchanged: number } {
+  const plan = planImportWrites(
+    { source: "nfdh", reporter: "AU", hs: "3304", currency: "AUD" },
+    cells.map((c) => ({ partner: c.partner, period: c.quarter, value: c.value })),
+    published,
+    banked.map((b) => ({ partner: b.partner, period: b.quarter, value: b.value })),
+  );
+  return { rows: plan.rows.map((r) => ({ source: "nfdh", reporter: "AU", partner: r.partner, hs: "3304", quarter: r.period, value: r.value, currency: "AUD" })), unchanged: plan.unchanged };
 }
 
 /** The Japanese years a scheduled run reads: this year, and last year too in January–March and November (when its final and revised files appear). KST. */
@@ -381,16 +461,16 @@ export const OBS_WRITE_ROWS = 500;
  * `max` goes alone, whole — none is near it: the EU-27 has ~145 rows a month,
  * Japan ~51.
  */
-export function monthChunks(rows: ImportObsRow[], max = OBS_WRITE_ROWS): ImportObsRow[][] {
-  const months = new Map<string, ImportObsRow[]>();
+export function monthChunks<T extends Pick<ImportObsRow, "source" | "reporter" | "period">>(rows: T[], max = OBS_WRITE_ROWS): T[][] {
+  const months = new Map<string, T[]>();
   for (const r of rows) {
     const key = `${r.period}|${r.source}|${r.reporter}`;
     const m = months.get(key);
     if (m) m.push(r);
     else months.set(key, [r]);
   }
-  const chunks: ImportObsRow[][] = [];
-  let open: ImportObsRow[] = [];
+  const chunks: T[][] = [];
+  let open: T[] = [];
   for (const key of [...months.keys()].sort()) {
     const m = months.get(key)!;
     if (open.length && open.length + m.length > max) {
@@ -889,6 +969,145 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
     summary.sources.push(run);
   }
 
+  /* ── Australia ── */
+  if ((opts.au || opts.auQuarterly) && !summary.storeError) {
+    const run = newRun("nfdh");
+    const notes: string[] = [];
+    const outcomes: YearOutcome[] = [];
+    const start = calls;
+    let storeRefused = false;
+    const raw = opts.zipHost ?? fetchZipHost(NFDH_STREAM_TIMEOUT_MS);
+    class Capped extends Error {}
+    /** The ZIP host behind the same courtesy as `call`: the per-host gap and the call cap. */
+    const gate = async (url: string) => {
+      if (calls >= maxCalls) throw new Capped("call cap reached");
+      const host = new URL(url).host;
+      const wait = (lastCall.get(host) ?? -Infinity) + IMPORT_CALL_GAP_MS - Date.now();
+      if (wait > 0) await sleep(wait);
+      calls++;
+      lastCall.set(host, Date.now());
+    };
+    const host: ZipHost = {
+      size: async (url) => (await gate(url), raw.size(url)),
+      bytes: async (url, a, b) => (await gate(url), raw.bytes(url, a, b)),
+      stream: async (url, a, b) => (await gate(url), raw.stream(url, a, b)),
+    };
+    const httpOutcome = (status: number): YearOutcome => (THROTTLED.has(status) ? "throttled" : "error");
+
+    /** One NFDH file: its directory, then — unless its entry is already banked — the entry, parsed and compared with the bank. */
+    const readFile = async (part: "monthly" | "quarterly"): Promise<"stop" | void> => {
+      const url = part === "monthly" ? NFDH_MONTHLY_URL : NFDH_QUARTERLY_URL;
+      const name = part === "monthly" ? NFDH_MONTHLY_ENTRY : NFDH_QUARTERLY_ENTRY;
+      if (part === "quarterly" && (!opts.store.readQuarters || !opts.store.upsertQtr)) {
+        storeRefused = true;
+        notes.push("quarterly: this store has no kb_import_qtr");
+        return;
+      }
+      try {
+        const dir = await readZipDirectory(host, url);
+        if (!dir.ok) {
+          if ("layout" in dir) {
+            outcomes.push("layout_changed");
+            notes.push(`${part}: ${dir.layout}`);
+            log(`nfdh ${part}: layout changed — ${dir.layout}`);
+            return;
+          }
+          outcomes.push(httpOutcome(dir.http));
+          notes.push(`${part}: ${dir.note}${THROTTLED.has(dir.http) ? " — stopped" : ""}`);
+          return THROTTLED.has(dir.http) ? "stop" : undefined;
+        }
+        const entry = dir.entries.find((e) => e.name === name);
+        if (!entry) {
+          outcomes.push("layout_changed");
+          notes.push(`${part}: no ${name} in the archive (${dir.entries.map((e) => e.name).join(", ") || "no entry"})`);
+          return;
+        }
+        const tag = zipEntryTag("nfdh", entry);
+        if (banked.has(tag) && !opts.force) {
+          outcomes.push("skipped");
+          notes.push(`${part}: unchanged (${tag})`);
+          log(`nfdh ${part}: ${tag} already banked — skipped`);
+          return;
+        }
+        const monthly = part === "monthly" ? nfdhMonthlyParser({ kg }) : null;
+        const quarterly = part === "quarterly" ? nfdhQuarterlyParser() : null;
+        const read = await streamZipEntryLines(host, url, dir.size, entry, NFDH_LINE_NEEDLE, monthly ?? quarterly!);
+        if (!read.ok) {
+          if ("layout" in read) {
+            outcomes.push("layout_changed");
+            notes.push(`${part} (${tag}): ${read.layout}`);
+            log(`nfdh ${part}: layout changed — ${read.layout}`);
+            return;
+          }
+          outcomes.push(httpOutcome(read.http));
+          notes.push(`${part}: ${read.note}${THROTTLED.has(read.http) ? " — stopped" : ""}`);
+          return THROTTLED.has(read.http) ? "stop" : undefined;
+        }
+        const parsed = monthly ? monthly.done() : quarterly!.done();
+        if (!parsed.ok) {
+          outcomes.push("layout_changed");
+          notes.push(`${part} (${tag}): ${parsed.reason}`);
+          log(`nfdh ${part}: layout changed — ${parsed.reason}`);
+          return;
+        }
+        try {
+          let plan: { rows: unknown[]; unchanged: number };
+          if (monthly) {
+            const m = parsed as Extract<ParseResult, { ok: true }>;
+            plan = await bank("nfdh", "AU", "AUD", m.cells, m.published);
+            const newest = m.published[m.published.length - 1] ?? null;
+            if (newest && (!run.newestPeriod || newest > run.newestPeriod)) run.newestPeriod = newest;
+          } else {
+            const qp = parsed as Extract<QtrParseResult, { ok: true }>;
+            const have = await opts.store.readQuarters!({ source: "nfdh", reporter: "AU", quarters: qp.published });
+            const q = planQtrWrites(qp.cells, qp.published, have);
+            if (!dry && q.rows.length) await opts.store.upsertQtr!(q.rows);
+            if (q.rows.length) opts.onPlanQtr?.(q.rows);
+            plan = q;
+          }
+          run.upserted += dry ? 0 : plan.rows.length;
+          run.toWrite += plan.rows.length;
+          run.unchanged += plan.unchanged;
+          run.files.push(tag);
+          outcomes.push(plan.rows.length ? "ok" : "skipped");
+          const span = `${parsed.published.length} ${part === "monthly" ? "months" : "quarters"}, ${parsed.published[0]} to ${parsed.published[parsed.published.length - 1]}`;
+          notes.push(`${part} (${tag}): ${span}, ${plan.rows.length} to write, ${plan.unchanged} unchanged`);
+          log(`nfdh ${part}: ${tag} — ${span}, ${plan.rows.length} rows ${dry ? "would be written" : "written"}, ${plan.unchanged} unchanged`);
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          if (storeRefusesAu(message)) {
+            storeRefused = true;
+            notes.push(`${part}: the store refuses Australia's rows — run scripts/kbeauty-imports-koreas-share.sql`);
+            log("nfdh: the store refuses Australia's rows — run scripts/kbeauty-imports-koreas-share.sql");
+          } else {
+            summary.storeError = message;
+            outcomes.push("error");
+            notes.push(`${part}: store — ${message}`);
+          }
+          return "stop";
+        }
+      } catch (e) {
+        if (e instanceof Capped) {
+          outcomes.push("capped");
+          notes.push(`${part}: call cap reached`);
+          return "stop";
+        }
+        // No answer, a stream cut short, or a corrupt archive: this file's error, never the run's — the next file is still read.
+        outcomes.push("error");
+        notes.push(`${part}: not read (${failureReason(e)})`);
+        log(`nfdh ${part}: not read — ${failureReason(e)}`);
+      }
+    };
+
+    // A throttle, the call cap or a store failure on the monthly file stops Australia: the quarterly file is not asked for.
+    const stopped = opts.au ? (await readFile("monthly")) === "stop" : false;
+    if (opts.auQuarterly && !stopped) await readFile("quarterly");
+    run.status = storeRefused && !outcomes.some((o) => o === "ok" || o === "skipped") ? "not_configured" : yearsStatus(outcomes);
+    run.calls = calls - start;
+    run.note = notes.join("; ") || null;
+    summary.sources.push(run);
+  }
+
   summary.calls = calls;
   summary.upserted = summary.sources.reduce((a, s) => a + s.upserted, 0);
   summary.toWrite = summary.sources.reduce((a, s) => a + s.toWrite, 0);
@@ -903,6 +1122,10 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
         const message = e instanceof Error ? e.message : String(e);
         if (s.source === "census" && storeRefusesUs(message)) {
           s.note = `${s.note ? `${s.note}; ` : ""}run row refused — run scripts/kbeauty-imports-us.sql`;
+          continue;
+        }
+        if (s.source === "nfdh" && storeRefusesAu(message)) {
+          s.note = `${s.note ? `${s.note}; ` : ""}run row refused — run scripts/kbeauty-imports-koreas-share.sql`;
           continue;
         }
         summary.storeError ??= message;

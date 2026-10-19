@@ -6,8 +6,9 @@
 -- deleted; a column is added, the allowed values grow, and one table is new.
 
 -- 1. Weight: kilograms per (source, reporter, partner, hs, period). NULL means
---    not published (the US before Jan 2020; Australia always) — never 0 for
---    "unknown". The existing grants on the table cover the new column.
+--    none (the US before Jan 2020, which publishes none; Australia always: its
+--    files carry a weight, but an incomplete one, so none is read) — never 0
+--    for "unknown". The existing grants on the table cover the new column.
 alter table public.kb_import_obs add column if not exists kg numeric;
 alter table public.kb_import_obs drop constraint if exists kb_import_obs_kg_check;
 alter table public.kb_import_obs add  constraint kb_import_obs_kg_check
