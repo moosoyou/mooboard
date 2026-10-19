@@ -200,13 +200,16 @@ export const UNIT_VALUE_NOT_PRICE = "Value per kg is a unit value, not a price."
  *
  * What row C compares: Korea's change in value per kg beside that of all
  * other origins in the importer's count combined (for the EU-27, imports from
- * outside the EU) — two changes, one market, the same windows — and
+ * outside the EU less Korea's) — two changes, one market, the same windows — and
  * its share by weight beside its share by value, which shows only whether its
  * goods carry more or less value per kg than the market's imports as a whole.
- * Never a level, one named origin, or another market.
+ * Never a level, one named origin, or another market. Why no level is said
+ * once, in the Reference's leaves-out line, not here.
+ * All three importers value at CIF, so freight and insurance are inside every
+ * value, and each in its own currency, so exchange rates move it too.
  */
 export const UNIT_VALUE_LIMIT =
-  "Value per kg is a unit value, not a price: it moves with the mix of products inside HS 3304 as well as with prices, and most of Korea's value sits under HS 3304.99, 'other' (in 2025: the EU 88%, in one line; the US 78%, in two, 75% in its residual line alone; Japan 70%, in two), so a change of mix inside a line cannot be seen. No level is printed: Korea's change is set only beside that of all other origins in the importer's count combined, in the same market over the same months — never beside one named origin or another market — and its share by weight beside its share by value says only whether its goods carry more or less value per kg than that market's imports as a whole, themselves a mix of different products.";
+  "Value per kg is a unit value, not a price: it moves with the mix of products inside HS 3304 as well as with prices, freight and exchange rates (values are CIF), and most of Korea's value sits under HS 3304.99, 'other' (in 2025: the EU 88%, in one line; the US 78%, in two, 75% in its residual line alone; Japan 70%, in two), so a change of mix inside a line cannot be seen. Korea's change is set only beside that of all other origins in the importer's count combined, in the same market over the same months — never beside one named origin or another market — and its share by weight beside its share by value says only whether its goods carry more or less value per kg than that market's imports as a whole, themselves a mix of different products.";
 
 /**
  * What HS 3304 is not — the view's line under its header and the Reference's

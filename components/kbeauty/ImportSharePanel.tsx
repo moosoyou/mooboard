@@ -513,11 +513,12 @@ function Method({ weighed, usWeighed }: { weighed: boolean; usWeighed: boolean }
               ten-digit line whose values must add up to the first call’s month by month, or that month has no weight — so a US change is
               first possible on the 12 months to {monthLabel(addMonths(US_KG_FROM, 23))}. Each value and value-per-kg growth rate is of the importer’s own
               yen, euros or dollars, as the row names, and is never converted. Value per kg divides value by weight, for Korea and for all other origins in
-              that importer’s count combined (its total less Korea; for the EU-27, imports from outside the EU). {UNIT_VALUE_NOT_PRICE} It moves with the mix
-              of products inside HS 3304 as well as with prices. No level is printed, since a level beside another origin’s or market’s would compare
-              different products: Korea’s change is set only beside that of all other origins in the importer’s count combined, in the same market over the
-              same months, never beside one named origin or another market; and its
-              share by weight beside its share by value says only whether its goods carry more or less value per kg than that market’s imports as a whole.
+              that importer’s count combined (its total less Korea; for the EU-27, imports from outside the EU less Korea’s). {UNIT_VALUE_NOT_PRICE} It
+              moves with the mix of products inside HS 3304 as well as with prices, freight and exchange rates (values are CIF). No level is printed,
+              since a level beside another origin’s or market’s would compare different products: Korea’s change is set only beside that of all other
+              origins in the importer’s count combined, in the same market over the same months, never beside one named origin or another market; and its
+              share by weight beside its share by value says only whether its goods carry more or less value per kg than that market’s imports as a
+              whole, themselves a mix of different products.
               The row is shown only where Korea’s change in share is, and is left out unless every month of both windows has a weight for Korea and for the
               total.
             </p>

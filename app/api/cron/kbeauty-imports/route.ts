@@ -44,7 +44,16 @@ export const maxDuration = 300;
  * HS10 answer in a layout the parser does not know, or with no month while the
  * HS4 call has some, is `layout_changed` (502) whatever else the run wrote,
  * and every year's values are still written, each row keeping its stored
- * weight where its value is unchanged.
+ * weight where its value is unchanged. Japan's file with a 3304 line in
+ * another unit is the same: values written, 502. But Japan's weight and the
+ * EU-27's come in the same file or answer as their values, so one with no
+ * weight in it at all — no Quantity2 columns in Japan's file, no quantity
+ * indicator in Comext's answer — is a change to the whole file: 502 with
+ * nothing written, the last bank kept, as for any other layout change.
+ *
+ * A JAPANESE FILE IS READ ONCE WITH ITS WEIGHT. A run with weight skips only
+ * a file tagged "…+kg" (importRefresh.ts), so a file banked by a value-only
+ * run is downloaded once more and its weight filled in.
  *
  * THE US IS OPTIONAL UNTIL IT IS SET UP. Without CENSUS_API_KEY the US is
  * reported `not_configured` and not called; before

@@ -71,8 +71,11 @@ import { makePeriod, periodYear, type Period } from "./tradePeriods";
  * part-way leaves each month as it was or as the file has it — never half.
  *
  * RESUMABLE. Each banked Japanese file is named in its run row as
- * "year:statInfId@update-date"; a later run that finds the same file in the
- * listing skips the download. Each banked US year is named
+ * "year:statInfId@update-date" — "…+kg" when its weight was read with it — and
+ * a later run that finds the same file in the listing skips the download: with
+ * weight on, only for the "+kg" form, so a file a value-only run banked (main's
+ * cron before weight, or a store without its kg column) is read once more for
+ * its weight; with weight off, for either form. Each banked US year is named
  * "census:year@newest-month"; a later run skips a year whose December is
  * banked once no revision can reach it (`censusYearFinal`). A run stopped part-way (throttled, a call cap)
  * has already banked and named the years it finished, so the next run picks up
@@ -95,10 +98,20 @@ import { makePeriod, periodYear, type Period } from "./tradePeriods";
  * a number counting as a change: so the first read after the SQL fills in
  * every month it reads, and a re-read with nothing new writes nothing.
  *
+ * JAPAN'S WEIGHT NEVER HOLDS UP ITS VALUES, LINE BY LINE. A 3304 line in
+ * another unit, or with a quantity that is not a number, leaves the file's
+ * weight unread: its values are written, each row keeping its stored weight
+ * only where its value is unchanged; the run is `layout_changed` (red) and
+ * names the line, and the file is not tagged as read, so the next run reads it
+ * again. A file with no Quantity2 or Unit columns at all is a change to the
+ * whole file, not to its weight: `layout_changed`, nothing written.
+ *
  * NOR DOES THE EU-27'S. A Comext month whose partners' weights do not add up
  * to EXT_EU27_2020's is written with no weight for any partner, its values as
  * read; the run is `partial` (200), with the months named. A wrong set of
- * indicators — a third one, or no quantity at all — is still `layout_changed`.
+ * indicators — a third one, or no quantity at all — is still `layout_changed`,
+ * with nothing written: a change to the whole answer. (Unlike the US, whose
+ * weight is a call of its own: there no answer to it at all holds up a value.)
  *
  * THE US WEIGHT NEVER HOLDS UP ITS VALUE. Its HS10 call comes after the HS4
  * call, and nothing it answers keeps that year's values, or a later year's,
@@ -145,7 +158,7 @@ export interface ImportRunRow {
   status: ImportRunStatus;
   newestPeriod: Period | null;
   calls: number;
-  /** Files banked by this run: "2026:000040507878@2026-09-29" (Japan), "comext@15/09/26 11:00:00" (EU), "census:2025@2025-12" (US: year@newest month). */
+  /** Files banked by this run: "2026:000040507878@2026-09-29" (Japan; "…+kg" when its weight was read with it), "comext@15/09/26 11:00:00" (EU), "census:2025@2025-12" (US: year@newest month). */
   files: string[];
   upserted: number;
   note: string | null;
@@ -557,10 +570,14 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
           continue;
         }
         const key = `${year}:${file.statInfId}@${file.updated ?? "?"}`;
-        if (banked.has(key) && !opts.force) {
+        // A tag names what was read: "+kg" when the weight was read with the values. With weight on, only that form skips the
+        // file, so one a value-only run banked (main's cron before weight) is read once more, for its weight; a value-only run
+        // skips either form, since a read with weight read the values too.
+        const tag = kg ? `${key}+kg` : key;
+        if ((banked.has(tag) || (!kg && banked.has(`${key}+kg`))) && !opts.force) {
           outcomes.push("skipped");
           notes.push(`${year}: unchanged (${file.statInfId})`);
-          log(`estat ${year}: ${key} already banked — skipped`);
+          log(`estat ${year}: ${tag} already banked — skipped`);
           continue;
         }
         const answer = await call(estatFileUrl(file.statInfId));
@@ -597,7 +614,7 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
           run.toWrite += plan.rows.length;
           run.unchanged += plan.unchanged;
           // Named as read in full only when its weight was read too, so a run that could not read it reads the file again.
-          if (!parsed.kgLayout) run.files.push(key);
+          if (!parsed.kgLayout) run.files.push(tag);
           outcomes.push("ok");
           const newest = parsed.published[parsed.published.length - 1] ?? null;
           if (newest && (!run.newestPeriod || newest > run.newestPeriod)) run.newestPeriod = newest;
