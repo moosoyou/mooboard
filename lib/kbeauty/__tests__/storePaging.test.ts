@@ -203,5 +203,14 @@ describe("pageAllConcurrent", () => {
     expect(low.asked.map(([a]) => a)).toEqual([0, 400, 800]);
     const run = async (from: number) => ({ data: from === 0 ? [1, 2, 3] : [], error: null, count: 10 });
     await expect(pageAllConcurrent("t", run, 60)).rejects.toThrow(/t came back short: 3 of 10 rows/);
+    // A server that ignores the range and answers page 0 with more than PAGE_SIZE rows: pageAll's loop, from where the rows end.
+    const loose = liveTable(range(2_500));
+    const over = async (from: number, to: number) => {
+      const a = await loose.run(from, to);
+      return from === 0 ? { ...a, data: loose.rows.slice(0, 1_500) } : a;
+    };
+    expect(await pageAllConcurrent("t", over, 60)).toEqual(range(2_500));
+    expect(loose.asked.map(([a]) => a)).toEqual([0, 1500]);
+    expect(await pageAll("t", over, 60)).toEqual(range(2_500));
   });
 });

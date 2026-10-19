@@ -98,9 +98,10 @@ export const CONCURRENT_READ_ATTEMPTS = 3;
  *   finish, and the failure thrown is the lowest page's — the one pageAll,
  *   reading in order, would have met first.
  * · THE SEQUENTIAL CASES STAY SEQUENTIAL. With no count, or a page 0 that is
- *   short of PAGE_SIZE (all the rows, or PostgREST's ceiling lowered below
- *   PAGE_SIZE), page 0's answer goes on through pageAll's own loop — exactly
- *   today's read, page 0 not asked for twice.
+ *   not exactly PAGE_SIZE rows (all the rows; PostgREST's ceiling lowered
+ *   below PAGE_SIZE; a server that ignored the range), page 0's answer goes
+ *   on through pageAll's own loop — exactly today's read, page 0 not asked
+ *   for twice. Only a full page 0 short of the count reads side by side.
  * · THE BACKSTOP HOLDS: a count needing more than `maxPages` pages throws
  *   pageAll's "exceeded" before any further page is asked for.
  */
@@ -117,7 +118,7 @@ export async function pageAllConcurrent<T>(
     if (first.error) throw new Error(`${label} failed: ${first.error.message}`);
     const head = first.data ?? [];
     const count = first.count;
-    if (count == null || head.length >= count || head.length < PAGE_SIZE) return pageOn(label, run, maxPages, first);
+    if (count == null || head.length >= count || head.length !== PAGE_SIZE) return pageOn(label, run, maxPages, first);
     const pages = Math.ceil(count / PAGE_SIZE);
     if (pages > maxPages) throw new Error(`${label} exceeded ${maxPages * PAGE_SIZE} rows — refusing to page further`);
 
