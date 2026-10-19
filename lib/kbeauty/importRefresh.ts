@@ -427,7 +427,9 @@ export function monthChunks(rows: ImportObsRow[], max = OBS_WRITE_ROWS): ImportO
  * figures do not add up, or weigh 0 kg against a value) or keeping the stored
  * one (the HS10 answer lacks them). `kg_layout_changed`: its HS10 answer is in
  * a layout the parser does not know, has no month at all, or has no month
- * that passes.
+ * that passes — or a Japanese year's file has a 3304 line whose weight cannot
+ * be read (another unit, or a quantity that is not a number); its values are
+ * written all the same.
  */
 type YearOutcome = "ok" | "skipped" | "not_published" | "layout_changed" | "refused" | "error" | "throttled" | "capped" | "kg_partial" | "kg_layout_changed";
 
@@ -441,7 +443,8 @@ type YearOutcome = "ok" | "skipped" | "not_published" | "layout_changed" | "refu
  * up_to_date, as the EU-27's does. A US month left without weight by the
  * integrity check makes the run partial, whether or not anything was written.
  * And before all of these: an HS10 answer in a layout the parser does not know
- * makes the run `layout_changed` whatever the other years did — written,
+ * (or a Japanese file whose weight it cannot read) makes the run
+ * `layout_changed` whatever the other years did — written,
  * throttled or refused — so the cron is red for it, as for every other layout
  * change, and never a green `partial` because a revision happened to be written.
  */
@@ -593,12 +596,20 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
           run.upserted += dry ? 0 : plan.rows.length;
           run.toWrite += plan.rows.length;
           run.unchanged += plan.unchanged;
-          run.files.push(key);
+          // Named as read in full only when its weight was read too, so a run that could not read it reads the file again.
+          if (!parsed.kgLayout) run.files.push(key);
           outcomes.push("ok");
           const newest = parsed.published[parsed.published.length - 1] ?? null;
           if (newest && (!run.newestPeriod || newest > run.newestPeriod)) run.newestPeriod = newest;
           notes.push(`${year}: ${parsed.published.length} months, ${plan.rows.length} to write, ${plan.unchanged} unchanged`);
           log(`estat ${year}: ${file.title} — ${parsed.published.length} months, ${plan.rows.length} rows ${dry ? "would be written" : "written"}, ${plan.unchanged} unchanged`);
+          // A 3304 line the weight cannot be read from: the values are written, the year has no weight read — red, as an HS10
+          // layout change is in the US (each row keeps its stored weight only where its value is unchanged).
+          if (parsed.kgLayout) {
+            outcomes.push("kg_layout_changed");
+            notes.push(`${year} (${file.statInfId}): no weight read — ${parsed.kgLayout}`);
+            log(`estat ${year}: weight layout changed — ${parsed.kgLayout}`);
+          }
         } catch (e) {
           summary.storeError = e instanceof Error ? e.message : String(e);
           outcomes.push("error");

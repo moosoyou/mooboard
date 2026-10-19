@@ -620,7 +620,7 @@ describe("weight (kb_import_obs.kg) — order-independent with scripts/kbeauty-i
     expect([...plain.obs.values()]).toEqual([...store.obs.values()]);
   });
 
-  it("before the SQL: a 3304 line in another unit cannot stop Japan's value — the unit is checked only when weight is read", async () => {
+  it("a 3304 line in another unit never stops Japan's values: before the SQL the unit is not checked; after, the values are written with no weight read and the run is red", async () => {
     const [head, ...rest] = readImportFixture(estatFixtureName(2026)).split("\n");
     const i = rest.findIndex((l) => l.startsWith("2,2026,'3304"));
     const p = rest[i].split(",");
@@ -628,8 +628,18 @@ describe("weight (kb_import_obs.kg) — order-independent with scripts/kbeauty-i
     const web = fakeWeb({ ...routes(false), [estatFileUrl("000040507878")]: ok(file) });
     const before = await run(kgStore(false), web, { eu: false, usYears: [] });
     expect(before.sources[0].status).toBe("ok");
-    const after = await run(kgStore(true), fakeWeb({ ...routes(true), [estatFileUrl("000040507878")]: ok(file) }), { eu: false, usYears: [] });
-    expect(after.sources[0]).toMatchObject({ status: "layout_changed", note: expect.stringContaining("units") });
+    const afterStore = kgStore(true);
+    const after = await run(afterStore, fakeWeb({ ...routes(true), [estatFileUrl("000040507878")]: ok(file) }), { eu: false, usYears: [] });
+    expect(after.sources[0]).toMatchObject({ status: "layout_changed", note: expect.stringContaining("no weight read") });
+    expect(after.sources[0].note).toContain("units");
+    // The values are written as the value-only run writes them; no row has a weight (none was stored before).
+    expect(after.sources[0].toWrite).toBe(before.sources[0].toWrite);
+    expect(after.sources[0].toWrite).toBeGreaterThan(0);
+    const jp = [...afterStore.obs.values()].filter((o) => o.reporter === "JP");
+    expect(jp.length).toBe(after.sources[0].toWrite);
+    expect(jp.every((o) => o.kg == null)).toBe(true);
+    // Not named as read in full, so the next run reads the file again.
+    expect(after.sources[0].files).toEqual([]);
   });
 
   it("after the SQL: weight from the same file and the same Comext call, one HS10 call per US year — and a re-read with nothing new writes nothing", async () => {

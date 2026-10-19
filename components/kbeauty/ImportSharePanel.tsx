@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { CHART_H, OTHER_DASH, chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, stepPoint, windowKey } from "@/lib/kbeauty/importChart";
-import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_SCOPE_EXCLUDES, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_OTHER_UNIT_VALUE_SHIFT } from "@/lib/kbeauty/importRules";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_SCOPE_EXCLUDES, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_UNIT_VALUE_SHIFT } from "@/lib/kbeauty/importRules";
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { blockRows, hasWeightRow, listSep, type Phrase, type ShelfRead } from "@/lib/kbeauty/importRows";
 import { AMAZON_ROW_LABEL, amazonChange, amazonLevelParts } from "@/lib/kbeauty/importShelf";
@@ -467,8 +467,8 @@ function ShareChart({ m }: { m: ImportMarketView }) {
 /**
  * The view's Method. `weighed`: some block has row C — only then does it say growth rates are shown and describe the row, in a
  * paragraph its tail opens; with none (before the kg column, or before its weights are read) it is the Method as it was before
- * row C, word for word. `usWeighed`: the US block has row C — only then does the Threshold line name the other origins' shift in
- * value per kg.
+ * row C, word for word. `usWeighed`: the US block has row C — only then do the Sources name the US kilograms it reads, and the
+ * Threshold line the shift in value per kg from Aug 2025, Korea's and the other origins'.
  */
 function Method({ weighed, usWeighed }: { weighed: boolean; usWeighed: boolean }) {
   return (
@@ -479,7 +479,7 @@ function Method({ weighed, usWeighed }: { weighed: boolean; usWeighed: boolean }
           <p>
             <b className="font-medium text-text-dim">Sources</b> Computed from Japan’s Ministry of Finance Trade Statistics via e-Stat (Government of Japan Standard Terms of Use
             v2.0; processed by Mooboard), from Eurostat Comext DS-045409 (© European Union; processed by Mooboard), and from the US Census Bureau’s international trade
-            data, general imports at CIF value (processed by Mooboard). Each share is one importer’s own figures against themselves: yen against yen, euros against
+            data, general imports at CIF value{usWeighed && " and in kilograms"} (processed by Mooboard). Each share is one importer’s own figures against themselves: yen against yen, euros against
             euros, dollars against dollars.
           </p>
           {/* The Census Bureau's required notice, on a line of its own, word for word, in the dim tone of the US block's copy. */}
@@ -509,7 +509,8 @@ function Method({ weighed, usWeighed }: { weighed: boolean; usWeighed: boolean }
             >
               <b className="font-medium text-text-dim">Value and weight</b> Imports from Korea over the latest 12 months against the same months a year earlier, from each
               importer’s own value and weight in kilograms: Japan’s from the same e-Stat files, the EU-27’s from the same Comext call (quantity in hundreds of
-              kilograms), the US’s from the Census Bureau’s figures by ten-digit line, which carry weight from {monthLabel(US_KG_FROM)} — so a US change is
+              kilograms), the US’s value from the Census Bureau’s HS 3304 figures and its weight, from {monthLabel(US_KG_FROM)}, from a second call by
+              ten-digit line whose values must add up to the first call’s month by month, or that month has no weight — so a US change is
               first possible on the 12 months to {monthLabel(addMonths(US_KG_FROM, 23))}. Each value and value-per-kg growth rate is of the importer’s own
               yen, euros or dollars, as the row names, and is never converted. Value per kg divides value by weight, for Korea and for all other origins in
               that importer’s count combined (its total less Korea; for the EU-27, imports from outside the EU). {UNIT_VALUE_NOT_PRICE} It moves with the mix
@@ -536,10 +537,11 @@ function Method({ weighed, usWeighed }: { weighed: boolean; usWeighed: boolean }
             such as most cross-border e-commerce parcels; they are in neither Korea’s figure nor the total. The US records goods by product for shipments over $2,000
             and some smaller ones; the rest the Census Bureau estimates by country only, so they are in neither Korea’s figure nor the total. US trade statistics did
             not include duty-free parcels (of $200 or less until 10 Mar 2016, of $800 or less from then) before 29 Aug 2025 (2 May 2025 for China and Hong Kong);{" "}
-            {/* With row C, what was checked: value at every date, weight at 2025's (none before 2020); with the US's row C, whose comparator straddles it,
-                the other origins' shift in value per kg from Aug 2025 too, in the Reference's words (importRules.IMPORT_FIRST_MONTH). */}
+            {/* With row C, what was checked: value at every date, weight at 2025's (none before 2020); with the US's row C, both of whose value-per-kg
+                figures straddle it, the shift in value per kg from Aug 2025 too, Korea's and the other origins', in the Reference's words
+                (importRules.IMPORT_FIRST_MONTH). */}
             {weighed ? "HS 3304’s value shows no step at any of these dates, nor its weight at the two in 2025." : "HS 3304 shows no step at any of these dates."}
-            {usWeighed && ` ${US_OTHER_UNIT_VALUE_SHIFT}`}
+            {usWeighed && ` ${US_UNIT_VALUE_SHIFT}`}
           </p>
           <p>
             <b className="font-medium text-text-dim">Provisional</b> Japan’s newest month is provisional until its detailed release a month later, which replaces it. The

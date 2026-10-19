@@ -427,7 +427,7 @@ describe("weight — e-Stat (Japan): Quantity2, in KG on every 3304 line", () =>
     }
   });
 
-  it("answers layout_changed when a 3304 line is in another unit, or the quantity columns move — and only when weight is asked for", () => {
+  it("reads no weight for the year when a 3304 line is in another unit or its quantity is not a number — its values stand; layout_changed only when the quantity columns move", () => {
     const [head, ...rest] = estat(2026).split("\n");
     const korea3304 = rest.findIndex((l) => l.startsWith("2,2026,'3304") && l.split(",")[3] === MOF_KOREA);
     expect(korea3304).toBeGreaterThan(-1);
@@ -435,20 +435,34 @@ describe("weight — e-Stat (Japan): Quantity2, in KG on every 3304 line", () =>
     const parts = rest[korea3304].split(",");
     const unit2 = [...parts.slice(0, 5), "NO", ...parts.slice(6)].join(",");
     const unit1 = [...parts.slice(0, 4), "DZ", ...parts.slice(5)].join(",");
-    for (const bad of [unit2, unit1]) {
-      expect(parseEstatCsv(withLine(bad), 2026, { kg: true })).toMatchObject({ ok: false, status: "layout_changed", reason: expect.stringContaining("units") });
-      // Not asked for weight: the value is read exactly as before weight was kept.
-      expect(parseEstatCsv(withLine(bad), 2026)).toMatchObject({ ok: true });
-    }
+    // The weight never holds up a value: the values are the value-only read's, cell for cell, and no cell carries a kg.
+    const valueOnly = (text: string) => {
+      const v = parseEstatCsv(text, 2026);
+      if (!v.ok) throw new Error("value-only parse");
+      return v;
+    };
+    const noWeight = (text: string, fault: string) => {
+      const p = parseEstatCsv(text, 2026, { kg: true });
+      expect(p).toMatchObject({ ok: true, kgLayout: expect.stringContaining(fault) });
+      if (!p.ok) return;
+      expect(p.kgLayout).toContain(`line ${korea3304 + 2} (`);
+      expect(p.cells).toEqual(valueOnly(text).cells);
+      expect(p.cells.some((c) => "kg" in c)).toBe(false);
+      expect(p.published).toEqual(valueOnly(text).published);
+    };
+    for (const bad of [unit2, unit1]) noWeight(withLine(bad), "units");
+    // The whole file read whole has no kgLayout.
+    expect(parseEstatCsv(estat(2026), 2026, { kg: true })).not.toHaveProperty("kgLayout");
     // Another heading's line in another unit is not 3304's business.
     const other = rest.findIndex((l) => !l.includes("'3304"));
     const op = rest[other].split(",");
     const otherUnit = [head, ...rest.map((l, i) => (i === other ? [...op.slice(0, 5), "NO", ...op.slice(6)].join(",") : l))].join("\n");
     expect(parseEstatCsv(otherUnit, 2026, { kg: true })).toMatchObject({ ok: true });
+    expect(parseEstatCsv(otherUnit, 2026, { kg: true })).not.toHaveProperty("kgLayout");
     expect(parseEstatCsv([head.replace("Quantity2-Mar", "Quantity2-March"), ...rest].join("\n"), 2026, { kg: true })).toMatchObject({ ok: false, status: "layout_changed", reason: expect.stringContaining("Quantity2") });
     const q = [...parts];
     q[head.split(",").indexOf("Quantity2-Jan")] = "n/a";
-    expect(parseEstatCsv(withLine(q.join(",")), 2026, { kg: true })).toMatchObject({ ok: false, status: "layout_changed" });
+    noWeight(withLine(q.join(",")), "quantity");
   });
 });
 

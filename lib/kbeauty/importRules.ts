@@ -44,25 +44,41 @@ import type { Period } from "./tradePeriods";
  * dates named in the view's Threshold line and the Reference.
  *
  * And in weight (row C's US windows straddle 29 Aug 2025), checked on the
- * HS10 answers of 2026-10-16: Korea's kilograms ran +42%, +4%, +22% and +23%
- * on a year earlier in May–Aug 2025 and +13%, +48%, +22% and +17% in Sep–Dec
- * 2025; all countries' −6%, +3%, +4% and +11%, then +4%, +12%, +2% and +10% —
- * no step at 2 May or 29 Aug 2025. 10 Mar 2016 is before the US weight
- * (US_KG_FROM), so the Threshold line's "no step" is the value's there.
+ * HS10 answers of 2026-10-16: all countries' kilograms (HS 3304's, the
+ * Threshold line's "nor its weight") ran +3%, +2%, +1% and +7% on a year
+ * earlier in Jan–Apr 2025, −6%, +3%, +4% and +11% in May–Aug 2025, then +4%,
+ * +12%, +2% and +10% in Sep–Dec 2025 — no step at 2 May or 29 Aug 2025.
+ * Korea's own kilograms (not what that line speaks of) ran −10%, +8%, −8% and
+ * 0% in Jan–Apr 2025, +42%, +4%, +22% and +23% in May–Aug and +13%, +48%,
+ * +22% and +17% in Sep–Dec 2025 — no step at 29 Aug (Korea's cutoff); its
+ * level rose from May 2025 (3.5–4.9mn kg a month in Jan–Apr 2025, 6.0–7.7mn
+ * in May–Dec), when only China's and Hong Kong's parcels changed. Its +47%,
+ * +77%, +74% and +68% in Jan–Apr 2026 are on that low Jan–Apr 2025 base
+ * (rechecked 2026-10-19 from censusFixtureRows). 10 Mar 2016 is before the US
+ * weight (US_KG_FROM), so the Threshold line's "no step" is the value's there.
  *
- * But NOT in value per kg, the figure row C prints across 29 Aug 2025 for the
- * other origins: on the same HS10 answers, all origins but Korea's value per
- * kg ran $15.9–19.1/kg a month from Jan 2024 to Jul 2025 ($16.0 in Jul 2025)
+ * But NOT in value per kg, the figure row C prints across 29 Aug 2025 for
+ * Korea and for the other origins. Korea's (rechecked 2026-10-19 from
+ * censusFixtureRows): $24.7–33.4/kg a month from Jan 2024 to Jul 2025,
+ * $20.1–26.2/kg from Aug 2025 to Aug 2026 — on a year earlier +24%, +5%,
+ * +18%, −1%, −10%, −6% and +2% in Jan–Jul 2025, then −22%, −27%, −18%, −23%,
+ * −19%, −35%, −36%, −34% and −22% in Aug 2025–Apr 2026, easing after (−12%,
+ * +4%, −20% and +11% in May–Aug 2026); three of its later months are above
+ * its earlier low of $24.7 (Oct 2025 $26.2, Jun 2026 $25.8, Aug 2026 $25.2),
+ * so its sentence states the year-on-year falls, never "lower than any month
+ * before". And on the same HS10 answers, all origins but Korea's value per kg
+ * ran $15.9–19.1/kg a month from Jan 2024 to Jul 2025 ($16.0 in Jul 2025)
  * and $13.3–15.8/kg in every month from Aug 2025 to Aug 2026 ($13.3 in Aug
  * 2025) — on a year earlier +9%, −7%, −1%, −11%, −3%, −3% and −6% in Jan–Jul
  * 2025, then −23%, −11%, −14%, −12% and −22% in Aug–Dec 2025 (rechecked
  * 2026-10-19 from censusFixtureRows). Aug 2025 is mostly before the 29 Aug
  * cutoff, so the parcels need not be the cause; the board cannot tell. So the
  * view's Threshold line, with row C, says what was checked (value at every
- * date, weight at 2025's), and — where the US block has row C, whose comparator
- * is mostly this shift — names the shift in the Reference's words
- * (US_OTHER_UNIT_VALUE_SHIFT), anchored to the read it was checked on, since
- * each June's revision of the three years before can move it.
+ * date, weight at 2025's), and — where the US block has row C, both of whose
+ * value-per-kg figures are mostly this shift — names it for Korea and for the
+ * other origins in the Reference's words (US_UNIT_VALUE_SHIFT), anchored to
+ * the read it was checked on, since each June's revision of the three years
+ * before can move it.
  *
  * What is inside the series: the Census Bureau fully compiles imports on
  * shipments over $2,000 ($250 for certain quota items); smaller ones it
@@ -84,13 +100,14 @@ import type { Period } from "./tradePeriods";
 export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01", US: "2010-01" } as const satisfies Record<string, Period>;
 
 /**
- * The other origins' shift in US value per kg from Aug 2025 (figures above),
- * one sentence for the view's Threshold line (where the US block has row C)
- * and the Reference, so they cannot drift apart. No apostrophe, so it reads
- * the same in both.
+ * The shift in US value per kg from Aug 2025, Korea's and the other origins'
+ * (figures above) — both sides of row C's value-per-kg comparison — one
+ * sentence for the view's Threshold line (where the US block has row C) and
+ * the Reference, so they cannot drift apart. No apostrophe, so it reads the
+ * same in both.
  */
-export const US_OTHER_UNIT_VALUE_SHIFT =
-  "As read from the Census Bureau on 16 Oct 2026, the value per kg of US imports from all origins other than Korea was lower in every month from Aug 2025 to Aug 2026 than in any month of 2024 or Jan–Jul 2025; what moved it is not known.";
+export const US_UNIT_VALUE_SHIFT =
+  "As read from the Census Bureau on 16 Oct 2026, the value per kg of US imports from all origins other than Korea was lower in every month from Aug 2025 to Aug 2026 than in any month of 2024 or Jan–Jul 2025, and that of imports from Korea was 18% to 36% below a year earlier in every month from Aug 2025 to Apr 2026, against 10% below to 24% above in Jan–Jul 2025; what moved either is not known.";
 
 /** Declared breaks in the HS classification: no change in share is computed across one, and no line is drawn across one. */
 export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];
