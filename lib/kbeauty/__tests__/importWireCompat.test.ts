@@ -27,17 +27,17 @@ import type { ShelfMarketRead, ShelfWindow } from "../overview";
  *    maps draws, row by row and point by point, in every shelf state;
  *  · THIS page code (useImports → fromWire) on THEIR answer, as their route
  *    served it — what the edge may still hold after this release.
- * Releases: main as live (c395336, step 2, shipped 20 Oct 2026 — the page
- * code this answer meets first) and step 1 (bf92c37), still open in a tab
- * loaded before step 2 shipped. (Step 2's earlier head, 92a8c1f, never went
- * live; its four modules are byte-identical to c395336's.) Where git or a
- * revision is missing (a tarball, a shallow clone) there is nothing to load,
- * and the case is skipped.
+ * Releases: main as live (5ec2b1c: step 2 as shipped on 20 Oct 2026 in
+ * c395336, plus a test-only fix — the page code this answer meets first) and
+ * step 1 (bf92c37), still open in a tab loaded before step 2 shipped. (Step
+ * 2's earlier head, 92a8c1f, never went live; its four modules are
+ * byte-identical to c395336's.) Where git or a revision is missing (a
+ * tarball, a shallow clone) there is nothing to load, and the case is skipped.
  */
 
 const ROOT = path.resolve(__dirname, "../../..");
 const RELEASES = [
-  { rev: "c395336", name: "main, step 2 (live)" },
+  { rev: "5ec2b1c", name: "main, step 2 (live)" },
   { rev: "bf92c37", name: "main, step 1 (a tab opened before step 2 shipped)" },
 ] as const;
 const ENTRIES = ["lib/kbeauty/importShare.ts", "lib/kbeauty/importChart.ts", "lib/kbeauty/importRows.ts", "lib/kbeauty/importShelf.ts"];
