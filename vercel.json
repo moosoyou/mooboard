@@ -35,6 +35,10 @@
     {
       "path": "/api/cron/kbeauty-imports",
       "schedule": "0 12 1,8,15,22 * *"
+    },
+    {
+      "path": "/api/cron/kbeauty-imports?source=nfdh",
+      "schedule": "30 12 1,8,15,22 * *"
     }
   ]
 }

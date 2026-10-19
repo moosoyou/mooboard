@@ -1,11 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { COMEXT_FIXTURE, censusFixtureName, censusFixtureRows, censusHs10FixtureName, readImportFixture } from "../fixtures/importFixture";
-import { importBackfillFailed, overlayImportRows, readOnlyImportStore, runImportBackfill } from "../importBackfill";
+import { COMEXT_FIXTURE, NFDH_MONTHLY_FIXTURE, NFDH_MONTHLY_FIXTURE_FROM, NFDH_QUARTERLY_FIXTURE, censusFixtureName, censusFixtureRows, censusHs10FixtureName, nfdhFixtureQuarters, nfdhFixtureRows, readImportFixture } from "../fixtures/importFixture";
+import { importBackfillFailed, overlayImportRows, overlayQtrRows, readOnlyImportStore, runImportBackfill } from "../importBackfill";
+import { memoryZipHost } from "../importNfdh";
 import type { FetchAnswer, ImportObsRow, ImportRefreshSummary, ImportRunRow, ImportStore } from "../importRefresh";
 import type { ImportObs } from "../importShare";
-import { censusHs10Url, censusUrl, comextUrl } from "../importSource";
+import { NFDH_MONTHLY_ENTRY, NFDH_MONTHLY_URL, NFDH_QUARTERLY_ENTRY, NFDH_QUARTERLY_URL, censusHs10Url, censusUrl, comextUrl } from "../importSource";
+import { absAnswerFor, absFetch } from "./absApi";
+import { makeZip } from "./nfdhZip";
 
 /**
  * The backfill's run (scripts/backfill-kb-imports.mjs is a shell around it):
@@ -83,6 +86,9 @@ describe("runImportBackfill", () => {
     await expect(ro.upsertObs([])).rejects.toThrow(/read-only/);
     await expect(ro.putRun({ source: "estat", status: "ok", newestPeriod: null, calls: 0, files: [], upserted: 0, note: null })).rejects.toThrow(/read-only/);
     expect(await readOnlyImportStore(null).readRuns()).toEqual([]);
+    // The tag lookup reads through, as readRuns does; a base without it has banked nothing it can name.
+    expect(await readOnlyImportStore({ ...base, fileBanked: async (s, t) => s === "nfdh" && t === "nfdh:imports.csv@2026-07-07/0000abcd" }).fileBanked!("nfdh", "nfdh:imports.csv@2026-07-07/0000abcd")).toBe(true);
+    expect(await readOnlyImportStore(base).fileBanked!("nfdh", "nfdh:imports.csv@2026-07-07/0000abcd")).toBe(false);
   });
 
   it("overlays planned writes on the bank, a planned row replacing its key", () => {
@@ -134,6 +140,43 @@ describe("runImportBackfill", () => {
     expect(importBackfillFailed(summary(...jpEuOk, ["census", "throttled"]), { dry: false, censusKey: KEY })).toBe(false);
   });
 
+  it("--only au --dry: both NFDH files read, nothing written; the months and the quarters each overlaid on their own table as it would be", async () => {
+    const store = { ...spyStore(), readQuarters: vi.fn(async () => [{ partner: "RKOR", quarter: "2019-Q1", value: 1 }]), upsertQtr: vi.fn(async () => {}) } satisfies ImportStore;
+    const zipHost = memoryZipHost({
+      [NFDH_MONTHLY_URL]: makeZip([{ name: NFDH_MONTHLY_ENTRY, text: readImportFixture(NFDH_MONTHLY_FIXTURE) }]),
+      [NFDH_QUARTERLY_URL]: makeZip([{ name: NFDH_QUARTERLY_ENTRY, text: readImportFixture(NFDH_QUARTERLY_FIXTURE) }]),
+    });
+    const r = await runImportBackfill({
+      run: { dry: true, force: false, jpYears: [], eu: false, au: true, auQuarterly: true, maxCalls: 60 },
+      ready: true,
+      store,
+      readAll: async () => [],
+      readQtrs: async () => [{ reporter: "AU", partner: "RKOR", quarter: "2019-Q1", value: 1 }],
+      zipHost,
+      // The trimmed capture starts in Jan 2024, not the file's Jul 2020.
+      nfdhMonthlyFrom: NFDH_MONTHLY_FIXTURE_FROM,
+      // The ABS API's totals for the two files (the total check), from the files themselves.
+      fetchText: absFetch(absAnswerFor({ monthly: readImportFixture(NFDH_MONTHLY_FIXTURE), quarterly: readImportFixture(NFDH_QUARTERLY_FIXTURE) })),
+      sleep: async () => {},
+    });
+    const months = nfdhFixtureRows().length;
+    const quarters = nfdhFixtureQuarters().length;
+    expect(r.summary.sources.map((x) => [x.source, x.status, x.toWrite])).toEqual([["nfdh", "ok", months + quarters]]);
+    expect(r.closing).toBe(`DRY RUN — nothing was written. ${(months + quarters).toLocaleString("en-US")} rows differ from the bank and would be written (Australia ${(months + quarters).toLocaleString("en-US")}).`);
+    expect(store.upsertObs).not.toHaveBeenCalled();
+    expect(store.upsertQtr).not.toHaveBeenCalled();
+    expect(store.putRun).not.toHaveBeenCalled();
+    expect(await r.bankAfter()).toHaveLength(months);
+    const after = await r.qtrsAfter();
+    expect(after).toHaveLength(quarters);
+    expect(after.find((q) => q.partner === "RKOR" && q.quarter === "2019-Q1")!.value).not.toBe(1);
+    // A store refusing Australia (its SQL not run) fails a real run; a dry one never fails on set-up.
+    const summary = { sources: [{ source: "nfdh", status: "not_configured" }] } as unknown as ImportRefreshSummary;
+    expect(importBackfillFailed(summary, { dry: false })).toBe(true);
+    expect(importBackfillFailed(summary, { dry: true })).toBe(false);
+    expect(overlayQtrRows([], [{ source: "nfdh", reporter: "AU", partner: "USA", hs: "3304", quarter: "2020-Q2", value: 3, currency: "AUD" }])).toEqual([{ reporter: "AU", partner: "USA", quarter: "2020-Q2", value: 3 }]);
+  });
+
   it("the script runs through this module, so --dry reaches the refresh", () => {
     const script = fs.readFileSync(path.resolve(__dirname, "../../../scripts/backfill-kb-imports.mjs"), "utf8");
     expect(script).toContain('load("lib/kbeauty/importBackfill.ts")');
@@ -148,6 +191,16 @@ describe("runImportBackfill", () => {
     expect(script).toMatch(/censusKey,\n\s*log: \(line\) => console\.log\(`\[\$\{new Date\(\)\.toISOString\(\)\.slice\(11, 19\)\}\] \$\{m\.source\.redactKey\(line, censusKey\)\}`\)/);
     expect(script).toContain("console.log(m.source.redactKey(JSON.stringify(summary, null, 2), censusKey));");
     expect(script).not.toMatch(/console\.(log|error)\([^)]*CENSUS_API_KEY\)/);
+    // Australia's quarterly file by name only, or with the monthly one while its history is shown (importRules.AU_QUARTERS_SHIPPED);
+    // --verify, --fixture and the closing headlines print Australia's block as the read route serves it.
+    expect(script).toContain('auQuarterly: (!args.only || args.only === "au") && (args.part === "quarterly" || (args.part === undefined && m.rules.AU_QUARTERS_SHIPPED)),');
+    expect(script).toContain("const shown = async (read) => (m.rules.AU_QUARTERS_SHIPPED ? read() : []);");
+    expect(script.match(/await shown\(/g)).toHaveLength(3);
+    // The header says what a plain run reads — Australia's monthly file, the quarterly one only by name — and its calls.
+    expect(script).toContain('au: (!args.only || args.only === "au") && args.part !== "quarterly",');
+    expect(script).toContain("then Australia's monthly file (Jul 2020 on)");
+    expect(script).toContain("US 17, Australia 4 — 2 once its file is stored)");
+    expect(script).not.toMatch(/both of Australia's files|Australia 7\)|two import files/);
   });
 });
 

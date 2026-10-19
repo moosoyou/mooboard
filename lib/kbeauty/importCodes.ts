@@ -3,11 +3,12 @@
  * dependency-free, so the source parsers, the fold, the backfill and the tests
  * all read ONE declaration.
  *
- * THREE IMPORTERS, EACH IN ITS OWN CODES. Nothing is translated between them:
+ * FOUR IMPORTERS, EACH IN ITS OWN CODES. Nothing is translated between them:
  * a share is computed inside one importer's statistics, so Japan's origins stay
  * Japan Customs' three-digit country codes, the EU's stay Eurostat's GEONOM
- * partner codes and the US's stay the Census Bureau's four-digit Schedule C
- * codes, as banked. Names are attached only for display.
+ * partner codes, the US's stay the Census Bureau's four-digit Schedule C
+ * codes and Australia's the ABS's alpha country codes, as banked. Names are
+ * attached only for display.
  *
  *  · Japan (MOF trade statistics via e-Stat): every row of the
  *    "Commodity by Country" table is an ORIGIN — "all origins" is the sum of
@@ -31,6 +32,11 @@
  *    countries add up to the total. The US has no special code — where the
  *    origin cannot be determined, the Census Bureau credits the country of
  *    shipment — so every row but the total is a country.
+ *  · Australia (ABS International Merchandise Trade, as published on the
+ *    National Freight Data Hub): every row is one origin's goods through one
+ *    port pair, mode and state — "all origins" is the sum of every row, as for
+ *    Japan, with no published total. Re-imports and the unknown-country codes
+ *    count in that total but are never ranked (NFDH_SPECIAL).
  */
 
 /* ── Japan ──────────────────────────────────────────────────────────── */
@@ -328,4 +334,131 @@ const CENSUS_SHORT: Readonly<Record<string, string>> = {
 
 export function censusName(code: string): string {
   return CENSUS_SHORT[code] ?? CENSUS_COUNTRIES[code] ?? `country code ${code}`;
+}
+
+/* ── Australia ──────────────────────────────────────────────────────── */
+
+/**
+ * The ABS's country codes (Standard Australian Classification of Countries,
+ * alpha codes) as the National Freight Data Hub's import files carry them,
+ * with the names they give — the monthly file's country_description (read
+ * 2026-10-19, every code in it) where it has the code, else the quarterly
+ * file's decode list (abs_int_merch_trade_decode_files/country.csv, 270
+ * codes, frozen in Sep 2022). The decode list's aggregates (NFDH_AGGREGATES)
+ * are not countries and are left out here. The monthly file's own names are
+ * the 2024 SACC's ("Czechia", "Turkiye", "Eswatini"); the codes were checked
+ * across the ABS's change of 1 Jan 2024: RKOR, CHIN, USA, FRAN and every other
+ * origin of SITC 553.20 keep their code on both sides.
+ */
+export const NFDH_COUNTRIES: Readonly<Record<string, string>> = {
+  "AFGH": "Afghanistan", "AFZ": "Aust Fishing Zone", "AGUA": "Antigua and Barbuda", "ALBA": "Albania", "ALGR": "Algeria",
+  "ANCA": "Australian Antarctic Terr", "ANGA": "Anguilla", "ANGO": "Angola", "ANTC": "Antarctica", "ANTI": "Netherlands Antilles",
+  "ARGE": "Argentina", "ARMN": "Armenia", "ARYE": "Yemen Arab Republic", "ASTA": "Austria", "AUST": "Australia (Re-imports)",
+  "AZBJ": "Azerbaijan", "BADE": "Bangladesh", "BAHA": "Bahamas", "BARB": "Barbados", "BELA": "Belarus", "BELE": "Belize", "BELG": "Belgium",
+  "BENR": "Benin", "BGUI": "Guinea-Bissau", "BHRN": "Bahrain", "BHUT": "Bhutan", "BIOT": "Brit.Ind.Ocean Territory",
+  "BLGM": "Belgium-Luxembourg", "BMDA": "Bermuda", "BOHR": "Bosnia and Herzegovina", "BOLI": "Bolivia", "BOTS": "Botswana", "BRAZ": "Brazil",
+  "BRND": "Burundi", "BRUN": "Brunei Darussalam", "BULG": "Bulgaria", "BURK": "Burkina Faso", "BURM": "Myanmar",
+  "BVIR": "Virgin Islands, British", "CAE": "Central African Republic", "CAN": "Canada", "CAYM": "Cayman Islands",
+  "CEAR": "Central African Repub", "CHAD": "Chad", "CHIN": "China (excludes SARs and Taiwan)", "CHLE": "Chile", "CHRI": "Christmas Island",
+  "CMBD": "Cambodia", "CMRO": "Comoros, Republic of", "CNAV": "Country not available", "CNPG": "Ctry not avail Persian Gulf",
+  "CNRS": "Ctry not avail Red Sea", "COBR": "Congo", "COCO": "Cocos (Keeling) Island", "COMB": "Colombia", "CONF": "Country Conf Alumina",
+  "COOK": "Cook Islands", "COST": "Costa Rica", "CROA": "Croatia", "CUBA": "Cuba", "CVER": "Cape Verde", "CYPR": "Cyprus",
+  "CZEC": "Czech and Slovak Fed Rep", "CZEH": "Czechia", "DENM": "Denmark (includes Greenland and Faroe Islands)", "DJIB": "Djibouti",
+  "DMCA": "Dominica", "DOMI": "Dominican Republic", "ECUA": "Ecuador", "EGUI": "Equatorial Guinea", "EGYP": "Egypt", "ERIT": "Eritrea",
+  "ESTO": "Estonia", "ETHI": "Ethiopia", "ETMR": "Timor-Leste", "FALK": "Falkland Islands", "FCAM": "Cameroon", "FGMY": "Germany",
+  "FIJI": "Fiji", "FINL": "Finland", "FRAN": "France (includes Andorra and Monaco)", "FRGU": "French Guiana",
+  "FSAT": "French Sth Antarct Terr", "FSTE": "French Southern Territory", "FWIN": "French Antilles (Guadeloupe and Martinique)",
+  "FYRM": "North Macedonia", "GABO": "Gabon", "GAMB": "Gambia", "GDR": "German Democratic Rep", "GERG": "Georgia", "GHAN": "Ghana",
+  "GIBR": "Gibraltar", "GMLA": "Guatemala", "GNDA": "Grenada", "GREE": "Greece", "GUAM": "Guam", "GUIN": "Guinea", "GUYA": "Guyana",
+  "HAIT": "Haiti", "HDRS": "Honduras", "HGRY": "Hungary", "HONG": "Hong Kong (SAR of China)", "ICEL": "Iceland", "INDO": "Indonesia",
+  "INIA": "India", "IRAQ": "Iraq", "IRE": "Ireland", "ISRA": "Israel", "ITAL": "Italy (includes Holy See and San Marino)",
+  "IVOR": "Cote d'Ivoire", "IWAS": "International Waters", "JAP": "Japan", "JMCA": "Jamaica", "JORD": "Jordan",
+  "JSIS": "Johnston and Sand Island", "KAMP": "Kampuchea", "KAZA": "Kazakhstan", "KENY": "Kenya", "KIRI": "Kiribati",
+  "KRDR": "Korea, Dem People's Rep", "KUWA": "Kuwait", "KYRG": "Kyrgyzstan", "LAOS": "Laos", "LATV": "Latvia", "LBYA": "Libya",
+  "LEBA": "Lebanon", "LESO": "Lesotho", "LIBE": "Liberia", "LITH": "Lithuania", "LUX": "Luxembourg", "MACA": "Macau (SAR of China)",
+  "MALI": "Mali", "MARS": "Marshall Islands", "MASY": "Madagascar", "MAUS": "Mauritius", "MDOV": "Moldova", "MEXI": "Mexico",
+  "MICR": "Micronesia Fed States of", "MIDW": "Midway Islands", "MLAY": "Malaysia", "MLDV": "Maldives", "MLTA": "Malta", "MLWI": "Malawi",
+  "MNGL": "Mongolia", "MONT": "Montserrat", "MORO": "Morocco", "MOZA": "Mozambique", "MRNS": "Marianas Northern", "MRTN": "Mauritania",
+  "MTEN": "Montenegro", "NAMI": "Namibia", "NAUR": "Nauru", "NCAL": "New Caledonia", "NCD": "No Country Details", "NEPA": "Nepal",
+  "NETH": "Netherlands", "NGRA": "Nigeria", "NICA": "Nicaragua", "NIGE": "Niger", "NIUE": "Niue", "NORF": "Norfolk Island", "NWAY": "Norway",
+  "NZ": "New Zealand", "OAPI": "U.S. Misc Pacific Islnds", "OILS": "Oil-blended in Bond", "OMAN": "Oman", "ORDR": "For Orders",
+  "PAKI": "Pakistan", "PALA": "Palestine, Terr Admin By", "PALU": "Palau", "PERU": "Peru", "PHIL": "Philippines",
+  "PIER": "St Pierre and Miquelon", "PITC": "Pitcairn Island", "PLYN": "French Polynesia", "PNCZ": "Panama Canal Zone",
+  "PNG": "Papua New Guinea", "PNMA": "Panama", "POLA": "Poland", "PORT": "Portugal", "PRGY": "Paraguay", "PSIA": "Iran", "QATA": "Qatar",
+  "REUN": "Reunion", "RICO": "Puerto Rico", "RKOR": "Korea, Republic of (South)", "ROSS": "Ross Dependency", "ROUM": "Romania",
+  "RUSS": "Russian Federation", "RWAN": "Rwanda", "SAFR": "South Africa", "SALV": "El Salvador", "SAMO": "Samoa, American",
+  "SAOT": "Sao Tome and Principe", "SARA": "Western Sahara", "SAUD": "Saudi Arabia", "SENE": "Senegal", "SERB": "Serbia", "SEYC": "Seychelles",
+  "SHIP": "Ship & Aircraft Stores", "SING": "Singapore", "SLEO": "Sierra Leone", "SLOV": "Slovenia", "SOLO": "Solomon Islands",
+  "SOML": "Somalia", "SPAI": "Spain", "SRIL": "Sri Lanka", "SRNM": "Suriname", "SSUD": "South Sudan", "STCH": "St. Chris Nevi Anguilla",
+  "STCN": "St Christopher and Nevis", "STHE": "St. Helena", "STLU": "St. Lucia", "STVI": "St. Vincent & Grenadines", "SUDA": "Former Sudan",
+  "SUDN": "Sudan", "SVAK": "Slovakia", "SWED": "Sweden", "SWIT": "Switzerland (includes Liechtenstein)", "SWZI": "Eswatini", "SYRI": "Syria",
+  "TAIW": "Taiwan", "TAJI": "Tajikistan", "TANZ": "Tanzania", "THAI": "Thailand", "TNGA": "Tonga", "TOGO": "Togo", "TOKI": "Tokelau",
+  "TRCA": "Turks and Caicos Islands", "TRIN": "Trinidad and Tobago", "TTPI": "Trust Territory Pac Isld", "TUNI": "Tunisia", "TURK": "Turkiye",
+  "TURS": "Turkmenistan", "TUVA": "Tuvalu", "UAEM": "United Arab Emirates", "UGAN": "Uganda",
+  "UK": "United Kingdom, Channel Islands and Isle of Man, nfd", "UKRA": "Ukraine", "UNID": "Unidentified", "UNKN": "Country Unknown",
+  "URUG": "Uruguay", "USA": "United States of America", "USOI": "Polynesia (excludes Hawaii), nec", "USSR": "U.S.S.R.", "UZBK": "Uzbekistan",
+  "VANU": "Vanuatu", "VENZ": "Venezuela", "VIET": "Vietnam", "VIRG": "Virgin Islands, United States", "VOLT": "Burkina Faso (Upper Volta)",
+  "WAKE": "Wake Island", "WALL": "Wallis & Futuna Islands", "WSAM": "Samoa", "YEMN": "Yemen", "YUGO": "Serbia and Montenegro",
+  "ZAIR": "Dem Rep of Congo, Zaire", "ZIMB": "Zimbabwe", "ZMBA": "Zambia", "ZONA": "Zone of Coop A-Timor Gap",
+};
+
+/** The ABS's code for the Republic of Korea; the monthly file names it "Korea, Republic of (South)". */
+export const NFDH_KOREA = "RKOR";
+/** The name the monthly file must give NFDH_KOREA — a code that moved would rank the wrong country. */
+export const NFDH_KOREA_NAME = "Korea, Republic of (South)";
+
+/**
+ * Codes that count in Australia's total but are not a country of origin
+ * abroad, so they are never ranked or named: Australian re-imports (goods of
+ * Australian origin returned — 0.1% of SITC 553.20's value in 2025), the
+ * Australian fishing zone, international waters, ship and aircraft stores,
+ * for orders, oil blended in bond, and the "country not available /
+ * unknown / unidentified / no details / confidential" codes. Only AUST
+ * appears under 553.20 in either file (2005–2026).
+ */
+export const NFDH_SPECIAL = new Set(["AUST", "AFZ", "IWAS", "SHIP", "ORDR", "OILS", "CNAV", "CNPG", "CNRS", "CONF", "NCD", "UNID", "UNKN"]);
+
+/**
+ * The decode list's groupings and totals ("#" Total, the EU, the OECD, ASEAN …).
+ * The import files carry one row per origin and none of these (checked on both
+ * files: no "#" row); a row under one of them would count its members twice, so
+ * the parser refuses it (layout_changed).
+ */
+export const NFDH_AGGREGATES = new Set(["#", "APEC", "ASEA", "DC", "EU", "EU15", "LDC", "OECD", "OPEC", "ST"]);
+
+export type NfdhKind = "origin" | "special" | "aggregate";
+
+/** What an ABS country code is. Anything not declared otherwise is an origin. */
+export function nfdhKind(code: string): NfdhKind {
+  if (NFDH_AGGREGATES.has(code)) return "aggregate";
+  return NFDH_SPECIAL.has(code) ? "special" : "origin";
+}
+
+/** Short display names where the ABS's own is long or reads differently from the other blocks; everything else is printed as given. */
+const NFDH_SHORT: Readonly<Record<string, string>> = {
+  RKOR: "Korea",
+  KRDR: "North Korea",
+  CHIN: "China",
+  USA: "US",
+  UK: "UK",
+  FRAN: "France",
+  ITAL: "Italy",
+  DENM: "Denmark",
+  SWIT: "Switzerland",
+  HONG: "Hong Kong",
+  MACA: "Macao",
+  UAEM: "UAE",
+  VIET: "Viet Nam",
+  CZEH: "Czech Republic",
+  TURK: "Turkey",
+  FWIN: "French Antilles",
+  PSIA: "Iran",
+  SAMO: "American Samoa",
+  VIRG: "US Virgin Islands",
+  BVIR: "British Virgin Islands",
+  AUST: "Australia (re-imports)",
+};
+
+export function nfdhName(code: string): string {
+  return NFDH_SHORT[code] ?? NFDH_COUNTRIES[code] ?? `country code ${code}`;
 }

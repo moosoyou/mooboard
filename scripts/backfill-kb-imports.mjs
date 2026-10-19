@@ -1,10 +1,19 @@
 /**
  * Backfill the import-share bank (kb_import_obs) — Japan 2015 on, from the
  * Ministry of Finance files on e-Stat (one listing and one file a year), the
- * EU-27 2021 on, from ONE Eurostat Comext call, and the US 2010 on, from the
- * Census Bureau's API (one call a year, with CENSUS_API_KEY). Japan and the
- * EU-27 are keyless. About 42 calls in all (Japan ~24, EU 1, US 17), at
- * least 2 s apart per host.
+ * EU-27 2021 on, from ONE Eurostat Comext call, the US 2010 on, from the
+ * Census Bureau's API (one call a year, with CENSUS_API_KEY), and Australia
+ * from Jul 2020, from the ABS's monthly import file on the National Freight
+ * Data Hub, into kb_import_obs (a HEAD, one byte range for its ZIP directory
+ * and, unless that entry is already stored, the entry itself, streamed —
+ * ~450 MB — after one call to the ABS's own Data API, whose SITC 553 totals
+ * the file must meet, month by month, before any of it is written). Its
+ * quarterly history (Jul 2005 – Jun 2020, ~420 MB, into kb_import_qtr) is
+ * read only by name, `--only au --part quarterly`, while it is not shown
+ * (importRules.AU_QUARTERS_SHIPPED): 4 calls more. Japan, the EU-27 and
+ * Australia are keyless. About 46 calls in a plain run (Japan ~24, EU 1,
+ * US 17, Australia 4 — 2 once its file is stored), at least 2 s apart per
+ * host.
  *
  * Run locally with the Supabase config and CENSUS_API_KEY in .env.local
  * (scripts run under plain node; the npm script's --env-file-if-exists loads
@@ -12,7 +21,8 @@
  *
  *   npm run backfill:kb-imports -- --dry          read and compare, write NOTHING;
  *                                                 prints the headlines the bank would give
- *   npm run backfill:kb-imports                   Japan 2015 → this year, the EU-27, then the US 2010 → this year
+ *   npm run backfill:kb-imports                   Japan 2015 → this year, the EU-27, the US 2010 → this year,
+ *                                                 then Australia's monthly file (Jul 2020 on)
  *   npm run backfill:kb-imports -- --only jp --from 2015 --until 2020
  *   npm run backfill:kb-imports -- --verify       read the bank only, print every headline
  *   npm run backfill:kb-imports -- --fixture      no calls, no store: the same headlines from the
@@ -29,6 +39,35 @@
  * and exits 0 when Japan and the EU-27 succeed; `--only us` exits 1 at once.
  * `--only us --dry` works today: it reads every year from the Census API,
  * writes nothing, and prints the US headline as the bank would give it.
+ *
+ * AUSTRALIA, ONCE scripts/kbeauty-imports-koreas-share.sql HAS BEEN RUN (it
+ * opens the tables to source 'nfdh' and creates kb_import_qtr) — one command:
+ *
+ *   npm run backfill:kb-imports -- --only au      the monthly NFDH file: ~3,800 rows (Jul 2020 on); --dry first
+ *   npm run backfill:kb-imports -- --only au --part quarterly
+ *                                                 the quarterly history (Jul 2005 – Jun 2020, ~3,600 rows),
+ *                                                 by name only while it is not shown (below)
+ *
+ * Re-running it downloads nothing while both entries are the ones stored
+ * (each named by its date and CRC-32 in the run row); --force re-reads them.
+ * Each file's exact duplicate lines are dropped and counted, and its SITC 553
+ * FOB sums checked against the ABS Data API's, every month (each quarter
+ * against its three months) within [0.99, 1.01], or nothing of that file is
+ * written: the run row's note — printed in the summary, --dry included —
+ * gives the duplicates dropped per period, the ratio's range and Korea's.
+ * The quarterly file fails that check (five quarters of 2006–2009 at
+ * 0.989–0.990, importRules.AU_QUARTERS_OUTSIDE), so its history is not shown
+ * (importRules.AU_QUARTERS_SHIPPED) and `--only au` reads the monthly file
+ * alone, as the cron does (?source=nfdh); `--part quarterly` still reads the
+ * quarterly file — and exits 1 on the band — and the rows stored on 19 Oct
+ * stay in kb_import_qtr, unread. Once the history is shown, `--only au` reads
+ * both files again and exits 1 unless both end read or already stored: one
+ * file banked and the other not, for any reason (no answer, a stream cut
+ * short, a layout change, a throttle, the call cap), is then a failure, since
+ * the board shows no Australian block while its months have no quarters
+ * (importBackfillFailed).
+ * --verify and --fixture print Australia as the board shows it: with its
+ * quarters only while they are shown.
  *
  * WEIGHT, ONCE scripts/kbeauty-imports-koreas-share.sql HAS BEEN RUN (it adds
  * kb_import_obs.kg). Before it every run reads and writes values only, as
@@ -52,7 +91,12 @@
  *               source's first like-for-like year — Japan 2015, the US 2010;
  *               a year before a source's first is not read for it).
  * --until Y     the last year read, for Japan and the US (default this year, KST).
- * --only jp|eu|us  one source.
+ * --only jp|eu|us|au  one source (au: Australia's monthly file, and its quarterly one only while its
+ *               history is shown; --from/--until do not apply).
+ * --part monthly|quarterly  with --only au: that one of Australia's files alone — the monthly is
+ *               what the cron reads (?source=nfdh); the run then succeeds on that file alone.
+ *               Without it, --only au reads the quarterly file too only while its history is
+ *               shown (importRules.AU_QUARTERS_SHIPPED).
  * --force       re-read files already banked (and US years already final).
  * --max-calls N stop after N calls (default 60).
  * --kg          with --only us: the HS10 call alone, for weight (no HS4 call);
@@ -111,6 +155,7 @@ async function loadModules() {
     share: await load("lib/kbeauty/importShare.ts"),
     rules: await load("lib/kbeauty/importRules.ts"),
     source: await load("lib/kbeauty/importSource.ts"),
+    nfdh: await load("lib/kbeauty/importNfdh.ts"),
     fixture: await load("lib/kbeauty/fixtures/importFixture.ts"),
   };
 }
@@ -127,6 +172,7 @@ function parseArgs(argv) {
     else if (a === "--from") out.from = Number(argv[++i]);
     else if (a === "--until") out.until = Number(argv[++i]);
     else if (a === "--only") out.only = argv[++i];
+    else if (a === "--part") out.part = argv[++i];
     else if (a === "--max-calls") out.maxCalls = Number(argv[++i]);
     else {
       console.error(`unknown argument: ${a}`);
@@ -137,10 +183,10 @@ function parseArgs(argv) {
 }
 
 /** Print each market as the view will show it, and the calendar-year ranks behind the rank trail. */
-function printHeadlines(m, rows, label) {
-  const payload = m.share.buildImportPayload({ rows, now: new Date(), source: "banked", provisioned: true });
+function printHeadlines(m, rows, label, quarters = []) {
+  const payload = m.share.buildImportPayload({ rows, quarters, now: new Date(), source: "banked", provisioned: true });
   const byReporter = rows.reduce((a, r) => ((a[r.reporter] = (a[r.reporter] ?? 0) + 1), a), {});
-  console.log(`\n${label}: ${rows.length} rows (${Object.entries(byReporter).map(([k, n]) => `${k} ${n}`).join(", ")})`);
+  console.log(`\n${label}: ${rows.length} rows (${Object.entries(byReporter).map(([k, n]) => `${k} ${n}`).join(", ")})${quarters.length ? `, ${quarters.length} quarterly rows (AU)` : ""}`);
   if (!payload.markets.length) console.log("  no market has a full 12-month window");
   for (const v of payload.markets) {
     const pct = (x) => (Math.round(x * 1000) / 10).toFixed(1);
@@ -152,8 +198,11 @@ function printHeadlines(m, rows, label) {
     console.log(`    years: ${v.years.map((y) => `${y.label} ${pct(y.korea)} (${y.rank.n})`).join(" · ")}`);
     console.log(`    rank trail: ${v.years.map((y) => y.rank.n).join(" ")} | ${v.latest.rank.n}`);
     // Left out for one of the fold's reasons (importShare.weightRow): no change in share shown, or a window without a weight or a positive quantity.
-    const weightLeftOut = !v.prior ? "left out (Korea's change in share is not shown)" : "left out (a month of either window has no weight for Korea or the total, or a summed value or weight is not positive)";
+    // Australia has no row C at all: its files' weight is gross and incomplete (importSource.nfdhParser).
+    const weightLeftOut = v.reporter === "AU" ? "none (Australia's files carry no usable weight)" : !v.prior ? "left out (Korea's change in share is not shown)" : "left out (a month of either window has no weight for Korea or the total, or a summed value or weight is not positive)";
     console.log(`    value and weight: ${v.weight ? `${v.weight.text} ${v.weight.shares}` : weightLeftOut}`);
+    if (v.text.longRun) console.log(`    long-run share: ${v.text.longRun}`);
+    if (v.notice) console.log(`    source line: ${v.notice}`);
     // The kilograms behind it, for checking against the sources' own totals: printed here only, never on the view.
     const kgYears = m.share.koreaKgYears(m.share.marketDecl(v.reporter), rows);
     console.log(`    Korea's kg by year (of the total): ${kgYears.length ? kgYears.map((y) => `${y.year} ${(y.korea / 1e6).toFixed(2)}mn of ${(y.total / 1e6).toFixed(2)}mn`).join(" · ") : "none stored"}`);
@@ -164,23 +213,33 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const m = await loadModules();
 
+  // Australia's quarters reach the fold only while its history is shown (importRules.AU_QUARTERS_SHIPPED), as in the read route.
+  const shown = async (read) => (m.rules.AU_QUARTERS_SHIPPED ? read() : []);
   if (args.fixture) {
-    printHeadlines(m, m.fixture.importFixtureRows(ROOT), "Fixture (captured public files)");
+    printHeadlines(m, m.fixture.importFixtureRows(ROOT), "Fixture (captured public files)", await shown(() => m.fixture.nfdhFixtureQuarters(ROOT)));
     process.exit(0);
   }
   if (args.verify) {
     const rows = await m.store.readAllImportObs();
-    printHeadlines(m, rows, "Bank (kb_import_obs)");
+    printHeadlines(m, rows, "Bank (kb_import_obs)", await shown(m.store.readImportQtrs));
     process.exit(0);
   }
 
   const kstYear = new Date(Date.now() + 9 * 3_600_000).getUTCFullYear();
-  if (args.only && !["jp", "eu", "us"].includes(args.only)) {
-    console.error(`--only must be jp, eu or us, got ${args.only}`);
+  if (args.only && !["jp", "eu", "us", "au"].includes(args.only)) {
+    console.error(`--only must be jp, eu, us or au, got ${args.only}`);
     process.exit(2);
   }
   if (args.kg && args.only !== "us") {
     console.error("--kg is the US weight alone: pass it with --only us.");
+    process.exit(2);
+  }
+  if (args.only === "au" && (Number.isFinite(args.from) || Number.isFinite(args.until))) {
+    console.error("--from/--until do not apply to --only au: Australia is two whole files.");
+    process.exit(2);
+  }
+  if (args.part !== undefined && (args.only !== "au" || !["monthly", "quarterly"].includes(args.part))) {
+    console.error("--part is monthly or quarterly, with --only au: one of Australia's two files.");
     process.exit(2);
   }
   // Each source's first like-for-like year, from the rules the fold uses.
@@ -221,19 +280,25 @@ async function main() {
     process.exit(1);
   }
 
-  const { summary, bankAfter, closing } = await m.backfill.runImportBackfill({
+  const { summary, bankAfter, qtrsAfter, closing } = await m.backfill.runImportBackfill({
     run: {
       dry: args.dry,
       force: args.force,
       jpYears: !args.only || args.only === "jp" ? yearsFrom(JP_FIRST) : [],
       eu: !args.only || args.only === "eu",
       usYears: wantUs ? yearsFrom(US_FIRST) : [],
+      au: (!args.only || args.only === "au") && args.part !== "quarterly",
+      // The quarterly file by name (--part quarterly), or with the monthly one while its history is shown.
+      auQuarterly: (!args.only || args.only === "au") && (args.part === "quarterly" || (args.part === undefined && m.rules.AU_QUARTERS_SHIPPED)),
       maxCalls: Number.isFinite(args.maxCalls) && args.maxCalls > 0 ? args.maxCalls : 60,
       kgOnly: args.kg,
     },
     ready,
     store: m.store.supabaseImportStore,
     readAll: m.store.readAllImportObs,
+    readQtrs: m.store.readImportQtrs,
+    // No 300 s here: each NFDH entry's download may take half an hour on a slow line (the cron allows NFDH_STREAM_TIMEOUT_MS).
+    zipHost: m.nfdh.fetchZipHost(30 * 60_000),
     censusKey,
     log: (line) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${m.source.redactKey(line, censusKey)}`),
   });
@@ -244,7 +309,7 @@ async function main() {
     console.log("\nA source answered as throttled and was stopped. Wait, then re-run the same command — it resumes after the years already banked.");
   }
   try {
-    printHeadlines(m, await bankAfter(), args.dry ? "As the bank would be after this run" : "Bank (kb_import_obs) after this run");
+    printHeadlines(m, await bankAfter(), args.dry ? "As the bank would be after this run" : "Bank (kb_import_obs) after this run", await shown(qtrsAfter));
   } catch (e) {
     console.log(`(headlines skipped: ${e.message})`);
   }

@@ -39,8 +39,10 @@ const ev = (date: string): MarketEvent => ({ kind: "market_event", date, from: "
 const ALL = ["US", "UK", "DE", "FR", "ES", "JP"].map((m) => read(m));
 
 describe("which stores each import block reads", () => {
-  it("Japan's for Japan; Germany's, France's and Spain's for the EU-27, one line each; the US's for the US — never the UK's", () => {
-    expect(IMPORT_AMAZON_STORES).toEqual({ JP: ["JP"], EU27: ["DE", "FR", "ES"], US: ["US"] });
+  it("Japan's for Japan; Germany's, France's and Spain's for the EU-27, one line each; the US's for the US; none for Australia — never the UK's", () => {
+    // Australia: the board reads no Amazon Australia store, so its block has no row D (the Reference says so).
+    expect(IMPORT_AMAZON_STORES).toEqual({ JP: ["JP"], EU27: ["DE", "FR", "ES"], US: ["US"], AU: [] });
+    expect(amazonLines("AU", ALL, [])).toEqual([]);
     // One entry per import block, and a block for every entry.
     expect(Object.keys(IMPORT_AMAZON_STORES).sort()).toEqual(IMPORT_MARKETS.map((m) => m.reporter).sort());
     expect(Object.values(IMPORT_AMAZON_STORES).flat()).not.toContain("UK");

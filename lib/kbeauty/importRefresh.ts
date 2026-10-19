@@ -1,7 +1,13 @@
 import {
+  ABS_MERCH_IMP_URL,
   COMEXT_FROM,
   IMPORT_CALL_GAP_MS,
   IMPORT_USER_AGENT,
+  NFDH_LINE_NEEDLE,
+  NFDH_MONTHLY_ENTRY,
+  NFDH_MONTHLY_URL,
+  NFDH_QUARTERLY_ENTRY,
+  NFDH_QUARTERLY_URL,
   censusHs10Url,
   censusKeyRefused,
   censusQueryRefused,
@@ -14,16 +20,26 @@ import {
   parseComextCsv,
   parseEstatCsv,
   parseEstatListing,
+  nfdhMonthlyParser,
+  nfdhTotalCheck,
+  parseAbsMerchImp,
+  nfdhQuarterlyParser,
   pickEstatFile,
   redactKey,
   withCensusKg,
+  type AbsTotals,
   type CensusHs10Result,
   type ImportCell,
+  type ImportQtrCell,
   type ImportReporter,
+  type ParseResult,
+  type QtrParseResult,
   type ImportSourceId,
+  type Quarter,
 } from "./importSource";
+import { fetchZipHost, readZipDirectory, streamZipEntryLines, zipEntryTag, type ZipHost } from "./importNfdh";
 import { CENSUS_TOTAL } from "./importCodes";
-import { US_KG_FROM } from "./importRules";
+import { AU_TABLE92_CHECKED_THROUGH, US_KG_FROM } from "./importRules";
 import { makePeriod, periodYear, type Period } from "./tradePeriods";
 
 /**
@@ -33,7 +49,11 @@ import { makePeriod, periodYear, type Period } from "./tradePeriods";
  *
  * PER SOURCE, IN ORDER: Japan (one listing per year asked for, then each
  * file not already banked), then the EU-27 (one Comext call), then the US
- * (one Census call per year asked for — with weight, a second, at HS10).
+ * (one Census call per year asked for — with weight, a second, at HS10),
+ * then Australia (per NFDH file asked for: a HEAD and one byte range for the
+ * ZIP's directory, then — only for a file not already banked — one call to
+ * the ABS's own API for the total check, once a run, and the one entry,
+ * streamed: importNfdh.ts).
  * Calls to a host are at least IMPORT_CALL_GAP_MS apart. A throttling answer
  * (429, 403, 503) stops that source at once — nothing is retried around it;
  * so does any other refusal from the Census API (an unknown key, an HTTP
@@ -149,6 +169,44 @@ import { makePeriod, periodYear, type Period } from "./tradePeriods";
  * so a later run reads it again. `usKgOnly` (the backfill's --kg) makes the
  * HS10 call alone, checked against the values already stored, for every year
  * it is given — a final year's tag says its values were read, not its weight.
+ *
+ * AUSTRALIA, BY FILE (`au`, `auQuarterly`). Each NFDH file is named in its run
+ * row by its ZIP entry's own date and CRC-32 ("nfdh:imports.csv@2026-07-07/
+ * 694dba38", importNfdh.zipEntryTag), read from the directory alone, so a run
+ * that finds the same entry — in the newest runs read, or else by the store's
+ * lookup of the tag itself (ImportStore.fileBanked), however long the file
+ * has stood unchanged — downloads nothing — the monthly file is replaced
+ * whole at each update and was last replaced on 7 Jul 2026. A new entry is
+ * streamed (~450 MB, ~4.4 GB inflated) and every month it publishes compared
+ * with the bank, as Japan's files are. A new file's months past
+ * importRules.AU_TABLE92_CHECKED_THROUGH are stored but not shown until the
+ * maintainer has checked the ABS's confidentiality list (Table 92) for them
+ * and raised it; the run row's note names them. Earlier months it restates are
+ * shown with their new values as soon as they are stored. The quarterly file (Jul 2005 –
+ * Jun 2020, frozen since Nov 2022) goes to kb_import_qtr, never to the monthly
+ * table, and only when asked for (the backfill's --part quarterly while its
+ * history is not shown, importRules.AU_QUARTERS_SHIPPED): the cron reads the
+ * monthly file only. Weight is never read for Australia: its files'
+ * weight is incomplete (importSource.nfdhParser), so with the kg column every
+ * row's kg is null. Until scripts/kbeauty-imports-koreas-share.sql has run,
+ * the store's checks refuse an Australian row, and Australia stops as
+ * `not_configured`, as the US does before its SQL.
+ *
+ * AN NFDH FILE IS BANKED ONLY WHOLE AND CHECKED (all or nothing per file).
+ * Before its ~450 MB stream, one call to the ABS's own Data API
+ * (importSource.ABS_MERCH_IMP_URL: SITC 553, every origin, monthly, A$
+ * thousands; ABS_API_TIMEOUT_MS) — no answer, a throttle or an error is that
+ * file's `error` (or `throttled`), an answer in another layout its
+ * `layout_changed`, and the file is not streamed. After the stream, its exact
+ * duplicate lines dropped (importSource.nfdhParser), every period's SITC 553
+ * FOB sum must be within ABS_TOTAL_BAND of the API's (each quarter of the
+ * quarterly file against its three months: importSource.nfdhTotalCheck), or
+ * nothing of the file is written and it is `layout_changed` with the periods
+ * that failed. The run row's note gives, per file, the duplicates dropped, the
+ * ratio's range and Korea's (logged, not a gate). A HEAD answering 404 or 410
+ * is `layout_changed` too: the file has moved, and its new link is found by
+ * hand on the dataset's page (importSource.NFDH_DATASET_URL; never CKAN's
+ * /api/, which the catalogue's robots.txt disallows).
  */
 
 export type ImportRunStatus = "ok" | "up_to_date" | "partial" | "layout_changed" | "refused" | "throttled" | "error" | "not_configured" | "not_published";
@@ -172,9 +230,20 @@ export interface ImportObsRow {
   hs: "3304";
   period: Period;
   value: number;
-  currency: "JPY" | "EUR" | "USD";
+  currency: "JPY" | "EUR" | "USD" | "AUD";
   /** Kilograms, or null where none is published. ABSENT — the key itself, not only its value — while the store has no kg column. */
   kg?: number | null;
+}
+
+/** One origin-quarter for kb_import_qtr: Australia's quarterly history (Jul 2005 – Jun 2020). */
+export interface ImportQtrRow {
+  source: "nfdh";
+  reporter: "AU";
+  partner: string;
+  hs: "3304";
+  quarter: Quarter;
+  value: number;
+  currency: "AUD";
 }
 
 /** A stored key as the writer compares it: its value, and its weight when asked for (null when none is stored; absent when the store has no kg column). */
@@ -192,8 +261,17 @@ export interface ImportStore {
   putRun(run: ImportRunRow): Promise<void>;
   /** Newest first. */
   readRuns(limit?: number): Promise<ImportRunRow[]>;
+  /**
+   * Whether any run of `source` ever named `tag` among its files (a layout_changed run's files aside), however old: an
+   * NFDH file can stand unchanged for longer than the newest runs read for every source reach back, so its tag can fall out
+   * of them, and is then looked up here before the file is downloaded again. A store without it relies on those runs alone.
+   */
+  fileBanked?(source: ImportSourceId, tag: string): Promise<boolean>;
   /** Whether kb_import_obs has its kg column (scripts/kbeauty-imports-koreas-share.sql). A store without this method has none. */
   kgStored?(): Promise<boolean>;
+  /** The banked value of every key for these quarters (kb_import_qtr). A store without the two quarter methods cannot hold Australia's history. */
+  readQuarters?(q: { source: "nfdh"; reporter: "AU"; quarters: Quarter[] }): Promise<{ partner: string; quarter: Quarter; value: number }[]>;
+  upsertQtr?(rows: ImportQtrRow[]): Promise<void>;
 }
 
 export interface FetchAnswer {
@@ -201,7 +279,8 @@ export interface FetchAnswer {
   text: string;
 }
 
-export type FetchText = (url: string) => Promise<FetchAnswer>;
+/** One GET; `timeoutMs` (answer and body) defaults to IMPORT_FETCH_TIMEOUT_MS. */
+export type FetchText = (url: string, timeoutMs?: number) => Promise<FetchAnswer>;
 
 /** How long one call may take, answer and body: Comext's ~1 MB answer takes ~15 s. */
 export const IMPORT_FETCH_TIMEOUT_MS = 90_000;
@@ -219,9 +298,27 @@ export const IMPORT_FETCH_TIMEOUT_MS = 90_000;
  */
 export const KG_CALL_BUDGET_MS = 190_000;
 
+/**
+ * How long one NFDH entry's stream may take, download and inflation together:
+ * the monthly file is ~450 MB, read and inflated in ~6 s from a local disk and
+ * in ~90 s over a 5 MB/s line (never yet timed from Vercel's network). The
+ * cron reads Australia in a run of its own (?source=nfdh), so this is that
+ * run's, inside its 300 s: with the HEAD and the directory range
+ * (ZIP_DIRECTORY_TIMEOUT_MS, 20 s each), the ABS API's call
+ * (ABS_API_TIMEOUT_MS, 30 s, another host) and the 2 s gap, the worst case
+ * before any write is 252 s, leaving ~48 s for the store's reads and writes
+ * (~3,800 rows in whole-month chunks) and the run row — so a slow stream ends
+ * as this run's `error`, recorded, never a platform timeout with no run row.
+ * The backfill has no 300 s and allows its own, longer stream.
+ */
+export const NFDH_STREAM_TIMEOUT_MS = 180_000;
+
+/** The ABS Data API's one call (~3.9 MB of labelled CSV; a few seconds): short, so the cron's Australian run keeps its 300 s (NFDH_STREAM_TIMEOUT_MS). */
+export const ABS_API_TIMEOUT_MS = 30_000;
+
 /** The plain fetch the cron and the backfill use: a descriptive user agent and a timeout. */
-export const defaultFetchText: FetchText = async (url) => {
-  const res = await fetch(url, { headers: { "User-Agent": IMPORT_USER_AGENT }, signal: AbortSignal.timeout(IMPORT_FETCH_TIMEOUT_MS) });
+export const defaultFetchText: FetchText = async (url, timeoutMs = IMPORT_FETCH_TIMEOUT_MS) => {
+  const res = await fetch(url, { headers: { "User-Agent": IMPORT_USER_AGENT }, signal: AbortSignal.timeout(timeoutMs) });
   return { status: res.status, text: await res.text() };
 };
 
@@ -263,6 +360,14 @@ export interface ImportRefreshOptions {
   kg?: boolean;
   /** The US's HS10 call alone, for weight, checked against the values already stored (the backfill's --kg); no HS4 call, no value changed. */
   usKgOnly?: boolean;
+  /** Read Australia's monthly NFDH file (Jul 2020 on) into kb_import_obs. */
+  au?: boolean;
+  /** Read Australia's quarterly NFDH file (Jul 2005 – Jun 2020) into kb_import_qtr — once: it is frozen. */
+  auQuarterly?: boolean;
+  /** The month Australia's monthly file must start with (importSource.NFDH_MONTHLY_FROM, the default); the tests' trimmed capture gives its own. */
+  nfdhMonthlyFrom?: Period;
+  /** Where the NFDH files are read from. Default: the web (fetchZipHost), each entry's stream allowed NFDH_STREAM_TIMEOUT_MS. */
+  zipHost?: ZipHost;
   /**
    * With weight on, no further US call — HS4 or HS10 — once this many ms
    * have passed since the run started: a year whose HS4 call was made still
@@ -272,7 +377,7 @@ export interface ImportRefreshOptions {
    * backfill, which has no 300 s).
    */
   kgBudgetMs?: number;
-  /** The run's stopwatch, in ms (`kgBudgetMs`). Default: Date.now. */
+  /** The run's clock, in ms: the stopwatch for `kgBudgetMs`, and what the per-host gap is measured on (so a test's `sleep` and its stamps share one time source). Default: Date.now. */
   clock?: () => number;
   /**
    * Every file's planned writes — what differs from the bank — whether or not
@@ -280,6 +385,8 @@ export interface ImportRefreshOptions {
    * from these, since a dry run writes nothing.
    */
   onPlan?: (rows: ImportObsRow[]) => void;
+  /** The same for Australia's quarters (kb_import_qtr). */
+  onPlanQtr?: (rows: ImportQtrRow[]) => void;
   fetchText?: FetchText;
   sleep?: (ms: number) => Promise<void>;
   log?: (line: string) => void;
@@ -338,6 +445,26 @@ export function censusYearFinal(year: number, now: Date): boolean {
 /** The store refused a US row because scripts/kbeauty-imports-us.sql has not been run: its checks still allow only Japan and the EU-27. */
 export function storeRefusesUs(message: string): boolean {
   return /violates check constraint "kb_import_(obs|runs)_(source|reporter|currency)_check"/.test(message);
+}
+
+/**
+ * The store cannot take Australia yet: scripts/kbeauty-imports-koreas-share.sql
+ * has not been run, so its checks refuse source 'nfdh', reporter 'AU' or
+ * currency 'AUD' — or kb_import_qtr does not exist.
+ */
+export function storeRefusesAu(message: string): boolean {
+  return storeRefusesUs(message) || /kb_import_qtr\b[\s\S]*(not provisioned|does not exist|schema cache|42P01|PGRST205)/i.test(message);
+}
+
+/** The writes Australia's quarters need against kb_import_qtr: planImportWrites' rule, a quarter for a month (value only — the table has no weight). */
+export function planQtrWrites(cells: ImportQtrCell[], published: Quarter[], banked: { partner: string; quarter: Quarter; value: number }[]): { rows: ImportQtrRow[]; unchanged: number } {
+  const plan = planImportWrites(
+    { source: "nfdh", reporter: "AU", hs: "3304", currency: "AUD" },
+    cells.map((c) => ({ partner: c.partner, period: c.quarter, value: c.value })),
+    published,
+    banked.map((b) => ({ partner: b.partner, period: b.quarter, value: b.value })),
+  );
+  return { rows: plan.rows.map((r) => ({ source: "nfdh", reporter: "AU", partner: r.partner, hs: "3304", quarter: r.period, value: r.value, currency: "AUD" })), unchanged: plan.unchanged };
 }
 
 /** The Japanese years a scheduled run reads: this year, and last year too in January–March and November (when its final and revised files appear). KST. */
@@ -413,16 +540,16 @@ export const OBS_WRITE_ROWS = 500;
  * `max` goes alone, whole — none is near it: the EU-27 has ~145 rows a month,
  * Japan ~51.
  */
-export function monthChunks(rows: ImportObsRow[], max = OBS_WRITE_ROWS): ImportObsRow[][] {
-  const months = new Map<string, ImportObsRow[]>();
+export function monthChunks<T extends Pick<ImportObsRow, "source" | "reporter" | "period">>(rows: T[], max = OBS_WRITE_ROWS): T[][] {
+  const months = new Map<string, T[]>();
   for (const r of rows) {
     const key = `${r.period}|${r.source}|${r.reporter}`;
     const m = months.get(key);
     if (m) m.push(r);
     else months.set(key, [r]);
   }
-  const chunks: ImportObsRow[][] = [];
-  let open: ImportObsRow[] = [];
+  const chunks: T[][] = [];
+  let open: T[] = [];
   for (const key of [...months.keys()].sort()) {
     const m = months.get(key)!;
     if (open.length && open.length + m.length > max) {
@@ -448,7 +575,8 @@ type YearOutcome = "ok" | "skipped" | "not_published" | "layout_changed" | "refu
 
 /**
  * A run's status from its years (Japan's and the US's): throttled stops
- * everything and says so; a lasting refusal (the US only) says so too, even
+ * everything and says so; a lasting refusal (the US's key or query, or the
+ * store refusing Australia's quarters after its months) says so too, even
  * after a banked year; a mix of banked and failed years is partial; otherwise
  * the failure, then ok, then up to date (a year whose first month is not out
  * is up to date too). A US year read with nothing to write is `skipped`, like
@@ -494,21 +622,21 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
    * with its reason — never as a throw — so the caller can name it and stop
    * only its own source.
    */
-  const call = async (url: string): Promise<FetchAnswer | { capped: true } | { unreached: string }> => {
+  const call = async (url: string, timeoutMs?: number): Promise<FetchAnswer | { capped: true } | { unreached: string }> => {
     if (calls >= maxCalls) return { capped: true };
     const host = new URL(url).host;
-    const wait = (lastCall.get(host) ?? -Infinity) + IMPORT_CALL_GAP_MS - Date.now();
+    const wait = (lastCall.get(host) ?? -Infinity) + IMPORT_CALL_GAP_MS - clock();
     if (wait > 0) await sleep(wait);
     calls++;
     try {
-      return await fetchText(url);
+      return await (timeoutMs === undefined ? fetchText(url) : fetchText(url, timeoutMs));
     } catch (e) {
       // An error can quote the URL it was given: never let the Census key through.
       const reason = redactKey(failureReason(e), opts.censusKey);
       log(`${host}: no answer — ${reason}`);
       return { unreached: reason };
     } finally {
-      lastCall.set(host, Date.now());
+      lastCall.set(host, clock());
     }
   };
 
@@ -946,6 +1074,261 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
     summary.sources.push(run);
   }
 
+  /* ── Australia ── */
+  if ((opts.au || opts.auQuarterly) && !summary.storeError) {
+    const run = newRun("nfdh");
+    const notes: string[] = [];
+    const outcomes: YearOutcome[] = [];
+    const start = calls;
+    let storeRefused = false;
+    const raw = opts.zipHost ?? fetchZipHost(NFDH_STREAM_TIMEOUT_MS);
+    class Capped extends Error {}
+    /**
+     * The ZIP host behind the same courtesy as `call`: the per-host gap and the
+     * call cap, the gap measured as `call` measures it — from the END of one
+     * request (its answer, or a stream's body finished or cancelled) to the
+     * start of the next.
+     */
+    const gate = async (url: string): Promise<() => void> => {
+      if (calls >= maxCalls) throw new Capped("call cap reached");
+      const host = new URL(url).host;
+      const wait = (lastCall.get(host) ?? -Infinity) + IMPORT_CALL_GAP_MS - clock();
+      if (wait > 0) await sleep(wait);
+      calls++;
+      // Stamped at the start too, so a request whose end is never seen (a body left unread) still keeps the gap from its start.
+      lastCall.set(host, clock());
+      return () => void lastCall.set(host, clock());
+    };
+    const ended = async <T>(done: () => void, p: Promise<T>): Promise<T> => {
+      try {
+        return await p;
+      } finally {
+        done();
+      }
+    };
+    const host: ZipHost = {
+      size: async (url) => {
+        const done = await gate(url);
+        return ended(done, raw.size(url));
+      },
+      bytes: async (url, a, b) => {
+        const done = await gate(url);
+        return ended(done, raw.bytes(url, a, b));
+      },
+      stream: async (url, a, b) => {
+        const done = await gate(url);
+        let answer: Awaited<ReturnType<ZipHost["stream"]>>;
+        try {
+          answer = await raw.stream(url, a, b);
+        } catch (e) {
+          done();
+          throw e;
+        }
+        const { status, body, cancel } = answer;
+        if (!body) {
+          done();
+          return answer;
+        }
+        let over = false;
+        const finish = () => {
+          if (!over) (over = true), done();
+        };
+        return {
+          status,
+          cancel: () => {
+            finish();
+            cancel();
+          },
+          body: (async function* () {
+            try {
+              yield* body;
+            } finally {
+              finish();
+            }
+          })(),
+        };
+      },
+    };
+    const httpOutcome = (status: number): YearOutcome => (THROTTLED.has(status) ? "throttled" : "error");
+
+    /**
+     * The ABS API's totals for the total check — one call a run, made before the first file is streamed (a file is never
+     * streamed that could not be checked), and shared by both files. A failure is each file's: no answer, a throttle or an
+     * HTTP error, its error (or throttled); an answer in another layout, its layout_changed.
+     */
+    let absAnswer: Promise<Extract<AbsTotals, { ok: true }> | { ok: false; outcome: YearOutcome; note: string }> | null = null;
+    const absTotals = () =>
+      (absAnswer ??= (async () => {
+        const a = await call(ABS_MERCH_IMP_URL, ABS_API_TIMEOUT_MS);
+        const why = "the total check against the ABS API could not be made";
+        if ("capped" in a) return { ok: false as const, outcome: "capped" as const, note: "call cap reached" };
+        if ("unreached" in a) return { ok: false as const, outcome: "error" as const, note: `${why}: no answer (${a.unreached})` };
+        if (a.status !== 200) return { ok: false as const, outcome: httpOutcome(a.status), note: `${why}: HTTP ${a.status}${THROTTLED.has(a.status) ? " — stopped" : ""}` };
+        const parsed = parseAbsMerchImp(a.text);
+        return parsed.ok ? parsed : { ok: false as const, outcome: "layout_changed" as const, note: `${why}: ${parsed.reason}` };
+      })());
+
+    /** One NFDH file: its directory, then — unless its entry is already banked — the entry, parsed and compared with the bank. */
+    const readFile = async (part: "monthly" | "quarterly"): Promise<"stop" | void> => {
+      const url = part === "monthly" ? NFDH_MONTHLY_URL : NFDH_QUARTERLY_URL;
+      const name = part === "monthly" ? NFDH_MONTHLY_ENTRY : NFDH_QUARTERLY_ENTRY;
+      if (part === "quarterly" && (!opts.store.readQuarters || !opts.store.upsertQtr)) {
+        storeRefused = true;
+        notes.push("quarterly: this store has no kb_import_qtr");
+        return;
+      }
+      try {
+        const dir = await readZipDirectory(host, url);
+        if (!dir.ok) {
+          if ("layout" in dir) {
+            outcomes.push("layout_changed");
+            notes.push(`${part}: ${dir.layout}`);
+            log(`nfdh ${part}: layout changed — ${dir.layout}`);
+            return;
+          }
+          if (dir.http === 404 || dir.http === 410) {
+            // The file has moved: a lasting change a maintainer must look at (its new link, by hand, on the dataset's page).
+            outcomes.push("layout_changed");
+            notes.push(`${part}: ${dir.note} — the file has moved; find its new link on the dataset's page by hand`);
+            log(`nfdh ${part}: the file has moved (HTTP ${dir.http})`);
+            return;
+          }
+          outcomes.push(httpOutcome(dir.http));
+          notes.push(`${part}: ${dir.note}${THROTTLED.has(dir.http) ? " — stopped" : ""}`);
+          return THROTTLED.has(dir.http) ? "stop" : undefined;
+        }
+        const entry = dir.entries.find((e) => e.name === name);
+        if (!entry) {
+          outcomes.push("layout_changed");
+          notes.push(`${part}: no ${name} in the archive (${dir.entries.map((e) => e.name).join(", ") || "no entry"})`);
+          return;
+        }
+        const tag = zipEntryTag("nfdh", entry);
+        // The newest runs first; a tag older than they reach (an unchanged file outlives them), from the store by name.
+        let seen = banked.has(tag);
+        if (!seen && !opts.force && opts.store.fileBanked) {
+          try {
+            seen = await opts.store.fileBanked("nfdh", tag);
+          } catch (e) {
+            const message = e instanceof Error ? e.message : String(e);
+            summary.storeError = message;
+            outcomes.push("error");
+            notes.push(`${part}: store — ${message}`);
+            return "stop";
+          }
+        }
+        if (seen && !opts.force) {
+          outcomes.push("skipped");
+          notes.push(`${part}: unchanged (${tag})`);
+          log(`nfdh ${part}: ${tag} already banked — skipped`);
+          return;
+        }
+        const abs = await absTotals();
+        if (!abs.ok) {
+          outcomes.push(abs.outcome);
+          notes.push(`${part} (${tag}): ${abs.note}`);
+          log(`nfdh ${part}: not read — ${abs.note}`);
+          return abs.outcome === "throttled" || abs.outcome === "capped" ? "stop" : undefined;
+        }
+        const monthly = part === "monthly" ? nfdhMonthlyParser({ kg, ...(opts.nfdhMonthlyFrom ? { firstMonth: opts.nfdhMonthlyFrom } : {}) }) : null;
+        const quarterly = part === "quarterly" ? nfdhQuarterlyParser() : null;
+        const parser = monthly ?? quarterly!;
+        const read = await streamZipEntryLines(host, url, dir.size, entry, NFDH_LINE_NEEDLE, parser);
+        if (!read.ok) {
+          if ("layout" in read) {
+            outcomes.push("layout_changed");
+            notes.push(`${part} (${tag}): ${read.layout}`);
+            log(`nfdh ${part}: layout changed — ${read.layout}`);
+            return;
+          }
+          outcomes.push(httpOutcome(read.http));
+          notes.push(`${part}: ${read.note}${THROTTLED.has(read.http) ? " — stopped" : ""}`);
+          return THROTTLED.has(read.http) ? "stop" : undefined;
+        }
+        const parsed = monthly ? monthly.done() : quarterly!.done();
+        if (!parsed.ok) {
+          outcomes.push("layout_changed");
+          notes.push(`${part} (${tag}): ${parsed.reason}`);
+          log(`nfdh ${part}: layout changed — ${parsed.reason}`);
+          return;
+        }
+        // The total check: every period's SITC 553 sum against the ABS API's, or nothing of this file is written.
+        const check = nfdhTotalCheck(part, parser.checks(), abs);
+        if (!check.ok) {
+          outcomes.push("layout_changed");
+          notes.push(`${part} (${tag}): ${check.reason}`);
+          log(`nfdh ${part}: layout changed — ${check.reason}`);
+          return;
+        }
+        log(`nfdh ${part}: ${check.note}`);
+        try {
+          let plan: { rows: unknown[]; unchanged: number };
+          if (monthly) {
+            const m = parsed as Extract<ParseResult, { ok: true }>;
+            plan = await bank("nfdh", "AU", "AUD", m.cells, m.published);
+            const newest = m.published[m.published.length - 1] ?? null;
+            if (newest && (!run.newestPeriod || newest > run.newestPeriod)) run.newestPeriod = newest;
+          } else {
+            const qp = parsed as Extract<QtrParseResult, { ok: true }>;
+            const have = await opts.store.readQuarters!({ source: "nfdh", reporter: "AU", quarters: qp.published });
+            const q = planQtrWrites(qp.cells, qp.published, have);
+            if (!dry && q.rows.length) await opts.store.upsertQtr!(q.rows);
+            if (q.rows.length) opts.onPlanQtr?.(q.rows);
+            plan = q;
+          }
+          run.upserted += dry ? 0 : plan.rows.length;
+          run.toWrite += plan.rows.length;
+          run.unchanged += plan.unchanged;
+          run.files.push(tag);
+          outcomes.push(plan.rows.length ? "ok" : "skipped");
+          const span = `${parsed.published.length} ${part === "monthly" ? "months" : "quarters"}, ${parsed.published[0]} to ${parsed.published[parsed.published.length - 1]}`;
+          // Months past the Table 92 check are stored but not shown (importRules.AU_TABLE92_CHECKED_THROUGH): the run row says which wait.
+          const waiting = monthly ? parsed.published.filter((p) => p > AU_TABLE92_CHECKED_THROUGH) : [];
+          const held = waiting.length
+            ? `; not shown until 5368.0 Table 92 is checked for them and importRules.AU_TABLE92_CHECKED_THROUGH (${AU_TABLE92_CHECKED_THROUGH}) is raised: ${waiting[0]} to ${waiting[waiting.length - 1]}`
+            : "";
+          notes.push(`${part} (${tag}): ${span}, ${plan.rows.length} to write, ${plan.unchanged} unchanged; ${check.note}${held}`);
+          if (held) log(`nfdh ${part}: ${held.slice(2)}`);
+          log(`nfdh ${part}: ${tag} — ${span}, ${plan.rows.length} rows ${dry ? "would be written" : "written"}, ${plan.unchanged} unchanged`);
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          if (storeRefusesAu(message)) {
+            storeRefused = true;
+            notes.push(`${part}: the store refuses Australia's rows — run scripts/kbeauty-imports-koreas-share.sql`);
+            log("nfdh: the store refuses Australia's rows — run scripts/kbeauty-imports-koreas-share.sql");
+          } else {
+            summary.storeError = message;
+            outcomes.push("error");
+            notes.push(`${part}: store — ${message}`);
+          }
+          return "stop";
+        }
+      } catch (e) {
+        if (e instanceof Capped) {
+          outcomes.push("capped");
+          notes.push(`${part}: call cap reached`);
+          return "stop";
+        }
+        // No answer, a stream cut short, or a corrupt archive: this file's error, never the run's — the next file is still read.
+        outcomes.push("error");
+        notes.push(`${part}: not read (${failureReason(e)})`);
+        log(`nfdh ${part}: not read — ${failureReason(e)}`);
+      }
+    };
+
+    // A throttle, the call cap or a store failure on the monthly file stops Australia: the quarterly file is not asked for.
+    const stopped = opts.au ? (await readFile("monthly")) === "stop" : false;
+    if (opts.auQuarterly && !stopped) await readFile("quarterly");
+    const read = outcomes.some((o) => o === "ok" || o === "skipped");
+    // The months read but the store refused the quarters (kb_import_qtr missing): a lasting refusal, never a green run — the
+    // backfill exits 1 (importBackfillFailed) while Australia's history before Jul 2020 is not stored.
+    if (storeRefused && read) outcomes.push("refused");
+    run.status = storeRefused && !read ? "not_configured" : yearsStatus(outcomes);
+    run.calls = calls - start;
+    run.note = notes.join("; ") || null;
+    summary.sources.push(run);
+  }
+
   summary.calls = calls;
   summary.upserted = summary.sources.reduce((a, s) => a + s.upserted, 0);
   summary.toWrite = summary.sources.reduce((a, s) => a + s.toWrite, 0);
@@ -960,6 +1343,10 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
         const message = e instanceof Error ? e.message : String(e);
         if (s.source === "census" && storeRefusesUs(message)) {
           s.note = `${s.note ? `${s.note}; ` : ""}run row refused — run scripts/kbeauty-imports-us.sql`;
+          continue;
+        }
+        if (s.source === "nfdh" && storeRefusesAu(message)) {
+          s.note = `${s.note ? `${s.note}; ` : ""}run row refused — run scripts/kbeauty-imports-koreas-share.sql`;
           continue;
         }
         summary.storeError ??= message;

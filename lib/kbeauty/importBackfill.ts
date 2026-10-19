@@ -1,5 +1,7 @@
-import { runImportRefresh, type FetchText, type ImportObsRow, type ImportRefreshSummary, type ImportStore } from "./importRefresh";
-import type { ImportObs } from "./importShare";
+import type { ZipHost } from "./importNfdh";
+import { runImportRefresh, type FetchText, type ImportObsRow, type ImportQtrRow, type ImportRefreshSummary, type ImportStore } from "./importRefresh";
+import type { ImportObs, ImportQtrObs } from "./importShare";
+import type { Period } from "./tradePeriods";
 
 /**
  * The backfill's run — scripts/backfill-kb-imports.mjs is a thin shell around
@@ -18,6 +20,11 @@ import type { ImportObs } from "./importShare";
  * --dry asks the same store, so it predicts what the real run would write.
  * `kgOnly` (--kg) is the US's HS10 call alone, for weight, against the values
  * already stored.
+ *
+ * AUSTRALIA (--only au) is its NFDH files: the monthly one into kb_import_obs
+ * and — when asked for (--part quarterly, or while its history is shown) — the
+ * quarterly history into kb_import_qtr, whose planned writes are overlaid on
+ * the quarters as read in the same way (`qtrsAfter`).
  */
 
 export interface ImportBackfillRun {
@@ -30,14 +37,19 @@ export interface ImportBackfillRun {
   maxCalls: number;
   /** The US weight alone: the HS10 call per year, no HS4 call, no value changed (--kg). */
   kgOnly?: boolean;
+  /** Australia: the monthly NFDH file, and the quarterly history (--part quarterly, or with --only au while it is shown). */
+  au?: boolean;
+  auQuarterly?: boolean;
 }
 
-const SOURCE_LABEL = { estat: "Japan", comext: "EU-27", census: "US" } as const;
+const SOURCE_LABEL = { estat: "Japan", comext: "EU-27", census: "US", nfdh: "Australia" } as const;
 
 export interface ImportBackfillResult {
   summary: ImportRefreshSummary;
   /** The bank after this run — with dry, as it WOULD be: the bank read, overlaid with every planned write. */
   bankAfter: () => Promise<ImportObs[]>;
+  /** The stored quarters after this run (kb_import_qtr), the same way. */
+  qtrsAfter: () => Promise<ImportQtrObs[]>;
   /** The closing line the script prints. */
   closing: string;
 }
@@ -50,7 +62,10 @@ export function readOnlyImportStore(base: ImportStore | null): ImportStore {
   return {
     readMonths: async (q) => (base ? base.readMonths(q) : []),
     readRuns: async (limit) => (base ? base.readRuns(limit) : []),
+    fileBanked: async (source, tag) => (base?.fileBanked ? base.fileBanked(source, tag) : false),
     kgStored: async () => (base?.kgStored ? base.kgStored() : false),
+    readQuarters: async (q) => (base?.readQuarters ? base.readQuarters(q) : []),
+    upsertQtr: refuse,
     upsertObs: refuse,
     putRun: refuse,
   };
@@ -68,17 +83,41 @@ export function overlayImportRows(banked: ImportObs[], planned: ImportObsRow[]):
   return [...merged.values()];
 }
 
+/** The stored quarters overlaid with planned writes, as `overlayImportRows` does for months. */
+export function overlayQtrRows(banked: ImportQtrObs[], planned: ImportQtrRow[]): ImportQtrObs[] {
+  const k = (r: { reporter: string; partner: string; quarter: string }) => `${r.reporter}|${r.partner}|${r.quarter}`;
+  const merged = new Map<string, ImportQtrObs>(banked.map((r) => [k(r), r]));
+  for (const r of planned) merged.set(k(r), { reporter: r.reporter, partner: r.partner, quarter: r.quarter, value: r.value });
+  return [...merged.values()];
+}
+
 /**
  * Whether the backfill exits 1: a store error, or a source in error, changed
  * in layout or refused — or the US stopped by the store with a key set
- * (scripts/kbeauty-imports-us.sql not run): nothing of it was stored. Without
+ * (scripts/kbeauty-imports-us.sql not run), or Australia stopped by the store
+ * (scripts/kbeauty-imports-koreas-share.sql not run): nothing of it was stored. Without
  * a key the US is only skipped, with no call (the script says so before the
  * run, and `--only us` without one exits 1 before it), so a run that banks
  * Japan and the EU-27 succeeds. A dry run never fails on set-up.
+ *
+ * AUSTRALIA IS EVERY FILE ASKED FOR OR A FAILURE. Any end of Australia's run
+ * but a whole read (`ok`) or nothing new (`up_to_date`) exits 1 — one file
+ * read and another not, for any reason (no answer, a stream cut short, a
+ * layout change, a throttle, the call cap: `partial`, `throttled`, …)
+ * included, in a dry run too. While its quarterly history is not shown
+ * (importRules.AU_QUARTERS_SHIPPED) `--only au` asks for the monthly file
+ * alone, and the read route needs nothing else; once it is shown, the block
+ * needs both — the read route then leaves Australia out whenever its months
+ * have no quarters beside them — and `--only au` asks for both.
  */
 export function importBackfillFailed(summary: ImportRefreshSummary, o: { dry: boolean; censusKey?: string }): boolean {
-  const usRefusedByStore = (s: ImportRefreshSummary["sources"][number]) => s.status === "not_configured" && !o.dry && Boolean(o.censusKey);
-  return Boolean(summary.storeError) || summary.sources.some((s) => s.status === "error" || s.status === "layout_changed" || s.status === "refused" || usRefusedByStore(s));
+  // The US is not_configured without a key too (not a failure); Australia only when the store refuses it.
+  const usRefusedByStore = (s: ImportRefreshSummary["sources"][number]) => s.status === "not_configured" && !o.dry && (s.source === "nfdh" || Boolean(o.censusKey));
+  const auIncomplete = (s: ImportRefreshSummary["sources"][number]) => s.source === "nfdh" && s.status !== "ok" && s.status !== "up_to_date" && s.status !== "not_configured";
+  return (
+    Boolean(summary.storeError) ||
+    summary.sources.some((s) => s.status === "error" || s.status === "layout_changed" || s.status === "refused" || usRefusedByStore(s) || auIncomplete(s))
+  );
 }
 
 export async function runImportBackfill(o: {
@@ -87,6 +126,12 @@ export async function runImportBackfill(o: {
   ready: boolean;
   store: ImportStore;
   readAll: () => Promise<ImportObs[]>;
+  /** Every stored quarter (kb_import_qtr); absent: none. */
+  readQtrs?: () => Promise<ImportQtrObs[]>;
+  /** Where the NFDH files are read from (default: the web). */
+  zipHost?: ZipHost;
+  /** The month Australia's monthly file must start with (default: the file's own, importSource.NFDH_MONTHLY_FROM); the tests' trimmed capture gives its own. */
+  nfdhMonthlyFrom?: Period;
   /** The Census API key (CENSUS_API_KEY); without it the US is `not_configured` and not called. */
   censusKey?: string;
   fetchText?: FetchText;
@@ -95,6 +140,7 @@ export async function runImportBackfill(o: {
 }): Promise<ImportBackfillResult> {
   const { run } = o;
   const planned: ImportObsRow[] = [];
+  const plannedQtr: ImportQtrRow[] = [];
   const summary = await runImportRefresh({
     store: run.dry ? readOnlyImportStore(o.ready ? o.store : null) : o.store,
     jpYears: run.jpYears,
@@ -105,7 +151,12 @@ export async function runImportBackfill(o: {
     force: run.force,
     maxCalls: run.maxCalls,
     usKgOnly: run.kgOnly === true,
+    au: run.au === true,
+    auQuarterly: run.auQuarterly === true,
+    zipHost: o.zipHost,
+    nfdhMonthlyFrom: o.nfdhMonthlyFrom,
     onPlan: (rows) => void planned.push(...rows),
+    onPlanQtr: (rows) => void plannedQtr.push(...rows),
     fetchText: o.fetchText,
     sleep: o.sleep,
     log: o.log,
@@ -122,6 +173,10 @@ export async function runImportBackfill(o: {
   return {
     summary,
     bankAfter: run.dry ? async () => overlayImportRows(o.ready ? await o.readAll() : [], planned) : o.readAll,
+    qtrsAfter: async () => {
+      const stored = o.ready && o.readQtrs ? await o.readQtrs() : [];
+      return run.dry ? overlayQtrRows(stored, plannedQtr) : stored;
+    },
     closing,
   };
 }

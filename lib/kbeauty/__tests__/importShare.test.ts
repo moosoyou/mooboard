@@ -133,8 +133,8 @@ describe("the plan's headlines, re-derived from the captured files", () => {
     expect(buildMarketView(JP, rows("2026-03"))!.text.readsAs).toContain("Largest in 2025 and in the latest 12 months (4th in 2024).");
   });
 
-  it("orders the markets as declared — Japan, the EU-27, then the US — and carries shares only, never a value or a Korean export figure", () => {
-    expect(payload.markets.map((m) => m.reporter)).toEqual(["JP", "EU27", "US"]);
+  it("orders the markets as declared — Japan, the EU-27, the US, then Australia — and carries shares only, never a value or a Korean export figure", () => {
+    expect(payload.markets.map((m) => m.reporter)).toEqual(["JP", "EU27", "US", "AU"]);
     expect(payload.banner).toBe(IMPORT_FIXTURE_BANNER);
     expect(payload.banner).toMatch(/^Fixture/);
     const json = JSON.stringify(payload);
@@ -207,7 +207,7 @@ describe("the US, from the captured Census answers (Jan 2010–Aug 2026)", () =>
   });
 
   it("puts the US block after Japan's and the EU-27's, and only when its rows are there", () => {
-    const withoutUs = buildImportPayload({ rows: importFixtureRows().filter((r) => r.reporter !== "US"), now: new Date(), source: "banked", provisioned: true });
+    const withoutUs = buildImportPayload({ rows: importFixtureRows().filter((r) => r.reporter === "JP" || r.reporter === "EU27"), now: new Date(), source: "banked", provisioned: true });
     expect(withoutUs.markets.map((m) => m.reporter)).toEqual(["JP", "EU27"]);
     expect(withoutUs.banner).toBeUndefined();
     const preview = buildImportPayload({ rows: importFixtureRows(), now: new Date(), source: "banked", provisioned: true, usFixture: true });
@@ -236,7 +236,7 @@ describe("Japan's and the EU-27's blocks are unchanged by the US", () => {
   });
 
   it("with or without the US rows beside them", () => {
-    const alone = buildImportPayload({ rows: importFixtureRows().filter((r) => r.reporter !== "US"), now: new Date(), source: "fixture", provisioned: false });
+    const alone = buildImportPayload({ rows: importFixtureRows().filter((r) => r.reporter === "JP" || r.reporter === "EU27"), now: new Date(), source: "fixture", provisioned: false });
     expect(asMain(alone.markets)).toEqual(before);
   });
 
@@ -873,13 +873,16 @@ describe("the chart", () => {
     expect(othersKey(buildMarketView(JP, jpRows("2025-01", "2025-12", () => ({ "103": 1 })))!)).toBeNull();
   });
 
-  it("declares the three markets with their first like-for-like month", () => {
+  it("declares the four markets with their first like-for-like month", () => {
     expect(IMPORT_MARKETS.map((m) => [m.reporter, m.from])).toEqual([
       ["JP", "2015-01"],
       ["EU27", "2021-01"],
       ["US", "2010-01"],
+      ["AU", "2005-11"],
     ]);
     expect(firstWholeYear(marketDecl("US"), 0)).toBe(2010);
+    // Australia's first whole year after its threshold change of Nov 2005.
+    expect(firstWholeYear(marketDecl("AU"), 0)).toBe(2006);
     expect(addMonths("2021-01", -1)).toBe("2020-12");
   });
 });
@@ -1071,7 +1074,9 @@ describe("Korea's share — row C, value and weight, from the captured files", (
   });
 
   it("prints growth rates and shares only — no level in any currency, and never 'price' but in 'not a price'", () => {
-    for (const m of payload.markets) {
+    // Australia's block has no row C: its weight is never read (importSource.nfdhParser).
+    expect(payload.markets.find((m) => m.reporter === "AU")!.weight).toBeNull();
+    for (const m of payload.markets.filter((x) => x.reporter !== "AU")) {
       const w = m.weight!;
       expect(w.text).toMatch(GROWTH);
       expect(Object.keys(w).sort()).toEqual(["kgGrowth", "kgShare", "othersPerKgGrowth", "perKgGrowth", "shares", "span", "text", "valueGrowth"]);
@@ -1170,7 +1175,7 @@ describe("Korea's share — row C, value and weight, from the captured files", (
   it("before the kg column (a bank with no weight at all): no row C, and every other field of every block exactly as with it — the US source line naming shares alone", () => {
     const bare = importFixtureRows().map(({ kg: _kg, ...r }) => r);
     const p = buildImportPayload({ rows: bare, now: new Date("2026-10-07T00:00:00Z"), source: "fixture", provisioned: false });
-    expect(p.markets.map((m) => m.weight)).toEqual([null, null, null]);
+    expect(p.markets.map((m) => m.weight)).toEqual([null, null, null, null]);
     const strip = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => (k === "weight" ? undefined : k === "notice" ? v.replace("CIF value and in kilograms; shares and growth rates computed", "CIF value; shares computed") : v)));
     expect(strip(p)).toEqual(strip(payload));
     expect(p.markets[2].notice).toBe(censusSourceLine(false));
@@ -1182,7 +1187,8 @@ describe("Korea's share — row C, value and weight, from the captured files", (
       "Imports from Korea, 12 months to Aug 2026 against a year earlier: value in yen +9.2%, weight +15.0%, value per kg in yen −5.1% (all other origins 0.0%).",
     );
     // Each value growth rate names the importer's own currency — never converted, never left for the reader to assume.
-    expect(IMPORT_MARKETS.map((m) => [m.reporter, m.currency])).toEqual([["JP", "yen"], ["EU27", "euros"], ["US", "dollars"]]);
+    // Australia's is never printed: its block has no row C.
+    expect(IMPORT_MARKETS.map((m) => [m.reporter, m.currency])).toEqual([["JP", "yen"], ["EU27", "euros"], ["US", "dollars"], ["AU", "Australian dollars"]]);
     expect(weightSharesText(0.42834, 0.44553, "imports")).toBe("By weight, Korea is 42.8% of imports (44.6% by value).");
   });
 });

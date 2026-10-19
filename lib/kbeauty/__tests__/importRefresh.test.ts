@@ -382,10 +382,10 @@ describe("the US (Census API)", () => {
   it("reads one call per year with the key, stores every month whole, names each year, and writes nothing on an unchanged re-read", async () => {
     const store = memoryStore();
     const web = fakeWeb({ [censusUrl(2025, KEY)]: census(2025), [censusUrl(2026, KEY)]: census(2026) });
-    const r = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep });
+    const r = await runImportRefresh({ store, jpYears: [], eu: false, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep, clock: web.now });
     expect(web.calls.map((c) => c.url)).toEqual([censusUrl(2025, KEY), censusUrl(2026, KEY)]);
     // Two calls to one host, at least the gap apart.
-    expect(web.calls[1].at - web.calls[0].at).toBeGreaterThanOrEqual(IMPORT_CALL_GAP_MS - 100);
+    expect(web.calls[1].at - web.calls[0].at).toBeGreaterThanOrEqual(IMPORT_CALL_GAP_MS);
     expect(r.sources.map((x) => [x.source, x.status, x.newestPeriod])).toEqual([["census", "ok", "2026-08"]]);
     expect(r.sources[0].files).toEqual(["census:2025@2025-12", "census:2026@2026-08"]);
     expect(r.sources[0].note).toBe("2025: 12 months, 920 to write, 0 unchanged; 2026: 8 months, 609 to write, 0 unchanged");
@@ -598,7 +598,7 @@ describe("weight (kb_import_obs.kg) — order-independent with scripts/kbeauty-i
     [censusHs10Url(2026, KEY)]: hs10(2026),
   });
   const run = (store: ImportStore, web: ReturnType<typeof fakeWeb>, extra: Partial<Parameters<typeof runImportRefresh>[0]> = {}) =>
-    runImportRefresh({ store, jpYears: [2026], eu: true, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep, ...extra });
+    runImportRefresh({ store, jpYears: [2026], eu: true, usYears: [2025, 2026], censusKey: KEY, now: NOW, fetchText: web.fetchText, sleep: web.sleep, clock: web.now, ...extra });
 
   it("before the SQL: the run is main's — the same calls, no HS10 call, and no row carries a kg field", async () => {
     const store = kgStore(false);
@@ -663,7 +663,8 @@ describe("weight (kb_import_obs.kg) — order-independent with scripts/kbeauty-i
     ]);
     // Two calls a year to one host, the gap apart.
     const us = web.calls.slice(3).map((c) => c.at);
-    for (let k = 1; k < us.length; k++) expect(us[k] - us[k - 1]).toBeGreaterThanOrEqual(IMPORT_CALL_GAP_MS - 100);
+    // The waits and the stamps on one clock (web.now): the gap holds whatever the parsing's real time.
+    for (let k = 1; k < us.length; k++) expect(us[k] - us[k - 1]).toBeGreaterThanOrEqual(IMPORT_CALL_GAP_MS);
     const at = (source: string, partner: string, period: string) => [...store.obs.values()].find((o) => o.source === source && o.partner === partner && o.period === period)!;
     expect(at("estat", "103", "2026-08").kg).toBeGreaterThan(0);
     expect(at("comext", "KR", "2025-12").kg).toBeGreaterThan(0);

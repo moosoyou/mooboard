@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { parseCensusHs10, parseCensusJson, parseComextCsv, parseEstatCsv, withCensusKg } from "../importSource";
-import type { ImportObs } from "../importShare";
+import { nfdhMonthlyParser, nfdhQuarterlyParser, parseCensusHs10, parseCensusJson, parseComextCsv, parseEstatCsv, parseNfdhText, withCensusKg } from "../importSource";
+import type { ImportObs, ImportQtrObs } from "../importShare";
 
 /**
  * The import-share view's FIXTURE — real public files, captured, never made
@@ -65,12 +65,35 @@ import type { ImportObs } from "../importShare";
  *      2024 678c0a3b…5b412a7b  2025 eab2a781…fa0699a  2026 fdce9513…aa49a4e
  *    The US years 2020-2023 have no HS10 answer here, so in the fixture they
  *    have no weight (the bank, backfilled, has it from Jan 2020).
+ *  · nfdh-imports-monthly.trim.csv.gz — the ABS's monthly import file as the
+ *    National Freight Data Hub serves it (imports.csv.zip → imports.csv, the
+ *    entry of 2026-07-07, CRC-32 694dba38, 4,378,257,337 bytes, Jul 2020 –
+ *    Apr 2026; ZIP sha256 10afb645…b3f3a9ef), read 2026-10-19. Kept: the
+ *    header, the first 20 data rows (other goods, so the parser sees more than
+ *    553.20) and every SITC 55320 row of Jan 2024 – Apr 2026 (31,459 rows),
+ *    byte for byte, CRLF line ends kept; nothing else is changed.
+ *  · nfdh-imports-quarterly.trim.csv.gz — the quarterly history the same way
+ *    (imports_qtrs_july_2005_June_2020.zip → qtr_imports.csv, the entry of
+ *    2022-09-15, CRC-32 07fccb51; ZIP sha256 1dd2d5c4…2dfa76): the header, the
+ *    first 20 data rows and every 55320 row of 2019 Q1 – 2020 Q2 (10,105
+ *    rows). Between them the fixture has no month of Jul 2020 – Dec 2023, so
+ *    its Australian block draws 2024 and 2025 only (2019 too, from the
+ *    quarters, where the fold is given them: importRules.AU_QUARTERS_SHIPPED);
+ *    the full files give every year from 2021 (from 2006 with the quarters).
+ *  · abs-merch-imp-553.trim.csv.gz — the ABS Data API's answer to
+ *    importSource.ABS_MERCH_IMP_URL (MERCH_IMP, SITC 553, every country of
+ *    origin, all states, monthly, A$ thousands, labelled CSV), read
+ *    2026-10-20: 15,594 rows, Jul 2005 – Aug 2026, sha256 5b90e7fb…123a8208.
+ *    Kept: the header and the total's (TOT) and Korea's (RKOR) rows (254
+ *    each), byte for byte, CRLF kept — what the total check reads.
  *
  * Reuse: e-Stat under the Government of Japan Standard Terms of Use (2.0);
  * Eurostat © European Union, reuse authorised with acknowledgement; the
  * Census Bureau's data are public, used under its API terms — "This product
  * uses the Census Bureau Data API but is not endorsed or certified by the
- * Census Bureau."
+ * Census Bureau."; the ABS's, as published on the National Freight Data
+ * Hub, under CC BY 3.0 AU (importRules.NFDH_ATTRIBUTION); the ABS Data
+ * API's, under CC BY 4.0 (the ABS website's licence).
  */
 
 export const IMPORT_FIXTURE_DIR = path.join("lib", "kbeauty", "__tests__", "fixtures", "imports");
@@ -90,6 +113,27 @@ export const CENSUS_FIXTURE_YEARS = [2010, 2011, 2012, 2013, 2014, 2015, 2016, 2
 export const censusFixtureName = (year: number) => `census-${year}-3304.json.gz`;
 export const CENSUS_HS10_FIXTURE_YEARS = [2024, 2025, 2026] as const;
 export const censusHs10FixtureName = (year: number) => `census-hs10-${year}.json.gz`;
+export const NFDH_MONTHLY_FIXTURE = "nfdh-imports-monthly.trim.csv.gz";
+export const NFDH_QUARTERLY_FIXTURE = "nfdh-imports-quarterly.trim.csv.gz";
+/** The ABS Data API's SITC 553 answer (importSource.ABS_MERCH_IMP_URL), its total and Korea's rows: the total check's other side. */
+export const ABS_MERCH_IMP_FIXTURE = "abs-merch-imp-553.trim.csv.gz";
+
+/** The monthly fixture's first month: it keeps Jan 2024 – Apr 2026 only, so the parser's start check (NFDH_MONTHLY_FROM, Jul 2020) is given this instead. */
+export const NFDH_MONTHLY_FIXTURE_FROM = "2024-01";
+
+/** Australia's monthly fixture through the REAL parser, with weight asked for (none: every kg null), as the bank would hold it. Throws if the parser refuses it. */
+export function nfdhFixtureRows(root = process.cwd()): ImportObs[] {
+  const parsed = parseNfdhText(readImportFixture(NFDH_MONTHLY_FIXTURE, root), nfdhMonthlyParser({ kg: true, firstMonth: NFDH_MONTHLY_FIXTURE_FROM }));
+  if (!parsed.ok) throw new Error(`nfdh monthly fixture: ${parsed.reason}`);
+  return parsed.cells.map((c) => ({ reporter: "AU", ...c }));
+}
+
+/** Australia's quarterly fixture through the REAL parser, as kb_import_qtr would hold it. */
+export function nfdhFixtureQuarters(root = process.cwd()): ImportQtrObs[] {
+  const parsed = parseNfdhText(readImportFixture(NFDH_QUARTERLY_FIXTURE, root), nfdhQuarterlyParser());
+  if (!parsed.ok) throw new Error(`nfdh quarterly fixture: ${parsed.reason}`);
+  return parsed.cells.map((c) => ({ reporter: "AU", ...c }));
+}
 
 /**
  * The US answers through the REAL parsers, as the bank would hold them — each
@@ -112,7 +156,7 @@ export function censusFixtureRows(root = process.cwd()): ImportObs[] {
   return rows;
 }
 
-/** Every fixture file through the REAL parsers, with weight, as the bank would hold it — Japan, the EU-27, then the US. Throws if a parser refuses one. */
+/** Every monthly fixture file through the REAL parsers, with weight, as the bank would hold it — Japan, the EU-27, the US, then Australia (its quarters: nfdhFixtureQuarters). Throws if a parser refuses one. */
 export function importFixtureRows(root = process.cwd()): ImportObs[] {
   const rows: ImportObs[] = [];
   for (const y of IMPORT_FIXTURE_YEARS) {
@@ -124,6 +168,7 @@ export function importFixtureRows(root = process.cwd()): ImportObs[] {
   if (!eu.ok) throw new Error(`comext fixture: ${eu.reason}`);
   for (const c of eu.cells) rows.push({ reporter: "EU27", ...c });
   rows.push(...censusFixtureRows(root));
+  rows.push(...nfdhFixtureRows(root));
   return rows;
 }
 

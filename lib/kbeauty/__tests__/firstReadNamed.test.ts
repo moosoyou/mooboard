@@ -34,16 +34,20 @@ const ROOT = path.resolve(__dirname, "../../..");
 const FILE = "lib/kbeauty/tradeRegions.ts";
 
 /**
- * The environment without git's repository variables (GIT_DIR, GIT_WORK_TREE,
- * GIT_INDEX_FILE, GIT_COMMON_DIR, …), so every git call here finds its
- * repository from `cwd` alone. On 20 Oct a run with GIT_DIR pointing at the
- * real checkout made the scratch history below commit onto its main.
+ * The environment every git call here runs in: `base` (the process's) less every GIT_* variable. GIT_DIR, GIT_WORK_TREE,
+ * GIT_INDEX_FILE, GIT_COMMON_DIR, GIT_OBJECT_DIRECTORY and the rest point git at another repository than its working
+ * directory's — and the scratch history below COMMITS. On 20 Oct 2026 a run of this suite with GIT_DIR exported toward the
+ * real checkout (so another test could read old revisions from a copy without .git) re-initialised that repository and
+ * committed this file's scratch history onto its main. So git here only ever finds a repository from its cwd.
  */
-const GIT_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_"))) as NodeJS.ProcessEnv;
+function gitEnv(base: NodeJS.ProcessEnv = process.env, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const env = Object.fromEntries(Object.entries(base).filter(([k]) => !k.startsWith("GIT_")));
+  return { ...env, ...extra } as NodeJS.ProcessEnv;
+}
 
 function git(cwd: string, args: string[]): string | null {
   try {
-    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: GIT_ENV }).trim();
+    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: gitEnv() }).trim();
   } catch {
     return null;
   }
@@ -124,6 +128,39 @@ describe("firstRead.named is the KST day the destination went live", () => {
 });
 
 /**
+ * The scratch history, built in `dir` with `base`'s environment less every GIT_* variable (gitEnv) — and only once git, run
+ * there, finds the repository it just made in `dir` itself, never one above it or one an inherited variable points at.
+ * Throws otherwise, before any commit.
+ */
+function scratchHistory(dir: string, F: string, base: NodeJS.ProcessEnv = process.env): void {
+  const run = (args: string[], when?: string) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args],
+      { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: gitEnv(base, when ? { GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when } : {}) },
+    ).trim();
+  const write = (body: string) => fs.writeFileSync(path.join(dir, F), body);
+  run(["init", "-q", "-b", "main"]);
+  const top = run(["rev-parse", "--show-toplevel"]);
+  if (fs.realpathSync(top) !== fs.realpathSync(dir)) throw new Error(`git in ${dir} finds the repository at ${top}: not building a scratch history there`);
+  write('{ key: "US", label: "United States" }\n');
+  run(["add", F]);
+  run(["commit", "-q", "-m", "base"], "2026-10-10T10:00:00+09:00");
+  run(["checkout", "-q", "-b", "pre"]);
+  fs.writeFileSync(path.join(dir, "other.ts"), "x\n");
+  run(["add", "other.ts"]);
+  run(["commit", "-q", "-m", "pre-region work"], "2026-10-12T10:00:00+09:00");
+  run(["checkout", "-q", "main"]);
+  run(["checkout", "-q", "-b", "au"]);
+  write('{ key: "US", label: "United States" }\n{ key: "AU", label: "Australia" }\n');
+  run(["commit", "-q", "-am", "add AU"], "2026-10-15T20:00:00+09:00");
+  run(["checkout", "-q", "main"]);
+  run(["merge", "-q", "--no-ff", "-m", "Merge: AU", "au"], "2026-10-16T09:00:00+09:00");
+  run(["checkout", "-q", "pre"]);
+  run(["merge", "-q", "--no-ff", "-m", "Merge branch 'main' into pre", "main"], "2026-10-18T09:00:00+09:00");
+}
+
+/**
  * `shipMerge` on a scratch history: the region's branch, its --no-ff merge
  * into main on 16 Oct, and a branch cut before the region that merges main
  * on 18 Oct. The later merge also adds the region on its own first-parent
@@ -132,33 +169,9 @@ describe("firstRead.named is the KST day the destination went live", () => {
 describe("the ship merge, on a scratch history", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "first-read-named-"));
   const F = "regions.ts";
-  const run = (args: string[], when?: string) =>
-    execFileSync(
-      "git",
-      ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args],
-      { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...GIT_ENV, ...(when ? { GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when } : {}) } },
-    ).trim();
-  const write = (body: string) => fs.writeFileSync(path.join(dir, F), body);
   let ok = true;
   try {
-    run(["init", "-q", "-b", "main"]);
-    // Nothing is committed unless the repository git now sees is the scratch one.
-    if (fs.realpathSync(run(["rev-parse", "--absolute-git-dir"])) !== fs.realpathSync(path.join(dir, ".git"))) throw new Error("not the scratch repository");
-    write('{ key: "US", label: "United States" }\n');
-    run(["add", F]);
-    run(["commit", "-q", "-m", "base"], "2026-10-10T10:00:00+09:00");
-    run(["checkout", "-q", "-b", "pre"]);
-    fs.writeFileSync(path.join(dir, "other.ts"), "x\n");
-    run(["add", "other.ts"]);
-    run(["commit", "-q", "-m", "pre-region work"], "2026-10-12T10:00:00+09:00");
-    run(["checkout", "-q", "main"]);
-    run(["checkout", "-q", "-b", "au"]);
-    write('{ key: "US", label: "United States" }\n{ key: "AU", label: "Australia" }\n');
-    run(["commit", "-q", "-am", "add AU"], "2026-10-15T20:00:00+09:00");
-    run(["checkout", "-q", "main"]);
-    run(["merge", "-q", "--no-ff", "-m", "Merge: AU", "au"], "2026-10-16T09:00:00+09:00");
-    run(["checkout", "-q", "pre"]);
-    run(["merge", "-q", "--no-ff", "-m", "Merge branch 'main' into pre", "main"], "2026-10-18T09:00:00+09:00");
+    scratchHistory(dir, F);
   } catch {
     ok = false; // no git here: nothing to show
   }
@@ -176,5 +189,62 @@ describe("the ship merge, on a scratch history", () => {
 
   it.skipIf(!ok)("is none on the region's own branch", () => {
     expect(shipMerge(dir, "au", "AU", F)).toBeNull();
+  });
+});
+
+/**
+ * The guard on the guard: a scratch history built while GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE point at another
+ * repository — the environment that rewrote the real checkout's main on 20 Oct 2026 — leaves that repository exactly as it
+ * was, and is built, and read, in its own directory.
+ */
+describe("the scratch history, with git's variables pointing at another repository", () => {
+  it("leaves that repository untouched, and is built and read in its own directory", (ctx) => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), "first-read-other-"));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "first-read-named-"));
+    const saved = { GIT_DIR: process.env.GIT_DIR, GIT_WORK_TREE: process.env.GIT_WORK_TREE, GIT_INDEX_FILE: process.env.GIT_INDEX_FILE };
+    const g = (args: string[], env = gitEnv()) =>
+      execFileSync("git", ["-c", "user.name=o", "-c", "user.email=o@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
+        cwd: other,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        env,
+      }).trim();
+    try {
+      try {
+        g(["init", "-q", "-b", "main"]);
+      } catch {
+        ctx.skip(); // no git here: nothing to show
+      }
+      fs.writeFileSync(path.join(other, "keep.txt"), "keep\n");
+      g(["add", "keep.txt"]);
+      g(["commit", "-q", "-m", "the other repository"]);
+      const state = () => ({
+        refs: g(["for-each-ref", "--format=%(refname) %(objectname)"]),
+        head: g(["symbolic-ref", "HEAD"]),
+        status: g(["status", "--porcelain", "--untracked-files=all"]),
+        reflog: g(["reflog", "show", "--all", "--format=%H %gs"]),
+        files: fs.readdirSync(other).sort(),
+      });
+      const before = state();
+      const hostile = { GIT_DIR: path.join(other, ".git"), GIT_WORK_TREE: other, GIT_INDEX_FILE: path.join(other, ".git", "index") };
+      // The control: with these variables, git run in `dir` reaches the other repository.
+      expect(fs.realpathSync(execFileSync("git", ["rev-parse", "--absolute-git-dir"], { cwd: dir, encoding: "utf8", env: { ...process.env, ...hostile } }).trim())).toBe(
+        fs.realpathSync(path.join(other, ".git")),
+      );
+      // Exported, as on 20 Oct: the history is built and read from the process's own environment.
+      Object.assign(process.env, hostile);
+      scratchHistory(dir, "regions.ts");
+      expect(kstDay(shipMerge(dir, "main", "AU", "regions.ts")!.date)).toBe("2026-10-16");
+      for (const k of Object.keys(hostile)) delete process.env[k];
+      expect(state()).toEqual(before);
+      expect(fs.realpathSync(execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: dir, encoding: "utf8", env: gitEnv() }).trim())).toBe(fs.realpathSync(dir));
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      fs.rmSync(other, { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

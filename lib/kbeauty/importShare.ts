@@ -1,6 +1,6 @@
-import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, CENSUS_TOTAL, COMEXT_EXTRA, COMEXT_KOREA, COMEXT_SUM_TOLERANCE, MOF_KOREA, MOF_SPECIAL, censusKind, censusName, comextKind, comextName, mofName } from "./importCodes";
-import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_BREAKS, IMPORT_FIRST_MONTH, fellReadsAs } from "./importRules";
-import type { ImportReporter, ImportSourceId } from "./importSource";
+import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, CENSUS_TOTAL, COMEXT_EXTRA, COMEXT_KOREA, COMEXT_SUM_TOLERANCE, MOF_KOREA, MOF_SPECIAL, NFDH_KOREA, censusKind, censusName, comextKind, comextName, mofName, nfdhKind, nfdhName } from "./importCodes";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SHOWN_THROUGH, IMPORT_WITHHELD_MONTHS, NFDH_ATTRIBUTION, fellReadsAs } from "./importRules";
+import type { ImportReporter, ImportSourceId, Quarter } from "./importSource";
 import { formatPct } from "./tradeFormat";
 import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period } from "./tradePeriods";
 
@@ -16,14 +16,16 @@ import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period
  * one classification, one valuation — can. So nothing from Korea's side ever
  * enters this fold: no Korean export figure, no exchange rate, no
  * reconciliation. Japan's share is Japan's yen against Japan's yen; the EU's is
- * euros against euros; the US's is dollars against dollars.
+ * euros against euros; the US's is dollars against dollars; Australia's is
+ * Australian dollars against Australian dollars.
  *
  * THE RULES, each applied here and stated once in the view's Method:
  *  · a share is over a FULL 12 published months (or a calendar year), never a
  *    partial one;
  *  · a change in share is shown only across two windows that are like for
  *    like — both on or after the market's first like-for-like month (Japan
- *    Jan 2015, the EU-27 Jan 2021, the US Jan 2010) and with no declared
+ *    Jan 2015, the EU-27 Jan 2021, the US Jan 2010, Australia Nov 2005 — its
+ *    windows from Jul 2020, where its months start) and with no declared
  *    break between them (HS 2028, declared from Jan 2028 until its lines are
  *    checked);
  *  · ranks are across every ORIGIN — never a special code (Japan's 701-703,
@@ -39,6 +41,26 @@ import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period
  *    ingest, applied again to what is stored — so a month written in part
  *    can never move a share (the writer also sends each month in one
  *    statement: importRefresh.monthChunks).
+ *
+ * AUSTRALIA'S HISTORY IS QUARTERLY (`ImportQtrObs`, kb_import_qtr): before
+ * Jul 2020 the ABS's file is by calendar quarter, so it gives calendar years
+ * and nothing else. A year is drawn when each of its four quarters is whole —
+ * its three months all stored, or, where none of them is, the quarter
+ * stored — so 2020 is its first half from the quarterly file and its second
+ * from the monthly one. A quarter never stands in for a month: no 12-month
+ * window, and so no 12-month change in share, reaches before the months
+ * start; calendar years, and each one's change on the year before, run from
+ * 2006. A quarter holding a month published with part of HS 3304 withheld
+ * (importRules.IMPORT_WITHHELD_MONTHS: May 2017) is never read, so its year,
+ * 2017, is not drawn, and neither 2018's change nor any other reaches it.
+ * The read route passes the fold no quarter while that history is not shown
+ * (importRules.AU_QUARTERS_SHIPPED): Australia's years then start in 2021.
+ *
+ * AND NO AUSTRALIAN MONTH PAST THE TABLE 92 CHECK (importRules.IMPORT_SHOWN_THROUGH,
+ * AU_TABLE92_CHECKED_THROUGH): a new month the cron stored is shown only once
+ * the ABS's confidentiality list has been checked for it, so an HS 3304 item
+ * withheld there is never silently missing from a share. A month on or before
+ * it that a newer file restates is shown with its new values once stored.
  *
  * FACT ONLY. A market without a full 12-month window has no block; a change
  * that is not like for like is left out (not caveated); a year that is not
@@ -73,6 +95,15 @@ import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period
  * column, or before its weights were read, simply has no row C.
  */
 
+/** One stored origin-quarter (Australia before Jul 2020, kb_import_qtr), in the importer's currency. */
+export interface ImportQtrObs {
+  reporter: ImportReporter;
+  partner: string;
+  /** "2019-Q1". */
+  quarter: Quarter;
+  value: number;
+}
+
 /** One banked origin-month, in the importer's currency. */
 export interface ImportObs {
   reporter: ImportReporter;
@@ -105,6 +136,14 @@ export interface MarketDecl {
   name: (code: string) => string;
   title: string;
   subLine: string | null;
+  /**
+   * A second clause for the sub-line, from the newest month shown: Australia's says where its months come from — a file of
+   * the ABS's figures on the National Freight Data Hub — and the newest month shown, so a block months behind the others is
+   * read for what it is. It says nothing of when or how often the file is replaced, nor who is late: the dataset is listed as
+   * monthly, the ABS does not release these figures itself, and the dataset's author and maintainer are the ABS. Composed
+   * here, so the page prints one string.
+   */
+  lagLine?: (newest: Period) => string;
   /** "of Japan's make-up and skin-care imports" — after the share, so the figure names its product even when read alone. */
   figureOf: string;
   /** "of all origins" — after the rank. */
@@ -135,6 +174,15 @@ export interface MarketDecl {
  */
 export function censusSourceLine(growthRates: boolean): string {
   return `Source: US Census Bureau, general imports at CIF value${growthRates ? " and in kilograms" : ""}; ${growthRates ? "shares and growth rates" : "shares"} computed by Mooboard. ${CENSUS_NOTICE}`;
+}
+
+/**
+ * Australia's block's source line: the attribution the ABS's conditions and
+ * the dataset's licence ask for, word for word, then what Mooboard computed —
+ * shares (Australia has no row C: its files' weight is incomplete).
+ */
+export function nfdhSourceLine(growthRates: boolean): string {
+  return `${NFDH_ATTRIBUTION} FOB value; ${growthRates ? "shares and growth rates" : "shares"} computed by Mooboard.`;
 }
 
 export const IMPORT_MARKETS: readonly MarketDecl[] = [
@@ -201,6 +249,36 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     otherOrigins: "all other origins",
     currency: "dollars",
     notice: censusSourceLine,
+  },
+  {
+    reporter: "AU",
+    source: "nfdh",
+    owner: "Australia's",
+    korea: NFDH_KOREA,
+    from: IMPORT_FIRST_MONTH.AU,
+    denominator: "sum",
+    kind: (c) => {
+      const k = nfdhKind(c);
+      return k === "origin" ? "origin" : k === "aggregate" ? "total" : "special";
+    },
+    name: nfdhName,
+    title: "Australia · imports by country of origin, all origins",
+    subLine: "Coded SITC 553.20, which corresponds to HS 3304; the files the board reads carry no HS code.",
+    // Only what is observable: where the months come from and the newest one shown. The dataset is listed as monthly (aboutData's
+    // cadence); the file the board read, nfdh:imports.csv@2026-07-07/694dba38, ends with Apr 2026, while the ABS's API carries
+    // SITC 553 to Aug 2026 — nothing on record says when the next file comes, so the line says neither that nor who is late.
+    // "The block's newest month", not "the file ends with": a month the file holds past the Table 92 check is not shown
+    // (importRules.AU_TABLE92_CHECKED_THROUGH).
+    lagLine: (newest) => `Read from the National Freight Data Hub's file of ABS figures; the block's newest month is ${monthLabel(newest)}.`,
+    figureOf: "of Australia's make-up and skin-care imports",
+    rankScope: "of all origins",
+    otherImports: "imports from all other origins combined",
+    fellLabel: "Shares that fell most",
+    weightOf: "imports",
+    otherOrigins: "all other origins",
+    // Never printed: Australia has no row C (its files' weight is gross and incomplete).
+    currency: "Australian dollars",
+    notice: nfdhSourceLine,
   },
 ];
 
@@ -270,13 +348,17 @@ interface MonthCell {
  */
 function monthsOf(decl: MarketDecl, rows: ImportObs[]): Map<Period, MonthCell> {
   const out = new Map<Period, MonthCell>();
+  // A month published with part of HS 3304 withheld (importRules.IMPORT_WITHHELD_MONTHS) is never a month of any window or year;
+  // nor is one past the market's last checked month (IMPORT_SHOWN_THROUGH: Australia's, until Table 92 is checked for it).
+  const withheld = new Set(IMPORT_WITHHELD_MONTHS[decl.reporter] ?? []);
+  const through = IMPORT_SHOWN_THROUGH[decl.reporter];
   const cell = (p: Period) => {
     let c = out.get(p);
     if (!c) out.set(p, (c = { total: 0, parts: 0, byOrigin: new Map(), kg: decl.denominator === "sum" ? 0 : null, kgParts: 0, koreaKg: 0 }));
     return c;
   };
   for (const r of rows) {
-    if (r.reporter !== decl.reporter || !(r.value >= 0)) continue;
+    if (r.reporter !== decl.reporter || !(r.value >= 0) || withheld.has(r.period) || (through && r.period > through)) continue;
     const kind = decl.kind(r.partner);
     const c = cell(r.period);
     const kg = r.value > 0 ? (r.kg != null && r.kg >= 0 ? r.kg : null) : 0;
@@ -328,15 +410,71 @@ interface Shares {
   rank: Rank;
 }
 
+/** What a share is summed from: a month's cell, or a stored quarter's. */
+type ValueCell = Pick<MonthCell, "total" | "byOrigin">;
+
 /** Shares over `months`, or null unless every month is banked, on or after `from`, and in one segment. */
 function sharesOver(decl: MarketDecl, months: Map<Period, MonthCell>, span: Period[]): Shares | null {
   if (span[0] < decl.from) return null;
   if (segmentOf(span[0]) !== segmentOf(span[span.length - 1])) return null;
-  let total = 0;
-  const sum = new Map<string, number>();
+  const cells: ValueCell[] = [];
   for (const p of span) {
     const c = months.get(p);
     if (!c) return null;
+    cells.push(c);
+  }
+  return sharesOf(decl, cells);
+}
+
+/**
+ * The stored quarters of one market (Australia's before Jul 2020): each
+ * quarter's denominator — the sum of every row, as for its months — and each
+ * ORIGIN's value. Only a market whose denominator is that sum has any.
+ */
+function quartersOf(decl: MarketDecl, rows: readonly ImportQtrObs[]): Map<Quarter, ValueCell> {
+  const out = new Map<Quarter, ValueCell>();
+  if (decl.denominator !== "sum") return out;
+  // A quarter holding a withheld month (importRules.IMPORT_WITHHELD_MONTHS) is incomplete: never stored here, so its year is not drawn.
+  const withheld = new Set((IMPORT_WITHHELD_MONTHS[decl.reporter] ?? []).map((p) => `${periodYear(p)}-Q${Math.ceil(periodMonth(p) / 3)}`));
+  for (const r of rows) {
+    if (r.reporter !== decl.reporter || !(r.value >= 0) || !/^\d{4}-Q[1-4]$/.test(r.quarter) || withheld.has(r.quarter)) continue;
+    const kind = decl.kind(r.partner);
+    if (kind === "total") continue;
+    let c = out.get(r.quarter);
+    if (!c) out.set(r.quarter, (c = { total: 0, byOrigin: new Map() }));
+    c.total += r.value;
+    if (kind === "origin") c.byOrigin.set(r.partner, (c.byOrigin.get(r.partner) ?? 0) + r.value);
+  }
+  for (const [q, c] of out) if (!(c.total > 0)) out.delete(q);
+  return out;
+}
+
+/**
+ * A calendar year's shares, or null: on or after `from`, in one segment, and
+ * each of its four quarters whole — its three months all stored, or, where
+ * none of them is, the quarter stored. A quarter is never split with its
+ * months: one with only some months stored is not whole.
+ */
+function calendarYearShares(decl: MarketDecl, months: Map<Period, MonthCell>, quarters: Map<Quarter, ValueCell>, year: number): Shares | null {
+  const span = windowMonths(makePeriod(year, 12));
+  if (span[0] < decl.from) return null;
+  if (segmentOf(span[0]) !== segmentOf(span[span.length - 1])) return null;
+  const cells: ValueCell[] = [];
+  for (let q = 1; q <= 4; q++) {
+    const held = span.slice(3 * (q - 1), 3 * q).map((p) => months.get(p));
+    const stored = quarters.get(`${year}-Q${q}`);
+    if (held.every((c) => c)) cells.push(...(held as MonthCell[]));
+    else if (held.every((c) => !c) && stored) cells.push(stored);
+    else return null;
+  }
+  return sharesOf(decl, cells);
+}
+
+/** Every origin's share of the cells' summed denominator, Korea's, and its rank. */
+function sharesOf(decl: MarketDecl, cells: readonly ValueCell[]): Shares | null {
+  let total = 0;
+  const sum = new Map<string, number>();
+  for (const c of cells) {
     total += c.total;
     for (const [code, v] of c.byOrigin) sum.set(code, (sum.get(code) ?? 0) + v);
   }
@@ -410,7 +548,7 @@ export interface ImportMarketView {
     fellLabel?: string;
     fellReadsAs?: string | null;
   };
-  /** The newest banked month (it can be newer than `latest.end` only if a window is broken). */
+  /** The newest month the fold reads — banked, and for Australia not past AU_TABLE92_CHECKED_THROUGH (it can be newer than `latest.end` only if a window is broken). */
   newest: Period;
 }
 
@@ -419,7 +557,7 @@ export interface ImportPayload {
   source: "banked" | "fixture";
   /** The tables exist. False before scripts/kbeauty-imports.sql has been run. */
   provisioned: boolean;
-  /** One per market with a full 12-month window, in the declared order (Japan, the EU-27, then the US). */
+  /** One per market with a full 12-month window, in the declared order (Japan, the EU-27, the US, then Australia). */
   markets: ImportMarketView[];
   /** The fixture's banner — set only on a dev fixture, which the view must show unmissably. */
   banner?: string;
@@ -696,9 +834,10 @@ function point(decl: MarketDecl, s: Shares, others: string[], label: string, end
   return { label, end, korea: s.korea, others: others.map(shareOf), rank: s.rank, segment: segmentOf(end) };
 }
 
-/** One market's view, or null when it has no full 12-month window. */
-export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMarketView | null {
+/** One market's view, or null when it has no full 12-month window. `quarters`: its stored quarterly history, for calendar years only. */
+export function buildMarketView(decl: MarketDecl, rows: ImportObs[], quarters: readonly ImportQtrObs[] = []): ImportMarketView | null {
   const months = monthsOf(decl, rows);
+  const qcells = quartersOf(decl, quarters);
   const banked = [...months.keys()].sort();
   if (!banked.length) return null;
   const newest = banked[banked.length - 1];
@@ -728,7 +867,7 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
   const years: ImportPoint[] = [];
   const yearShares = new Map<ImportPoint, Shares>();
   for (let y = periodYear(decl.from); y <= periodYear(newest); y++) {
-    const s = sharesOver(decl, months, windowMonths(makePeriod(y, 12)));
+    const s = calendarYearShares(decl, months, qcells, y);
     if (!s) continue;
     const p = point(decl, s, otherCodes, String(y), makePeriod(y, 12));
     years.push(p);
@@ -775,7 +914,7 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
   return {
     reporter: decl.reporter,
     title: decl.title,
-    subLine: decl.subLine,
+    subLine: [decl.subLine, decl.lagLine?.(newest)].filter((x): x is string => Boolean(x)).join(" ") || null,
     ...(decl.notice ? { notice: decl.notice(weight !== null) } : {}),
     latest: latestPt,
     prior: priorPt,
@@ -798,21 +937,23 @@ export function buildMarketView(decl: MarketDecl, rows: ImportObs[]): ImportMark
   };
 }
 
-export const IMPORT_FIXTURE_BANNER = "Fixture — public files captured on 6–7 Oct 2026 (Japan), 7 and 15 Oct 2026 (EU-27) and 12 and 16 Oct 2026 (US), not the stored figures";
-export const IMPORT_FIXTURE_NOTE = "Local development only: real e-Stat and Comext files and Census API answers under the test fixtures, read through the real parsers.";
+export const IMPORT_FIXTURE_BANNER = "Fixture — public files captured on 6–7 Oct 2026 (Japan), 7 and 15 Oct 2026 (EU-27), 12 and 16 Oct 2026 (US) and 19 Oct 2026 (Australia, trimmed), not the stored figures";
+export const IMPORT_FIXTURE_NOTE = "Local development only: real e-Stat and Comext files, Census API answers and NFDH files under the test fixtures, read through the real parsers.";
 /** The US-only preview (importsUsFixtureEnabled): stored Japan and EU-27 blocks, the US block from the captured answers. */
 export const IMPORT_US_FIXTURE_BANNER = "Fixture — the US block is Census API answers captured on 12 and 16 Oct 2026, not stored figures";
 export const IMPORT_US_FIXTURE_NOTE = "Local preview only, until the US is stored: Japan and the EU-27 are the stored figures; the US block reads the captured answers through the real parser.";
 
 export function buildImportPayload(input: {
   rows: ImportObs[];
+  /** Stored quarters (Australia's history before Jul 2020); absent: none. */
+  quarters?: readonly ImportQtrObs[];
   now: Date;
   source: "banked" | "fixture";
   provisioned: boolean;
   /** The US block is the captured answers, the rest stored (the US-only preview). */
   usFixture?: boolean;
 }): ImportPayload {
-  const markets = IMPORT_MARKETS.map((d) => buildMarketView(d, input.rows)).filter((m): m is ImportMarketView => m != null);
+  const markets = IMPORT_MARKETS.map((d) => buildMarketView(d, input.rows, input.quarters ?? [])).filter((m): m is ImportMarketView => m != null);
   const banner =
     input.source === "fixture"
       ? { banner: IMPORT_FIXTURE_BANNER, bannerNote: IMPORT_FIXTURE_NOTE }

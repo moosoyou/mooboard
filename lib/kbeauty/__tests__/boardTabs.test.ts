@@ -108,9 +108,10 @@ describe("the Exports tab's views", () => {
     expect(EXPORTS_VIEWS[0].title).toMatch(/^Month by month/);
     expect(EXPORTS_VIEWS[1].title).toMatch(/^Complete calendar years, from Jan 2002 at the earliest: /);
     expect(exportsViews(2017)[1].title).toMatch(/^Complete calendar years from 2017: /);
-    expect(EXPORTS_VIEWS[2].title).toMatch(/^Korea's share of Japan's, the EU-27's and the US's own make-up and skin-care imports \(HS 3304\)/);
-    // The Amazon row's basis is named in the switch's tooltip too: K-brands' slots, from the board's own read.
-    expect(EXPORTS_VIEWS[2].title).toMatch(/; and K-brands' Amazon top-100 slots in those markets, from the board's own read$/);
+    expect(EXPORTS_VIEWS[2].title).toMatch(/^Korea's share of Japan's, the EU-27's, the US's and Australia's own make-up and skin-care imports \(HS 3304\)/);
+    // The Amazon row's basis is named in the switch's tooltip too: K-brands' slots, from the board's own read — in the three
+    // markets whose stores the board reads (Amazon Australia is not read, so Australia's block has no Amazon row).
+    expect(EXPORTS_VIEWS[2].title).toMatch(/; and K-brands' Amazon top-100 slots in Japan, the EU-27 and the US, from the board's own read$/);
   });
 });
 

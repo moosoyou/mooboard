@@ -2,9 +2,9 @@ import "server-only";
 
 import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
 import { missingSchema, pageAll } from "./storePaging";
-import type { ImportObs } from "./importShare";
-import { monthChunks, type BankedObs, type ImportObsRow, type ImportRunRow, type ImportRunStatus, type ImportStore } from "./importRefresh";
-import type { ImportReporter, ImportSourceId } from "./importSource";
+import type { ImportObs, ImportQtrObs } from "./importShare";
+import { monthChunks, type BankedObs, type ImportObsRow, type ImportQtrRow, type ImportRunRow, type ImportRunStatus, type ImportStore } from "./importRefresh";
+import type { ImportReporter, ImportSourceId, Quarter } from "./importSource";
 import type { Period } from "./tradePeriods";
 
 /**
@@ -12,14 +12,23 @@ import type { Period } from "./tradePeriods";
  * scripts/kbeauty-imports.sql, and opened to the US (source 'census',
  * reporter 'US', currency 'USD') by scripts/kbeauty-imports-us.sql (the repo
  * convention: lib/kbeauty/tradeStore.supabase.ts); kb_import_obs gains its
- * kg column (weight, nullable) from scripts/kbeauty-imports-koreas-share.sql.
+ * kg column (weight, nullable), the tables' checks open to Australia (source
+ * 'nfdh', reporter 'AU', currency 'AUD') and kb_import_qtr is created, all
+ * by scripts/kbeauty-imports-koreas-share.sql.
  *
  *  kb_import_obs   the LATEST value per (source, reporter, partner, hs,
  *                  period) — upserted, so a re-statement replaces the value.
  *                  About 30,000 rows: Japan's origins since 2015 and the
  *                  EU-27's extra-EU partners since 2021 (under 20,000), and
  *                  the US's countries of origin and total since 2010 (about
- *                  14,300), HS 3304 only.
+ *                  14,300), and Australia's origins since Jul 2020
+ *                  (about 3,800), HS 3304 only (Australia's: SITC 553.20,
+ *                  which the UN's HS–SITC correspondence maps to HS 3304 —
+ *                  importSource.NFDH_COMMODITY).
+ *  kb_import_qtr   Australia's quarterly history, Jul 2005 – Jun 2020, per
+ *                  origin and calendar quarter (about 3,600 rows) — a table
+ *                  of its own, so no monthly reader can take a quarter for a
+ *                  month. Upserted, never deleted.
  *  kb_import_runs  one row per source per run — the run log, append-only.
  *
  * Every read THROWS on failure, so the route can answer an uncached 500, and a
@@ -151,10 +160,82 @@ export async function readImportObs(reporter: ImportReporter): Promise<ImportObs
   return rows.map(toObs);
 }
 
-/** Every reporter, side by side. Before scripts/kbeauty-imports-us.sql the US read is simply empty: a read is never refused by the checks. */
+/** Every reporter, side by side. Before scripts/kbeauty-imports-us.sql (or, for Australia, -koreas-share.sql) a reporter's read is simply empty: a read is never refused by the checks. */
 export async function readAllImportObs(): Promise<ImportObs[]> {
-  const [jp, eu, us] = await Promise.all([readImportObs("JP"), readImportObs("EU27"), readImportObs("US")]);
-  return [...jp, ...eu, ...us];
+  const [jp, eu, us, au] = await Promise.all([readImportObs("JP"), readImportObs("EU27"), readImportObs("US"), readImportObs("AU")]);
+  return [...jp, ...eu, ...us, ...au];
+}
+
+type QtrRecord = { reporter: string; partner: string; quarter: string; value: unknown };
+
+function toQtr(r: QtrRecord): ImportQtrObs {
+  const value = Number(r.value);
+  if (!Number.isFinite(value) || value < 0) throw new Error(`kb_import_qtr: unexpected value for ${r.reporter} ${r.partner} ${r.quarter}: ${JSON.stringify(r.value)}`);
+  return { reporter: r.reporter as ImportReporter, partner: r.partner, quarter: r.quarter, value };
+}
+
+/**
+ * Every stored quarter (Australia's history), paged on the primary key's
+ * order. Any failure throws — a missing table (before
+ * scripts/kbeauty-imports-koreas-share.sql) and a transient schema-cache
+ * answer alike — and is never read as "no quarters": the route then leaves
+ * out Australia's block alone, as it does when the read comes back with no
+ * quarter beside stored Australian months (app/api/kbeauty/imports/route.ts).
+ */
+export async function readImportQtrs(): Promise<ImportQtrObs[]> {
+  const rows = await pageAll<QtrRecord>(
+    "kb_import_qtr read",
+    (from, to) =>
+      db()
+        .from("kb_import_qtr")
+        .select("reporter,partner,quarter,value", { count: "exact" })
+        .eq("source", "nfdh")
+        .eq("reporter", "AU")
+        .eq("hs", "3304")
+        .order("partner", { ascending: true })
+        .order("quarter", { ascending: true })
+        .range(from, to)
+        .overrideTypes<QtrRecord[], { merge: false }>(),
+    MAX_OBS_PAGES,
+  );
+  return rows.map(toQtr);
+}
+
+/** The banked value of every key in these quarters, for the writer's comparison. */
+async function readQuarters(q: { source: "nfdh"; reporter: "AU"; quarters: Quarter[] }): Promise<{ partner: string; quarter: Quarter; value: number }[]> {
+  if (!q.quarters.length) return [];
+  const rows = await pageAll<QtrRecord>(
+    "kb_import_qtr quarter read",
+    (from, to) =>
+      db()
+        .from("kb_import_qtr")
+        .select("reporter,partner,quarter,value", { count: "exact" })
+        .eq("source", q.source)
+        .eq("reporter", q.reporter)
+        .eq("hs", "3304")
+        .in("quarter", q.quarters)
+        .order("partner", { ascending: true })
+        .order("quarter", { ascending: true })
+        .range(from, to)
+        .overrideTypes<QtrRecord[], { merge: false }>(),
+    MAX_OBS_PAGES,
+  ).catch((e: unknown) => {
+    throw storeError("kb_import_qtr quarter read", e instanceof Error ? e.message : String(e));
+  });
+  return rows.map((r) => {
+    const o = toQtr(r);
+    return { partner: o.partner, quarter: o.quarter, value: o.value };
+  });
+}
+
+/** Upsert whole quarters per request, as whole months are (monthChunks, a quarter in a month's place). */
+async function upsertQtr(rows: ImportQtrRow[]): Promise<void> {
+  const now = new Date().toISOString();
+  for (const chunk of monthChunks(rows.map((r) => ({ ...r, period: r.quarter })))) {
+    const records = chunk.map(({ period: _period, ...r }) => ({ ...r, updated_at: now }));
+    const { error } = await db().from("kb_import_qtr").upsert(records, { onConflict: "source,reporter,partner,hs,quarter" });
+    if (error) throw storeError("kb_import_qtr upsert", error.message);
+  }
 }
 
 /** The banked value of every key in these months — and its weight, with `kg` — for the writer's comparison. */
@@ -243,5 +324,21 @@ async function readRuns(limit = 50): Promise<ImportRunRow[]> {
   }));
 }
 
+/**
+ * Whether any run of `source` (a layout_changed one aside) named `tag` among its files — one row looked up by the tag
+ * itself, so no window of recent runs can miss it. The tag is quoted as an array element ("nfdh:imports.csv@…/crc").
+ */
+async function fileBanked(source: ImportSourceId, tag: string): Promise<boolean> {
+  const { data, error } = await db()
+    .from("kb_import_runs")
+    .select("ran_at")
+    .eq("source", source)
+    .neq("status", "layout_changed")
+    .contains("files", `{"${tag.replace(/["\\]/g, "\\$&")}"}`)
+    .limit(1);
+  if (error) throw storeError("kb_import_runs read", error.message);
+  return (data ?? []).length > 0;
+}
+
 /** The store as the refresh uses it — an interface, so the cron's tests and the backfill run the same code against a fake. */
-export const supabaseImportStore: ImportStore = { readMonths, upsertObs, putRun, readRuns, kgStored };
+export const supabaseImportStore: ImportStore = { readMonths, upsertObs, putRun, readRuns, fileBanked, kgStored, readQuarters, upsertQtr };

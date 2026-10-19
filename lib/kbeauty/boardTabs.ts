@@ -20,8 +20,8 @@ import { monthLabel } from "./tradePeriods";
  *                the banked window, and a distributor's book (yearly, then
  *                by results deck).
  *  · Exports   — Korea Customs: monthly, and the long run since 2002; and
- *                Korea's share of Japan's, the EU-27's and the US's own
- *                imports — three views of one tab.
+ *                Korea's share of Japan's, the EU-27's, the US's and
+ *                Australia's own imports — three views of one tab.
  *  · Companies — the listed names (replaces the Equity index tab).
  *
  * The Universe tab became the Reference drawer (it is a lookup, not a read of
@@ -113,11 +113,13 @@ export const LATEST_PAIR_VIEWS: ReadonlySet<ShelfView> = new Set<ShelfView>(["to
  *    earliest: World, the categories and the destinations, growth by
  *    five-year period, and home beauty devices. It loads its own data only
  *    when opened, so the Monthly view reads exactly what it read before;
- *  · Korea's share — Korea's share of Japan's, the EU-27's and the US's own
- *    HS 3304 imports, from each importer's trade statistics (lib/kbeauty/importShare.ts),
- *    with K-brands' Amazon top-100 slots in those markets from the board's own
- *    read (lib/kbeauty/importShelf.ts). Its own request too, made only when it
- *    is opened; its address is still /kbeauty/exports/import-share.
+ *  · Korea's share — Korea's share of Japan's, the EU-27's, the US's and
+ *    Australia's own HS 3304 imports, from each importer's trade statistics
+ *    (lib/kbeauty/importShare.ts), with K-brands' Amazon top-100 slots in
+ *    Japan, the EU-27 and the US from the board's own read
+ *    (lib/kbeauty/importShelf.ts; Amazon Australia is not read). Its own
+ *    request too, made only when it is opened; its address is still
+ *    /kbeauty/exports/import-share.
  *
  * THE LONG RUN'S LABEL NAMES ONLY A YEAR THE BANK HOLDS. It is "Since {year}"
  * from the first complete year the bank holds (tradeLongRun.longRunFirstYear,
@@ -153,7 +155,7 @@ export function exportsViews(firstYear: number | null): readonly ExportsViewDef[
       // A curly apostrophe, as the view's own heading prints it; the tooltip below is plain text.
       label: "Korea’s share",
       title:
-        "Korea's share of Japan's, the EU-27's and the US's own make-up and skin-care imports (HS 3304): the latest 12 months and each calendar year, from each importer's trade statistics; and K-brands' Amazon top-100 slots in those markets, from the board's own read",
+        "Korea's share of Japan's, the EU-27's, the US's and Australia's own make-up and skin-care imports (HS 3304): the latest 12 months and each calendar year, from each importer's trade statistics; and K-brands' Amazon top-100 slots in Japan, the EU-27 and the US, from the board's own read",
     },
   ];
 }

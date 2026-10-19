@@ -10,12 +10,18 @@ export const dynamic = "force-dynamic";
  * one 90 s timeout per source (each source stops at its first): 270 s, and an HS10 timeout, or a US call after one, would add
  * 90 s more — so no US call, HS4 or HS10, starts once the run has used KG_CALL_BUDGET_MS (190 s): the last one started, its 2 s
  * gap included, ends by about 282 s, leaving ~18 s for the year's writes. A year whose HS4 call was made keeps its values, with its stored weight where a value is unchanged, and is read next run.
+ * Australia's run (?source=nfdh) is a run of its own: two small calls, and — only when the NFDH entry is new — the ABS API's
+ * call for the total check (ABS_API_TIMEOUT_MS, 30 s) and one ~450 MB stream, inflated as it arrives, allowed
+ * NFDH_STREAM_TIMEOUT_MS (180 s; the two small calls 20 s each): 252 s at worst, so the writes and the run row still fit in
+ * the 300 s.
  */
 export const maxDuration = 300;
 
 /**
  * Import-share refresh — Japan (e-Stat) and the EU-27 (Comext), keyless, and
- * the US (the Census Bureau's API, with CENSUS_API_KEY).
+ * the US (the Census Bureau's API, with CENSUS_API_KEY); and, in a run of its
+ * own (?source=nfdh, half an hour later — vercel.json), Australia (the ABS's
+ * monthly import file on the National Freight Data Hub, keyless).
  *
  * Runs at 12:00 UTC (21:00 KST) on the 1st, 8th, 15th and 22nd (vercel.json):
  * weekly. Japan's file for a month appears on e-Stat near the end of the next
@@ -54,6 +60,22 @@ export const maxDuration = 300;
  * A JAPANESE FILE IS READ ONCE WITH ITS WEIGHT. A run with weight skips only
  * a file tagged "…+kg" (importRefresh.ts), so a file banked by a value-only
  * run is downloaded once more and its weight filled in.
+ *
+ * AUSTRALIA, ?source=nfdh: the monthly NFDH file only — its ZIP directory
+ * (a HEAD and one ~66 kB byte range), and the entry itself only when its date
+ * and CRC-32 are not the ones stored (the file is replaced whole at each
+ * update, last on 7 Jul 2026), after one call to the ABS's own API, keyless,
+ * whose totals the file's must meet month by month before anything is written
+ * (importRefresh.ts): 2 calls a run, 4 when it is new. A file that fails the
+ * check, or whose link answers 404 or 410, is `layout_changed` (502). A new
+ * file's months past importRules.AU_TABLE92_CHECKED_THROUGH are stored but not
+ * shown until Table 92 is checked for them (the run row's note names them).
+ * Its quarterly history is frozen, is loaded only by the backfill (--only au
+ * --part quarterly) and is not shown (importRules.AU_QUARTERS_SHIPPED). A run of
+ * its own because the new entry's stream (~450 MB, ~4.4 GB inflated) needs
+ * the time Japan, the EU-27 and the US already use. Before
+ * scripts/kbeauty-imports-koreas-share.sql the store refuses Australia's rows
+ * and it is `not_configured`, as the US before its SQL.
  *
  * THE US IS OPTIONAL UNTIL IT IS SET UP. Without CENSUS_API_KEY the US is
  * reported `not_configured` and not called; before
@@ -95,6 +117,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   const dry = req.nextUrl.searchParams.get("dry") === "1";
+  const source = req.nextUrl.searchParams.get("source");
+  if (source !== null && source !== "nfdh") return NextResponse.json({ error: `unknown source "${source}" (only nfdh runs on its own)` }, { status: 400 });
 
   let ready: boolean;
   try {
@@ -108,16 +132,20 @@ export async function GET(req: NextRequest) {
 
   let summary: Awaited<ReturnType<typeof runImportRefresh>>;
   try {
-    summary = await runImportRefresh({
-      store: supabaseImportStore,
-      jpYears: scheduledJpYears(new Date()),
-      eu: true,
-      usYears: scheduledUsYears(new Date()),
-      censusKey: process.env.CENSUS_API_KEY || undefined,
-      kgBudgetMs: KG_CALL_BUDGET_MS,
-      dry,
-      log: (line) => console.log(`[kbeauty-imports] ${line}`),
-    });
+    summary = await runImportRefresh(
+      source === "nfdh"
+        ? { store: supabaseImportStore, jpYears: [], eu: false, au: true, dry, log: (line) => console.log(`[kbeauty-imports nfdh] ${line}`) }
+        : {
+            store: supabaseImportStore,
+            jpYears: scheduledJpYears(new Date()),
+            eu: true,
+            usYears: scheduledUsYears(new Date()),
+            censusKey: process.env.CENSUS_API_KEY || undefined,
+            kgBudgetMs: KG_CALL_BUDGET_MS,
+            dry,
+            log: (line) => console.log(`[kbeauty-imports] ${line}`),
+          },
+    );
   } catch (e) {
     // The refresh records every source failure itself; reaching here is a bug — still a JSON answer.
     return NextResponse.json({ ok: false, dry, status: "error", note: e instanceof Error ? e.message : String(e) }, { status: 500 });
