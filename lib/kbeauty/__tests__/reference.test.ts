@@ -1541,7 +1541,7 @@ describe("the map's dates name every change", () => {
   it("lists each later change, oldest first, in the header's tooltip, its newest date on its face, and in the DART cadence", () => {
     // Each is dated by the day it reaches main, not by its branch commits: the 13 Oct cut and the 16 Oct rewording
     // reach the board in one merge, so they are one change.
-    expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-16"]);
+    expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-16", "2026-10-20"]);
     // Each reads as an action, with its verb.
     for (const x of UNIVERSE_CHANGES) expect(x.what, x.on).toMatch(/^(added|cut|changed|reworded|removed|moved) /);
     const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
