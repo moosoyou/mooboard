@@ -7,8 +7,9 @@ export const dynamic = "force-dynamic";
 /**
  * Japan's listing and file (~1.3 MB), the Comext answer (~1 MB, ~2 MB with weight; ~15 s) and two to four Census answers
  * (~70 kB each), with weight two to four more at HS10 (~300 kB each), 2 s apart per host; 300 s is margin. The worst case is
- * one 90 s timeout per source (each source stops at its first): 270 s, and an HS10 timeout would add 90 s more — so no HS10
- * call is made once the run has used KG_CALL_BUDGET_MS (200 s); that year keeps its stored weight and is read next run.
+ * one 90 s timeout per source (each source stops at its first): 270 s, and an HS10 timeout, or a US call after one, would add
+ * 90 s more — so no US call, HS4 or HS10, starts once the run has used KG_CALL_BUDGET_MS (190 s): the last one started, its 2 s
+ * gap included, ends by about 282 s, leaving ~18 s for the year's writes. A year whose HS4 call was made keeps its values, with its stored weight where a value is unchanged, and is read next run.
  * Australia's run (?source=nfdh) is a run of its own: two small calls, and — only when the NFDH entry is new — one ~450 MB
  * stream, inflated as it arrives, allowed NFDH_STREAM_TIMEOUT_MS (180 s; the two small calls 20 s each), so the writes and
  * the run row still fit in the 300 s.
@@ -43,11 +44,12 @@ export const maxDuration = 300;
  * HS10 — 4 Census calls a run, 8 in June and July, far inside the key's 500 a
  * day (importRefresh.ts). The weight never holds up a value: a US month whose
  * HS10 figures do not add up to its HS4 values is written with no weight, and
- * one the HS10 answer lacks keeps its stored weight — `partial` (200); an
+ * one the HS10 answer lacks keeps its stored weight where its value is
+ * unchanged (a changed value is written with none) — `partial` (200); an
  * HS10 answer in a layout the parser does not know, or with no month while the
  * HS4 call has some, is `layout_changed` (502) whatever else the run wrote,
  * and every year's values are still written, each row keeping its stored
- * weight.
+ * weight where its value is unchanged.
  *
  * AUSTRALIA, ?source=nfdh: the monthly NFDH file only — its ZIP directory
  * (a HEAD and one ~66 kB byte range), and the entry itself only when its date
@@ -85,7 +87,7 @@ export const maxDuration = 300;
  * the cron goes red so a maintainer looks — the US's weight call at HS10
  * included: an answer its parser does not know, or none while the value call
  * has months, turns the US run `layout_changed` even when the run wrote
- * values, which keep their stored weight), or when the Census API refuses
+ * values, which keep their stored weight where unchanged), or when the Census API refuses
  * the key or the query (`refused`: the Invalid Key page, an HTTP 400
  * "error: unknown variable" — the same answer would come next week, so the
  * cron goes red rather than leave the US block quietly stale); 500 when the

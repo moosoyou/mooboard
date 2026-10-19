@@ -69,7 +69,8 @@
  * --only jp|eu|us|au  one source (au: both of Australia's files; --from/--until do not apply).
  * --force       re-read files already banked (and US years already final).
  * --max-calls N stop after N calls (default 60).
- * --kg          with --only us: the HS10 call alone, for weight (no HS4 call).
+ * --kg          with --only us: the HS10 call alone, for weight (no HS4 call);
+ *               every year is read, final ones too, as with --force.
  *
  * THE KEY IS NEVER PRINTED. It is read from CENSUS_API_KEY, sent only in the
  * Census API's query string, and cut out of every note and log line
@@ -164,7 +165,10 @@ function printHeadlines(m, rows, label, quarters = []) {
     console.log(`    others (fixed): ${v.others.map((o, k) => `${o.name} ${pct(v.latest.others[k])}`).join(", ")}`);
     console.log(`    years: ${v.years.map((y) => `${y.label} ${pct(y.korea)} (${y.rank.n})`).join(" · ")}`);
     console.log(`    rank trail: ${v.years.map((y) => y.rank.n).join(" ")} | ${v.latest.rank.n}`);
-    console.log(`    value and weight: ${v.weight ? `${v.weight.text} ${v.weight.shares}` : "left out (a month of either window has no weight)"}`);
+    // Left out for one of the fold's reasons (importShare.weightRow): no change in share shown, or a window without a weight or a positive quantity.
+    // Australia has no row C at all: its files' weight is gross and incomplete (importSource.nfdhParser).
+    const weightLeftOut = v.reporter === "AU" ? "none (Australia's files carry no usable weight)" : !v.prior ? "left out (Korea's change in share is not shown)" : "left out (a month of either window has no weight for Korea or the total, or a summed value or weight is not positive)";
+    console.log(`    value and weight: ${v.weight ? `${v.weight.text} ${v.weight.shares}` : weightLeftOut}`);
     if (v.text.longRun) console.log(`    long-run share: ${v.text.longRun}`);
     if (v.notice) console.log(`    source line: ${v.notice}`);
     // The kilograms behind it, for checking against the sources' own totals: printed here only, never on the view.

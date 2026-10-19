@@ -3,7 +3,7 @@ import { importFixtureRows, nfdhFixtureQuarters, readImportFixture } from "../fi
 import { chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, windowKey } from "../importChart";
 import { UNIT_VALUE_NOT_PRICE, WEIGHT_ROW_LABEL } from "../importRules";
 import { blockRows, hasWeightRow, listSep, weightPhrases, type ShelfRead } from "../importRows";
-import { buildImportPayload, listJoin, pctText, type ImportMarketView, type ImportPayload } from "../importShare";
+import { buildImportPayload, listJoin, marketDecl, pctText, weightText, type ImportMarketView, type ImportPayload } from "../importShare";
 import type { ShelfMarketRead, ShelfWindow } from "../overview";
 
 /**
@@ -136,15 +136,24 @@ describe("the rows below the hairline, on today's answer", () => {
       return [...w.textPhrases, ...w.sharesPhrases].filter((p) => p.whole).map((p) => p.text);
     };
     const [jp, eu, us] = payload.markets;
-    expect(whole(jp)).toEqual(["12 months to Aug 2026", "value +9.2%", "weight +15.1%", "value per kg −5.1% (all other origins −6.7%)", "(44.6% by value)"]);
-    expect(whole(eu)).toEqual(["12 months to Jul 2026", "value +50.4%", "weight +59.4%", "value per kg −5.7% (all other non-EU origins −3.2%)", "(25.1% by value)"]);
-    expect(whole(us)).toEqual(["12 months to Aug 2026", "value +10.6%", "weight +37.1%", "value per kg −19.3% (all other origins −12.3%)", "(27.1% by value)"]);
-    // Korea's value-per-kg change never wraps away from the change it is compared with; a parenthesis elsewhere stands alone.
-    expect(weightPhrases("value per kg +1.0% (all other origins −2.0%).").map((p) => [p.text, p.whole])).toEqual([
-      ["value per kg +1.0% (all other origins −2.0%)", true],
+    expect(whole(jp)).toEqual(["12 months to Aug 2026", "value in yen +9.2%", "weight +15.1%", "value per kg in yen −5.1%", "(all other origins −6.7%)", "(44.6% by value)"]);
+    expect(whole(eu)).toEqual(["12 months to Jul 2026", "value in euros +50.4%", "weight +59.4%", "value per kg in euros −5.7%", "(all other non-EU origins −3.2%)", "(25.1% by value)"]);
+    expect(whole(us)).toEqual(["12 months to Aug 2026", "value in dollars +10.6%", "weight +37.1%", "value per kg in dollars −19.3%", "(all other origins −12.3%)", "(27.1% by value)"]);
+    // Korea's value per kg and the change it is set beside: two groups side by side, wrapping only at the space between them.
+    expect(weightPhrases("value per kg in yen +1.0% (all other origins −2.0%).").map((p) => [p.text, p.whole])).toEqual([
+      ["value per kg in yen +1.0%", true],
+      [" ", false],
+      ["(all other origins −2.0%)", true],
       [".", false],
     ]);
-    expect(weightPhrases("value per kg +1.0%, then (all other origins −2.0%)").filter((p) => p.whole).map((p) => p.text)).toEqual(["value per kg +1.0%", "(all other origins −2.0%)"]);
+    // An answer cached before the currency was named is laid out as written, its groups whole all the same.
+    expect(weightPhrases("value +9.2%, value per kg −5.1% (all other origins −6.7%).").filter((p) => p.whole).map((p) => p.text)).toEqual(["value +9.2%", "value per kg −5.1%", "(all other origins −6.7%)"]);
+    // Each group fits one line at 320 px with three-digit figures and the longest wording: 288 px of Geist at text-label's
+    // ~12 px holds about 52 characters (the old joined EU-27 group, 53 characters, measured ~289 px and overflowed).
+    const worst = weightText({ span: "12 months to Aug 2026", valueGrowth: -0.9999, kgGrowth: 9.9999, perKgGrowth: -0.9999, othersPerKgGrowth: 9.9999 }, marketDecl("EU27").otherOrigins, "dollars");
+    const groups = weightPhrases(worst).filter((p) => p.whole).map((p) => p.text);
+    expect(groups).toContain("(all other non-EU origins +1000.0%)");
+    for (const g of groups) expect(g.length, g).toBeLessThanOrEqual(40);
     // The words between are free to wrap: none holds a growth figure, and the one share in them is Korea's by weight, a word of its own.
     for (const m of weighed) {
       const w = blockRows(m, READ)!.weight!;

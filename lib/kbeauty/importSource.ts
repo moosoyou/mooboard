@@ -206,12 +206,19 @@ function cells(line: string): string[] {
  *
  * WITH `kg`: the twelve Quantity2-(month) columns too, and Unit1 and Unit2,
  * or the layout has changed; every 3304 line must read Unit2 KG with Unit1
- * blank — a line in another unit would add, say, pieces to kilograms, so it
- * is layout_changed, never summed. Kilograms are summed by the same prefix,
- * per origin and published month, as published: a 0 beside a value means
- * under one unit after rounding (Japan Customs' usage notes), and is kept.
+ * blank — a line in another unit would add, say, pieces to kilograms, so its
+ * quantities are never summed — and every quantity must be a non-negative
+ * number. A line that fails either leaves the year with no weight at all: its
+ * values are returned as usual, with no `kg` on any cell (each row keeps its
+ * stored weight only where its value is unchanged — importRefresh.
+ * planImportWrites), and `kgLayout` names the first such line and its fault —
+ * the weight never holds up a value, as in the EU-27 and the US
+ * (importRefresh: the run is red, the values written). Kilograms are summed by
+ * the same prefix, per origin and published month, as published: a 0 beside a
+ * value means under one unit after rounding (Japan Customs' usage notes), and
+ * is kept.
  */
-export function parseEstatCsv(csvText: string, year: number, opts: ParseOptions = {}): ParseResult {
+export function parseEstatCsv(csvText: string, year: number, opts: ParseOptions = {}): ParseResult & { kgLayout?: string } {
   const lines = csvText.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.length > 0);
   if (!lines.length) return { ok: false, status: "layout_changed", reason: "the file is empty" };
   const head = cells(lines[0]);
@@ -246,6 +253,7 @@ export function parseEstatCsv(csvText: string, year: number, opts: ParseOptions 
   const sectionTotal = new Array<number>(13).fill(0);
   const sums = new Map<string, number[]>();
   const kgSums = new Map<string, number[]>();
+  let kgLayout: string | undefined;
   for (let n = 1; n < lines.length; n++) {
     const r = cells(lines[n]);
     if (r.length < head.length) return { ok: false, status: "layout_changed", reason: `line ${n + 1} has ${r.length} fields, the header ${head.length}` };
@@ -258,10 +266,10 @@ export function parseEstatCsv(csvText: string, year: number, opts: ParseOptions 
     if (hs.startsWith(ESTAT_HS_PREFIX)) {
       row = sums.get(country) ?? new Array<number>(13).fill(0);
       sums.set(country, row);
-      if (kg) {
-        if (r[iUnit2] !== ESTAT_KG_UNIT || r[iUnit1] !== "") {
-          return { ok: false, status: "layout_changed", reason: `line ${n + 1} (${hs}): units "${r[iUnit1]}"/"${r[iUnit2]}", not a blank Unit1 and Unit2 ${ESTAT_KG_UNIT}` };
-        }
+      if (kg && !kgLayout && (r[iUnit2] !== ESTAT_KG_UNIT || r[iUnit1] !== "")) {
+        kgLayout = `line ${n + 1} (${hs}): units "${r[iUnit1]}"/"${r[iUnit2]}", not a blank Unit1 and Unit2 ${ESTAT_KG_UNIT}`;
+      }
+      if (kg && !kgLayout) {
         kgRow = kgSums.get(country) ?? new Array<number>(13).fill(0);
         kgSums.set(country, kgRow);
       }
@@ -272,11 +280,11 @@ export function parseEstatCsv(csvText: string, year: number, opts: ParseOptions 
       if (!Number.isFinite(v) || v < 0) return { ok: false, status: "layout_changed", reason: `line ${n + 1}: value "${raw}" is not a non-negative number` };
       sectionTotal[m] += v;
       if (row) row[m] += v;
-      if (kgRow) {
+      if (kgRow && !kgLayout) {
         const rawKg = r[qtyCol.get(m)!];
         const q = rawKg === "" ? 0 : Number(rawKg);
-        if (!Number.isFinite(q) || q < 0) return { ok: false, status: "layout_changed", reason: `line ${n + 1}: quantity "${rawKg}" is not a non-negative number` };
-        kgRow[m] += q;
+        if (!Number.isFinite(q) || q < 0) kgLayout = `line ${n + 1} (${hs}): quantity "${rawKg}" is not a non-negative number`;
+        else kgRow[m] += q;
       }
     }
   }
@@ -291,11 +299,11 @@ export function parseEstatCsv(csvText: string, year: number, opts: ParseOptions 
     for (const p of published) {
       const m = Number(p.slice(5));
       const v = row[m];
-      if (v > 0) out.push(kg ? { partner, period: p, value: v * ESTAT_VALUE_UNIT, kg: kgSums.get(partner)![m] } : { partner, period: p, value: v * ESTAT_VALUE_UNIT });
+      if (v > 0) out.push(kg && !kgLayout ? { partner, period: p, value: v * ESTAT_VALUE_UNIT, kg: kgSums.get(partner)![m] } : { partner, period: p, value: v * ESTAT_VALUE_UNIT });
     }
   }
   if (published.length && !out.length) return { ok: false, status: "layout_changed", reason: `no ${ESTAT_HS_PREFIX} line in a file with ${published.length} published months` };
-  return { ok: true, cells: out, published };
+  return kgLayout ? { ok: true, cells: out, published, kgLayout } : { ok: true, cells: out, published };
 }
 
 /* ── EU-27: Comext SDMX ─────────────────────────────────────────────── */
