@@ -1100,9 +1100,18 @@ export const ABS_MERCH_IMP_URL = "https://data.api.abs.gov.au/rest/data/ABS,MERC
  * The band an NFDH file's SITC 553 FOB sum must fall in, as a ratio to the
  * API's total, for every month (and every quarter against its three months):
  * [0.99, 1.01]. The file of 7 Jul 2026, its exact duplicates dropped, read
- * 0.9937–0.9997 in its 70 months (the research of 16 Oct 2026); with them,
- * May 2021 read 1.507. Never widened to let a file through: a
- * month outside it stops the file (layout_changed) until it is looked at.
+ * 0.9937–0.9997 in its 70 months (the research of 16 Oct 2026, and the
+ * ingest's dry run of 20 Oct against the API's answer that day); with them,
+ * May 2021 read 1.507. Never widened to let a file through: a month outside
+ * it stops the file (layout_changed) until it is looked at.
+ *
+ * THE QUARTERLY FILE DOES NOT FIT IT. Measured on 20 Oct 2026 (the file of
+ * 24 Nov 2022, no exact duplicate line, against the API's answer that day):
+ * 0.9890 (2007-Q3) to 0.9994 (2019-Q4), five of its 60 quarters below 0.99 —
+ * 2006-Q3, 2007-Q3 and 2009-Q1 to Q3, all 0.9890–0.9895. So a re-read of it
+ * is refused (layout_changed) and its rows stored on 19 Oct stand; whether a
+ * band of its own fits a file frozen since 2022 against an API revised since
+ * is the owner's call (spec §6.3: "stop and report; don't widen silently").
  */
 export const ABS_TOTAL_BAND = [0.99, 1.01] as const;
 
@@ -1183,12 +1192,18 @@ export function nfdhTotalCheck(kind: "monthly" | "quarterly", checks: NfdhChecks
   const what = `SITC ${NFDH_GROUP} FOB against the ABS API's total`;
   if (kind === "monthly" && lacking.length) return { ok: false, reason: `the ABS API has no SITC ${NFDH_GROUP} total for ${lacking.join(", ")}, so the file's total cannot be checked` };
   if (!min || !max) return { ok: false, reason: `no ${kind === "monthly" ? "month" : "quarter"} of the file has an ABS API total to check it against` };
-  if (outside.length) return { ok: false, reason: `${what} is outside [${lo}, ${hi}]: ${outside.slice(0, 8).join(", ")}${outside.length > 8 ? ` and ${outside.length - 8} more` : ""}` };
   const dupes = [...checks.dupes.entries()].sort(([a], [b]) => a.localeCompare(b));
   const dupeNote = dupes.length
     ? `exact duplicate lines dropped: ${dupes.map(([p, d]) => `${p} ${d.group} (${d.item} of ${NFDH_COMMODITY})`).join(", ")}`
     : "no exact duplicate line";
   const checked = periods.length - lacking.length;
+  const unit = kind === "monthly" ? "months" : "quarters";
+  // A failure says what a maintainer needs to judge it: which periods, how many of how many, the whole range, the duplicates.
+  if (outside.length)
+    return {
+      ok: false,
+      reason: `${what} is outside [${lo}, ${hi}]: ${outside.slice(0, 8).join(", ")}${outside.length > 8 ? ` and ${outside.length - 8} more` : ""} (${outside.length} of ${checked} ${unit}; all ${r4(min[0])} (${min[1]}) to ${r4(max[0])} (${max[1]})); ${dupeNote}`,
+    };
   let kmin: [number, string] | null = null;
   let kmax: [number, string] | null = null;
   for (const p of periods) {
@@ -1203,6 +1218,6 @@ export function nfdhTotalCheck(kind: "monthly" | "quarterly", checks: NfdhChecks
   const unchecked = lacking.length ? `; not checked, no API months: ${lacking.join(", ")}` : "";
   return {
     ok: true,
-    note: `${dupeNote}; ${what}: ${r4(min[0])} (${min[1]}) to ${r4(max[0])} (${max[1]}) over ${checked} ${kind === "monthly" ? "months" : "quarters, each against its three months"}${unchecked}${korea}`,
+    note: `${dupeNote}; ${what}: ${r4(min[0])} (${min[1]}) to ${r4(max[0])} (${max[1]}) over ${checked} ${kind === "monthly" ? unit : `${unit}, each against its three months`}${unchecked}${korea}`,
   };
 }

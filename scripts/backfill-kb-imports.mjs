@@ -49,6 +49,10 @@
  * against its three months) within [0.99, 1.01], or nothing of that file is
  * written: the run row's note — printed in the summary, --dry included —
  * gives the duplicates dropped per period, the ratio's range and Korea's.
+ * The quarterly file fails that check today (five quarters of 2006–2009 at
+ * 0.989, importSource.ABS_TOTAL_BAND), so `--only au` exits 1 on it and its
+ * stored rows stand; `--only au --part monthly` re-reads the monthly file
+ * alone, as the cron does.
  * The cron reads the monthly file only (?source=nfdh); the quarterly is frozen.
  * It exits 1 unless both files end read or already stored: one file banked
  * and the other not, for any reason (no answer, a stream cut short, a layout
@@ -78,6 +82,8 @@
  *               a year before a source's first is not read for it).
  * --until Y     the last year read, for Japan and the US (default this year, KST).
  * --only jp|eu|us|au  one source (au: both of Australia's files; --from/--until do not apply).
+ * --part monthly|quarterly  with --only au: that one of Australia's files alone — the monthly is
+ *               what the cron reads (?source=nfdh); the run then succeeds on that file alone.
  * --force       re-read files already banked (and US years already final).
  * --max-calls N stop after N calls (default 60).
  * --kg          with --only us: the HS10 call alone, for weight (no HS4 call);
@@ -152,6 +158,7 @@ function parseArgs(argv) {
     else if (a === "--from") out.from = Number(argv[++i]);
     else if (a === "--until") out.until = Number(argv[++i]);
     else if (a === "--only") out.only = argv[++i];
+    else if (a === "--part") out.part = argv[++i];
     else if (a === "--max-calls") out.maxCalls = Number(argv[++i]);
     else {
       console.error(`unknown argument: ${a}`);
@@ -215,6 +222,10 @@ async function main() {
     console.error("--from/--until do not apply to --only au: Australia is two whole files.");
     process.exit(2);
   }
+  if (args.part !== undefined && (args.only !== "au" || !["monthly", "quarterly"].includes(args.part))) {
+    console.error("--part is monthly or quarterly, with --only au: one of Australia's two files.");
+    process.exit(2);
+  }
   // Each source's first like-for-like year, from the rules the fold uses.
   const JP_FIRST = Number(m.rules.IMPORT_FIRST_MONTH.JP.slice(0, 4));
   const US_FIRST = Number(m.rules.IMPORT_FIRST_MONTH.US.slice(0, 4));
@@ -260,8 +271,8 @@ async function main() {
       jpYears: !args.only || args.only === "jp" ? yearsFrom(JP_FIRST) : [],
       eu: !args.only || args.only === "eu",
       usYears: wantUs ? yearsFrom(US_FIRST) : [],
-      au: !args.only || args.only === "au",
-      auQuarterly: !args.only || args.only === "au",
+      au: (!args.only || args.only === "au") && args.part !== "quarterly",
+      auQuarterly: (!args.only || args.only === "au") && args.part !== "monthly",
       maxCalls: Number.isFinite(args.maxCalls) && args.maxCalls > 0 ? args.maxCalls : 60,
       kgOnly: args.kg,
     },

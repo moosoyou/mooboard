@@ -426,7 +426,9 @@ runner, and only some have their DDL in the repo:
   whole: its exact duplicate lines dropped (the file of 7 Jul 2026 repeats 984
   SITC 553 lines in May 2021) and every period's SITC 553 FOB sum within 1% of
   the ABS Data API's, or nothing of it is written (`layout_changed`; the run
-  row's note gives the duplicates and the ratios). **When the `nfdh` run row
+  row's note gives the duplicates and the ratios; the frozen quarterly file
+  reads 0.989 in five quarters of 2006–2009, so it is not re-read, and
+  `--only au --part monthly` re-reads the monthly file alone). **When the `nfdh` run row
   names a new monthly file**, check the newest ABS 5368.0 Table 92 by hand
   for an HS 3304 item under restriction in any month the file holds, and add
   its months to `importRules.IMPORT_WITHHELD_MONTHS` (only May 2017 today)

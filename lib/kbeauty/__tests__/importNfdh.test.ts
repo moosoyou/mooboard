@@ -252,7 +252,11 @@ describe("the total check against the ABS's own API (guard 4)", () => {
       ok: true,
       note: "exact duplicate lines dropped: 2021-05 984 (739 of 55320); SITC 553 FOB against the ABS API's total: 0.9992 (2021-05) to 0.9992 (2021-05) over 1 months; Korea's 0.9994 (2021-05) to 0.9994 (2021-05), logged only",
     });
-    expect(nfdhTotalCheck("monthly", may2021(323_563_284.16), real)).toEqual({ ok: false, reason: "SITC 553 FOB against the ABS API's total is outside [0.99, 1.01]: 2021-05 1.5059" });
+    expect(nfdhTotalCheck("monthly", may2021(323_563_284.16), real)).toEqual({
+      ok: false,
+      reason:
+        "SITC 553 FOB against the ABS API's total is outside [0.99, 1.01]: 2021-05 1.5059 (1 of 1 months; all 1.5059 (2021-05) to 1.5059 (2021-05)); exact duplicate lines dropped: 2021-05 984 (739 of 55320)",
+    });
     expect(ABS_TOTAL_BAND).toEqual([0.99, 1.01]);
   });
 

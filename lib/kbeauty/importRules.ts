@@ -114,7 +114,9 @@ import type { Period } from "./tradePeriods";
  * of 553.20 ran 4.4–5.1% in 2019, 5.4% and 6.4% in the March and June
  * quarters of 2020 (the June quarter's total down 29% on the March
  * quarter's), then 4.8% and 5.4% in the first two quarters of the monthly
- * file and 5.0–6.9% in 2021 — no step at Jul 2020; RKOR keeps its code across
+ * file and 5.0–6.0% in 2021 (the bank once May 2021's exact duplicate lines
+ * were dropped, 20 Oct 2026; 6.9% in its June quarter with them) — no step
+ * at Jul 2020; RKOR keeps its code across
  * the ABS's change of country codes on 1 Jan 2024.
  */
 export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01", US: "2010-01", AU: "2005-11" } as const satisfies Record<ImportReporter, Period>;
