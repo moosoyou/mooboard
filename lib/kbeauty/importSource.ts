@@ -1,5 +1,5 @@
 import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, CENSUS_TOTAL, COMEXT_EXTRA, COMEXT_SUM_TOLERANCE, COMEXT_UK_SPLIT, NFDH_COUNTRIES, NFDH_KOREA, NFDH_KOREA_NAME, censusKind, comextBanked, nfdhKind } from "./importCodes";
-import { US_KG_FROM } from "./importRules";
+import { ABS_TOTAL_BAND, AU_MONTHS_FROM, US_KG_FROM } from "./importRules";
 import { addMonths, makePeriod, type Period } from "./tradePeriods";
 
 /**
@@ -758,17 +758,22 @@ export function withCensusKg(
 
 /** The dataset's catalogue page (CKAN id b30acf6d-c176-4cd4-b122-8ff2c35c27ce, publisher ABS, organisation nfdh). */
 export const NFDH_DATASET_URL = "https://catalogue.data.infrastructure.gov.au/dataset/abs-data-for-international-merchandise-trade";
-/** The monthly imports file: one ZIP, one entry (imports.csv, ~4.4 GB), Jul 2020 on; replaced whole at each update. */
+/** The monthly imports file: one ZIP, one entry (imports.csv, ~4.4 GB), Jul 2020 on (NFDH_MONTHLY_FROM); replaced whole at each update. */
 export const NFDH_MONTHLY_URL = "https://aueprod01ckanstg.blob.core.windows.net/public-catalogue/public/82d5fb9d-61ae-4ddd-873b-5c9501b6b743/imports.csv.zip";
 /** The quarterly imports file: one ZIP (qtr_imports.csv, ~1.6 GB, and its decode files), Jul 2005 – Jun 2020; frozen (last replaced 24 Nov 2022). */
 export const NFDH_QUARTERLY_URL = "https://aueprod01ckanstg.blob.core.windows.net/public-catalogue/3296c1a6d5d6d070c97a56c2e839bbd00e1e8d3f_data/imports_qtrs_july_2005_June_2020.zip";
 export const NFDH_MONTHLY_ENTRY = "imports.csv";
+/** The monthly file's first month (importRules.AU_MONTHS_FROM): its 553.20 months must start here and run without a gap (spec §6.3, guard 2), or it is not read. */
+export const NFDH_MONTHLY_FROM: Period = AU_MONTHS_FROM;
 export const NFDH_QUARTERLY_ENTRY = "qtr_imports.csv";
 
 /**
- * The SITC basic heading read, and the monthly file's label for it, exactly. SITC
- * 553.20 matches HS 3304 one to one by the UN's HS–SITC correspondence (the
- * files carry no HS code); the label below is the files' own, not HS 3304's
+ * The SITC basic heading read, and the monthly file's label for it, exactly.
+ * The UN's HS–SITC correspondence matches SITC 553.20 to HS 3304 exactly — all
+ * five of its subheadings, and nothing else, in every HS edition 1992–2022 —
+ * and the ABS's own concordance (5489.0 Appendix 6.2) maps its five HTISC
+ * 3304 codes, and only those, to 55320 (the concordance check of 16 Oct 2026;
+ * the files carry no HS code); the label below is the files' own, not HS 3304's
  * heading — it has no "and preparations", says "excl." for "other than" and
  * adds "(excl. soaps)". A file whose 55320 rows name anything else has changed:
  * layout_changed, so the code is looked at before it is read as HS 3304.
@@ -914,7 +919,9 @@ export function nextQuarter(q: Quarter): Quarter {
  *    origin's goods through one port pair, mode and state: the overseas port
  *    is where the goods were loaded, never the origin), to the cent.
  *  · A period counts as PUBLISHED when it has a 553.20 row; the published
- *    periods must run without a gap, and there must be some.
+ *    periods must run without a gap, and there must be some — and the monthly
+ *    file's must start with its first month (NFDH_MONTHLY_FROM, Jul 2020), so
+ *    a file that lost its oldest months is never read as the whole series.
  *  · Weight is not read: the files' `weight` (tonnes) and `quantity` (kg)
  *    columns are incomplete — many 553.20 rows with a value carry weight 0, and
  *    quantity is "Not Recorded" in most — so with `kg` every cell's weight is
@@ -1037,10 +1044,16 @@ function nfdhParser<R>(
   };
 }
 
-/** The monthly file's parser: Australia's 553.20 imports per origin and month, FOB, in Australian dollars. */
-export function nfdhMonthlyParser(opts: ParseOptions = {}): NfdhParser<ParseResult> {
+/**
+ * The monthly file's parser: Australia's 553.20 imports per origin and month, FOB, in Australian dollars. `firstMonth`: the
+ * month the published months must start with — the file's own (NFDH_MONTHLY_FROM, the default) but for the tests' trimmed
+ * capture, which keeps later months only and says so; null only in the unit tests of the other checks, on a few lines.
+ */
+export function nfdhMonthlyParser(opts: ParseOptions & { firstMonth?: Period | null } = {}): NfdhParser<ParseResult> {
+  const first = opts.firstMonth === undefined ? NFDH_MONTHLY_FROM : opts.firstMonth;
   return nfdhParser<ParseResult>("monthly", (sums, periods) => {
     const published = [...periods].sort();
+    if (first !== null && published[0] !== first) return { ok: false, status: "layout_changed", reason: `published months start with ${published[0]}, not ${first}: the file has lost months, or changed` };
     for (let k = 1; k < published.length; k++) {
       if (published[k] !== addMonths(published[k - 1], 1)) return { ok: false, status: "layout_changed", reason: `published months have a gap: ${published[k - 1]} → ${published[k]}` };
     }
@@ -1097,23 +1110,16 @@ export function parseNfdhText<R>(text: string, parser: NfdhParser<R>): R {
 export const ABS_MERCH_IMP_URL = "https://data.api.abs.gov.au/rest/data/ABS,MERCH_IMP,1.0.0/553..TOT.M?startPeriod=2005-07&format=csvfilewithlabels";
 
 /**
- * The band an NFDH file's SITC 553 FOB sum must fall in, as a ratio to the
- * API's total, for every month (and every quarter against its three months):
- * [0.99, 1.01]. The file of 7 Jul 2026, its exact duplicates dropped, read
- * 0.9937–0.9997 in its 70 months (the research of 16 Oct 2026, and the
- * ingest's dry run of 20 Oct against the API's answer that day); with them,
- * May 2021 read 1.507. Never widened to let a file through: a month outside
- * it stops the file (layout_changed) until it is looked at.
- *
- * THE QUARTERLY FILE DOES NOT FIT IT. Measured on 20 Oct 2026 (the file of
- * 24 Nov 2022, no exact duplicate line, against the API's answer that day):
- * 0.9890 (2007-Q3) to 0.9994 (2019-Q4), five of its 60 quarters below 0.99 —
- * 2006-Q3, 2007-Q3 and 2009-Q1 to Q3, all 0.9890–0.9895. So a re-read of it
- * is refused (layout_changed) and its rows stored on 19 Oct stand; whether a
- * band of its own fits a file frozen since 2022 against an API revised since
- * is the owner's call (spec §6.3: "stop and report; don't widen silently").
+ * The band (importRules.ABS_TOTAL_BAND, [0.99, 1.01]): an NFDH file's SITC 553
+ * FOB sum against the API's total, every month (every quarter against its
+ * three months). THE QUARTERLY FILE DOES NOT FIT IT: five of its 60 quarters
+ * read 0.9890–0.9895 (importRules.AU_QUARTERS_OUTSIDE), so a read of it is
+ * refused (layout_changed) and its history is not shown
+ * (importRules.AU_QUARTERS_SHIPPED); whether a band of its own fits a file
+ * frozen since 2022 against an API revised since is the owner's call (spec
+ * §6.3: "stop and report; don't widen silently").
  */
-export const ABS_TOTAL_BAND = [0.99, 1.01] as const;
+export { ABS_TOTAL_BAND };
 
 /** The API's SITC 553 totals and Korea's, by month, in Australian dollars. */
 export type AbsTotals = { ok: true; total: Map<Period, number>; korea: Map<Period, number> } | { ok: false; reason: string };

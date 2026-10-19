@@ -360,6 +360,9 @@ export async function streamZipEntryLines(
         // Copied, so a chunk of the stream is never held alive by its last partial line.
         carry = Buffer.from(buf.subarray(pos));
       }
+      // A download cut short (a stored entry, or a deflated one cut on a block boundary, which inflation may not notice) is
+      // the caller's error before its last line is read: a line cut in two must never be read as a layout change.
+      if (bytes !== entry.size) throw new Error(cutShort(entry, bytes));
       if (!headed && carry.length) {
         const r = sink.header(carry.toString("utf8").replace(/\r$/, ""));
         if (r) throw new SinkStop(r);
@@ -371,6 +374,8 @@ export async function streamZipEntryLines(
     throw e;
   }
   if (localBad) return { ok: false, layout: localBad };
-  if (bytes !== entry.size) throw new Error(`${entry.name} inflated to ${bytes} bytes, its directory says ${entry.size} — the download was cut short`);
+  if (bytes !== entry.size) throw new Error(cutShort(entry, bytes));
   return { ok: true, bytes };
 }
+
+const cutShort = (entry: ZipEntry, bytes: number) => `${entry.name} inflated to ${bytes} bytes, its directory says ${entry.size} — the download was cut short`;

@@ -5,6 +5,7 @@ import path from "node:path";
 import { IMPORTS_CACHE_CONTROL, IMPORTS_EMPTY_CACHE_CONTROL } from "../cachePolicy";
 import { COMEXT_FIXTURE, censusFixtureName, importFixtureRows, nfdhFixtureQuarters, readImportFixture } from "../fixtures/importFixture";
 import type { ImportObsRow, ImportRunRow } from "../importRefresh";
+import { AU_QUARTERS_SHIPPED } from "../importRules";
 import { IMPORT_FIXTURE_BANNER, IMPORT_US_FIXTURE_BANNER } from "../importShare";
 import { fromWire } from "../importWire";
 
@@ -43,6 +44,20 @@ afterEach(() => {
 });
 
 const read = () => import("@/app/api/kbeauty/imports/route").then((m) => m.GET());
+/**
+ * The read route as it will be once Australia's quarterly history is shown (importRules.AU_QUARTERS_SHIPPED on): the same
+ * route, loaded afresh with the switch turned on, so the path the switch keeps is tested as well as the one it takes.
+ */
+async function readWithQuarters(): Promise<Response> {
+  vi.resetModules();
+  vi.doMock("@/lib/kbeauty/importRules", async (orig) => ({ ...(await orig<typeof import("@/lib/kbeauty/importRules")>()), AU_QUARTERS_SHIPPED: true }));
+  try {
+    return await (await import("@/app/api/kbeauty/imports/route")).GET();
+  } finally {
+    vi.doUnmock("@/lib/kbeauty/importRules");
+    vi.resetModules();
+  }
+}
 const cron = (auth = "Bearer s3cret", qs = "") =>
   import("@/app/api/cron/kbeauty-imports/route").then((m) =>
     m.GET(new NextRequest(`http://localhost/api/cron/kbeauty-imports${qs}`, { headers: auth ? { authorization: auth } : {} })),
@@ -64,6 +79,26 @@ describe("read route", () => {
     expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);
     expect(body.addedMarkets.map((m: { reporter: string }) => m.reporter)).toEqual(["AU"]);
     expect(fromWire(body).markets.map((m) => m.reporter)).toEqual(["JP", "EU27", "US", "AU"]);
+    // Its quarterly history is not shown (importRules.AU_QUARTERS_SHIPPED off: five quarters fail the ABS total check), so the
+    // route never reads kb_import_qtr: Australia's block stands on its months, its calendar years from the first whole one.
+    expect(AU_QUARTERS_SHIPPED).toBe(false);
+    expect(store.readImportQtrs).not.toHaveBeenCalled();
+    const au = body.addedMarkets[0] as { years: { label: string }[]; prior: { label: string } };
+    expect(au.years.map((y) => y.label)).toEqual(["2024", "2025"]);
+    expect(au.prior.label).toBe("12 months to Apr 2025");
+    expect(res.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
+    // So a quarters table that is empty or failing changes nothing: every block, cached as ever.
+    store.readImportQtrs.mockRejectedValue(new Error("Could not find the table 'public.kb_import_qtr' in the schema cache"));
+    const failing = await read();
+    expect(fromWire(await failing.json()).markets.map((m) => m.reporter)).toEqual(["JP", "EU27", "US", "AU"]);
+    expect(failing.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
+  });
+
+  it("once the quarterly history is shown (AU_QUARTERS_SHIPPED on): its quarters reach Australia's calendar years, and without them Australia's block alone is left out", async () => {
+    store.readAllImportObs.mockResolvedValue(importFixtureRows());
+    store.readImportQtrs.mockResolvedValue(nfdhFixtureQuarters());
+    const res = await readWithQuarters();
+    const body = await res.json();
     // Australia's stored quarters reach its calendar years (2019, from the quarterly fixture), never a window.
     const au = body.addedMarkets[0] as { years: { label: string }[]; prior: { label: string } };
     expect(au.years.map((y) => y.label)).toEqual(["2019", "2024", "2025"]);
@@ -73,7 +108,7 @@ describe("read route", () => {
     // Australia's block alone is left out, never drawn with a long run that silently starts later — and briefly cached.
     store.readImportQtrs.mockResolvedValue([]);
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const bareRes = await read();
+    const bareRes = await readWithQuarters();
     const bare = await bareRes.json();
     expect(bare.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);
     expect(bare.addedMarkets).toBeUndefined();
@@ -82,7 +117,7 @@ describe("read route", () => {
     // With no Australian month stored, an empty or failed quarters read changes nothing: the other blocks, cached as ever.
     store.readAllImportObs.mockResolvedValue(importFixtureRows().filter((r) => r.reporter !== "AU"));
     store.readImportQtrs.mockRejectedValue(new Error("Could not find the table 'public.kb_import_qtr' in the schema cache"));
-    const noAu = await read();
+    const noAu = await readWithQuarters();
     expect((await noAu.json()).markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);
     expect(noAu.headers.get("cache-control")).toBe(IMPORTS_CACHE_CONTROL);
     err.mockRestore();
@@ -165,7 +200,7 @@ describe("read route", () => {
     expect(res.headers.get("cache-control")).toBe(IMPORTS_EMPTY_CACHE_CONTROL);
   });
 
-  it("leaves out Australia's block alone when its quarters cannot be read — Japan, the EU-27 and the US still served, briefly cached", async () => {
+  it("once the quarterly history is shown, leaves out Australia's block alone when its quarters cannot be read — Japan, the EU-27 and the US still served, briefly cached", async () => {
     store.readAllImportObs.mockResolvedValue(importFixtureRows());
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     // A refusal, and a transient schema-cache answer (PostgREST's PGRST002), alike: never read as "no quarters".
@@ -174,7 +209,7 @@ describe("read route", () => {
       "Could not query the database for the schema cache. Retrying.",
     ]) {
       store.readImportQtrs.mockRejectedValue(new Error(message));
-      const res = await read();
+      const res = await readWithQuarters();
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.markets.map((m: { reporter: string }) => m.reporter)).toEqual(["JP", "EU27", "US"]);

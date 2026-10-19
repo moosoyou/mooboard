@@ -258,7 +258,7 @@ never reach the browser. Display timezone is **KST**.
 | [e-Stat](https://www.e-stat.go.jp) (Japan's Ministry of Finance trade statistics) | Japan's imports by country of origin, HS 3304, monthly since 2015, for Exports · Share of imports | public CSV files, keyless (Government of Japan Standard Terms of Use 2.0) |
 | [Eurostat Comext](https://ec.europa.eu/eurostat/comext/) (DS-045409) | EU-27 imports from outside the EU by country of origin, HS 3304, monthly since 2021, for Exports · Share of imports | public SDMX API, keyless (© European Union) |
 | [US Census Bureau](https://www.census.gov/data/developers/data-sets/international-trade.html) international trade API (`timeseries/intltrade/imports/hs`) | US general imports by country of origin, HS 3304, CIF value, monthly since 2010, for Exports · Share of imports | public API with a free key (`CENSUS_API_KEY`); "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau." |
-| [National Freight Data Hub](https://catalogue.data.infrastructure.gov.au/dataset/abs-data-for-international-merchandise-trade) (Australian Bureau of Statistics international merchandise trade, republished) | Australia's imports by country of origin, SITC 553.20 (which the UN's HS–SITC correspondence maps to HS 3304; the files carry no HS code), FOB value in AUD — monthly since Jul 2020, quarterly Jul 2005 – Jun 2020 — for Exports · Share of imports | two public ZIP files, keyless, read by byte range and streamed (~450 MB and ~420 MB), each checked against the [ABS Data API](https://data.api.abs.gov.au)'s SITC 553 totals (`MERCH_IMP`, keyless, one call per file read; never displayed); "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU." |
+| [National Freight Data Hub](https://catalogue.data.infrastructure.gov.au/dataset/abs-data-for-international-merchandise-trade) (Australian Bureau of Statistics international merchandise trade, republished) | Australia's imports by country of origin, SITC 553.20 (which the UN's HS–SITC correspondence matches to HS 3304 exactly; the files carry no HS code), FOB value in AUD — monthly since Jul 2020 (the quarterly file, Jul 2005 – Jun 2020, is stored but not shown) — for Exports · Share of imports | two public ZIP files, keyless, read by byte range and streamed (~450 MB and ~420 MB), each checked against the [ABS Data API](https://data.api.abs.gov.au)'s SITC 553 totals (`MERCH_IMP`, keyless, one call per file read; never displayed); "Based on Australian Bureau of Statistics data (International Merchandise Trade), as republished by the National Freight Data Hub, Department of Infrastructure; CC BY 3.0 AU." |
 | [Twelve Data](https://twelvedata.com) | **no longer used** — the original US candle source, retired when charts moved to the in-house engine on Yahoo / Hyperliquid (June 2026); nothing reads `TWELVEDATA_API_KEY` | — |
 
 **Where your data lives**
@@ -421,17 +421,22 @@ runner, and only some have their DDL in the repo:
   (weight), widens the checks to Australia (source `nfdh`, reporter `AU`,
   currency `AUD`) and creates `kb_import_qtr` (Australia's quarterly history,
   kept apart from the months); then `npm run backfill:kb-imports -- --only au`
-  fills Australia from both NFDH files (about 3,800 monthly and 3,600
-  quarterly rows; `--dry` first, `--verify` after). A file is banked only
+  fills Australia from the monthly NFDH file (about 3,800 rows; `--dry`
+  first, `--verify` after). A file is banked only
   whole: its exact duplicate lines dropped (the file of 7 Jul 2026 repeats 984
   SITC 553 lines in May 2021) and every period's SITC 553 FOB sum within 1% of
   the ABS Data API's, or nothing of it is written (`layout_changed`; the run
-  row's note gives the duplicates and the ratios; the frozen quarterly file
-  reads 0.989 in five quarters of 2006–2009, so it is not re-read, and
-  `--only au --part monthly` re-reads the monthly file alone). **When the `nfdh` run row
-  names a new monthly file**, check the newest ABS 5368.0 Table 92 by hand
-  for an HS 3304 item under restriction in any month the file holds, and add
-  its months to `importRules.IMPORT_WITHHELD_MONTHS` (only May 2017 today)
+  row's note gives the duplicates and the ratios). The frozen quarterly file
+  (`--only au --part quarterly`, about 3,600 rows) reads 0.989–0.990 in five
+  quarters of 2006–2009, so it is refused and its history is not shown
+  (`importRules.AU_QUARTERS_SHIPPED = false`: Australia's years start in 2021);
+  showing it needs the owner's yes to a band of its own. **When the `nfdh` run
+  row names a new monthly file**, its months past
+  `importRules.AU_TABLE92_CHECKED_THROUGH` are stored but not shown (the note
+  names them): check the newest ABS 5368.0 Table 92 by hand for an HS 3304
+  item under restriction in any month the file holds, add its months to
+  `importRules.IMPORT_WITHHELD_MONTHS` (only May 2017 today), then raise
+  `AU_TABLE92_CHECKED_THROUGH` to the file's newest month and ship that
 
 The rest were created out-of-band and have **no DDL in the repo**:
 `trial_snapshots`, `trial_changes`, `nct_ticker` and `nct_sponsor` (trial

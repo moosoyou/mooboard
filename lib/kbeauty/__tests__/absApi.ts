@@ -27,7 +27,8 @@ export function absAnswerFor(files: { monthly?: string; quarterly?: string }, sc
   const out: string[] = [HEAD];
   const months = new Map<string, { total: number; korea: number }>();
   if (files.monthly) {
-    const p = nfdhMonthlyParser();
+    // Its sums only (checks()): any months, so a test's few lines are summed whatever month they start with.
+    const p = nfdhMonthlyParser({ firstMonth: null });
     parseNfdhText(files.monthly, p);
     for (const [m, v] of p.checks().group) months.set(m, { total: v, korea: p.checks().korea.get(m) ?? 0 });
   }

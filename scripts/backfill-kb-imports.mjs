@@ -39,8 +39,10 @@
  * AUSTRALIA, ONCE scripts/kbeauty-imports-koreas-share.sql HAS BEEN RUN (it
  * opens the tables to source 'nfdh' and creates kb_import_qtr) — one command:
  *
- *   npm run backfill:kb-imports -- --only au      both NFDH files: ~3,800 monthly rows (Jul 2020 on) and
- *                                                 ~3,600 quarterly ones (Jul 2005 – Jun 2020); --dry first
+ *   npm run backfill:kb-imports -- --only au      the monthly NFDH file: ~3,800 rows (Jul 2020 on); --dry first
+ *   npm run backfill:kb-imports -- --only au --part quarterly
+ *                                                 the quarterly history (Jul 2005 – Jun 2020, ~3,600 rows),
+ *                                                 by name only while it is not shown (below)
  *
  * Re-running it downloads nothing while both entries are the ones stored
  * (each named by its date and CRC-32 in the run row); --force re-reads them.
@@ -49,15 +51,19 @@
  * against its three months) within [0.99, 1.01], or nothing of that file is
  * written: the run row's note — printed in the summary, --dry included —
  * gives the duplicates dropped per period, the ratio's range and Korea's.
- * The quarterly file fails that check today (five quarters of 2006–2009 at
- * 0.989, importSource.ABS_TOTAL_BAND), so `--only au` exits 1 on it and its
- * stored rows stand; `--only au --part monthly` re-reads the monthly file
- * alone, as the cron does.
- * The cron reads the monthly file only (?source=nfdh); the quarterly is frozen.
- * It exits 1 unless both files end read or already stored: one file banked
- * and the other not, for any reason (no answer, a stream cut short, a layout
- * change, a throttle, the call cap), is a failure, since the board shows no
- * Australian block while its months have no quarters (importBackfillFailed).
+ * The quarterly file fails that check (five quarters of 2006–2009 at
+ * 0.989–0.990, importRules.AU_QUARTERS_OUTSIDE), so its history is not shown
+ * (importRules.AU_QUARTERS_SHIPPED) and `--only au` reads the monthly file
+ * alone, as the cron does (?source=nfdh); `--part quarterly` still reads the
+ * quarterly file — and exits 1 on the band — and the rows stored on 19 Oct
+ * stay in kb_import_qtr, unread. Once the history is shown, `--only au` reads
+ * both files again and exits 1 unless both end read or already stored: one
+ * file banked and the other not, for any reason (no answer, a stream cut
+ * short, a layout change, a throttle, the call cap), is then a failure, since
+ * the board shows no Australian block while its months have no quarters
+ * (importBackfillFailed).
+ * --verify and --fixture print Australia as the board shows it: with its
+ * quarters only while they are shown.
  *
  * WEIGHT, ONCE scripts/kbeauty-imports-koreas-share.sql HAS BEEN RUN (it adds
  * kb_import_obs.kg). Before it every run reads and writes values only, as
@@ -84,6 +90,8 @@
  * --only jp|eu|us|au  one source (au: both of Australia's files; --from/--until do not apply).
  * --part monthly|quarterly  with --only au: that one of Australia's files alone — the monthly is
  *               what the cron reads (?source=nfdh); the run then succeeds on that file alone.
+ *               Without it, --only au reads the quarterly file too only while its history is
+ *               shown (importRules.AU_QUARTERS_SHIPPED).
  * --force       re-read files already banked (and US years already final).
  * --max-calls N stop after N calls (default 60).
  * --kg          with --only us: the HS10 call alone, for weight (no HS4 call);
@@ -200,13 +208,15 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const m = await loadModules();
 
+  // Australia's quarters reach the fold only while its history is shown (importRules.AU_QUARTERS_SHIPPED), as in the read route.
+  const shown = async (read) => (m.rules.AU_QUARTERS_SHIPPED ? read() : []);
   if (args.fixture) {
-    printHeadlines(m, m.fixture.importFixtureRows(ROOT), "Fixture (captured public files)", m.fixture.nfdhFixtureQuarters(ROOT));
+    printHeadlines(m, m.fixture.importFixtureRows(ROOT), "Fixture (captured public files)", await shown(() => m.fixture.nfdhFixtureQuarters(ROOT)));
     process.exit(0);
   }
   if (args.verify) {
     const rows = await m.store.readAllImportObs();
-    printHeadlines(m, rows, "Bank (kb_import_obs)", await m.store.readImportQtrs());
+    printHeadlines(m, rows, "Bank (kb_import_obs)", await shown(m.store.readImportQtrs));
     process.exit(0);
   }
 
@@ -273,7 +283,8 @@ async function main() {
       eu: !args.only || args.only === "eu",
       usYears: wantUs ? yearsFrom(US_FIRST) : [],
       au: (!args.only || args.only === "au") && args.part !== "quarterly",
-      auQuarterly: (!args.only || args.only === "au") && args.part !== "monthly",
+      // The quarterly file by name (--part quarterly), or with the monthly one while its history is shown.
+      auQuarterly: (!args.only || args.only === "au") && (args.part === "quarterly" || (args.part === undefined && m.rules.AU_QUARTERS_SHIPPED)),
       maxCalls: Number.isFinite(args.maxCalls) && args.maxCalls > 0 ? args.maxCalls : 60,
       kgOnly: args.kg,
     },
@@ -293,7 +304,7 @@ async function main() {
     console.log("\nA source answered as throttled and was stopped. Wait, then re-run the same command — it resumes after the years already banked.");
   }
   try {
-    printHeadlines(m, await bankAfter(), args.dry ? "As the bank would be after this run" : "Bank (kb_import_obs) after this run", await qtrsAfter());
+    printHeadlines(m, await bankAfter(), args.dry ? "As the bank would be after this run" : "Bank (kb_import_obs) after this run", await shown(qtrsAfter));
   } catch (e) {
     console.log(`(headlines skipped: ${e.message})`);
   }

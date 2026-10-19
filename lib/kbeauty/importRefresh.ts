@@ -39,7 +39,7 @@ import {
 } from "./importSource";
 import { fetchZipHost, readZipDirectory, streamZipEntryLines, zipEntryTag, type ZipHost } from "./importNfdh";
 import { CENSUS_TOTAL } from "./importCodes";
-import { US_KG_FROM } from "./importRules";
+import { AU_TABLE92_CHECKED_THROUGH, US_KG_FROM } from "./importRules";
 import { makePeriod, periodYear, type Period } from "./tradePeriods";
 
 /**
@@ -176,10 +176,14 @@ import { makePeriod, periodYear, type Period } from "./tradePeriods";
  * that finds the same entry downloads nothing — the monthly file is replaced
  * whole at each update and was last replaced on 7 Jul 2026. A new entry is
  * streamed (~450 MB, ~4.4 GB inflated) and every month it publishes compared
- * with the bank, as Japan's files are. The quarterly file (Jul 2005 – Jun
- * 2020, frozen since Nov 2022) goes to kb_import_qtr, never to the monthly
- * table, and only when asked for (the backfill's --only au): the cron reads
- * the monthly file only. Weight is never read for Australia: its files'
+ * with the bank, as Japan's files are. A new file's months past
+ * importRules.AU_TABLE92_CHECKED_THROUGH are stored but not shown until the
+ * maintainer has checked the ABS's confidentiality list (Table 92) for them
+ * and raised it; the run row's note names them. The quarterly file (Jul 2005 –
+ * Jun 2020, frozen since Nov 2022) goes to kb_import_qtr, never to the monthly
+ * table, and only when asked for (the backfill's --part quarterly while its
+ * history is not shown, importRules.AU_QUARTERS_SHIPPED): the cron reads the
+ * monthly file only. Weight is never read for Australia: its files'
  * weight is incomplete (importSource.nfdhParser), so with the kg column every
  * row's kg is null. Until scripts/kbeauty-imports-koreas-share.sql has run,
  * the store's checks refuse an Australian row, and Australia stops as
@@ -351,6 +355,8 @@ export interface ImportRefreshOptions {
   au?: boolean;
   /** Read Australia's quarterly NFDH file (Jul 2005 – Jun 2020) into kb_import_qtr — once: it is frozen. */
   auQuarterly?: boolean;
+  /** The month Australia's monthly file must start with (importSource.NFDH_MONTHLY_FROM, the default); the tests' trimmed capture gives its own. */
+  nfdhMonthlyFrom?: Period;
   /** Where the NFDH files are read from. Default: the web (fetchZipHost), each entry's stream allowed NFDH_STREAM_TIMEOUT_MS. */
   zipHost?: ZipHost;
   /**
@@ -1202,7 +1208,7 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
           log(`nfdh ${part}: not read — ${abs.note}`);
           return abs.outcome === "throttled" || abs.outcome === "capped" ? "stop" : undefined;
         }
-        const monthly = part === "monthly" ? nfdhMonthlyParser({ kg }) : null;
+        const monthly = part === "monthly" ? nfdhMonthlyParser({ kg, ...(opts.nfdhMonthlyFrom ? { firstMonth: opts.nfdhMonthlyFrom } : {}) }) : null;
         const quarterly = part === "quarterly" ? nfdhQuarterlyParser() : null;
         const parser = monthly ?? quarterly!;
         const read = await streamZipEntryLines(host, url, dir.size, entry, NFDH_LINE_NEEDLE, parser);
@@ -1254,7 +1260,13 @@ export async function runImportRefresh(opts: ImportRefreshOptions): Promise<Impo
           run.files.push(tag);
           outcomes.push(plan.rows.length ? "ok" : "skipped");
           const span = `${parsed.published.length} ${part === "monthly" ? "months" : "quarters"}, ${parsed.published[0]} to ${parsed.published[parsed.published.length - 1]}`;
-          notes.push(`${part} (${tag}): ${span}, ${plan.rows.length} to write, ${plan.unchanged} unchanged; ${check.note}`);
+          // Months past the Table 92 check are stored but not shown (importRules.AU_TABLE92_CHECKED_THROUGH): the run row says which wait.
+          const waiting = monthly ? parsed.published.filter((p) => p > AU_TABLE92_CHECKED_THROUGH) : [];
+          const held = waiting.length
+            ? `; not shown until 5368.0 Table 92 is checked for them and importRules.AU_TABLE92_CHECKED_THROUGH (${AU_TABLE92_CHECKED_THROUGH}) is raised: ${waiting[0]} to ${waiting[waiting.length - 1]}`
+            : "";
+          notes.push(`${part} (${tag}): ${span}, ${plan.rows.length} to write, ${plan.unchanged} unchanged; ${check.note}${held}`);
+          if (held) log(`nfdh ${part}: ${held.slice(2)}`);
           log(`nfdh ${part}: ${tag} — ${span}, ${plan.rows.length} rows ${dry ? "would be written" : "written"}, ${plan.unchanged} unchanged`);
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e);

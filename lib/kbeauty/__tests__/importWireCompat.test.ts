@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { importFixtureRows, nfdhFixtureQuarters } from "../fixtures/importFixture";
+import { AU_QUARTERS_SHIPPED } from "../importRules";
 import * as chartNow from "../importChart";
 import * as rowsNow from "../importRows";
 import * as shareNow from "../importShare";
@@ -26,16 +27,18 @@ import type { ShelfMarketRead, ShelfWindow } from "../overview";
  *    maps draws, row by row and point by point, in every shelf state;
  *  · THIS page code (useImports → fromWire) on THEIR answer, as their route
  *    served it — what the edge may still hold after this release.
- * Releases: main as live (bf92c37, step 1) and step 2's head (92a8c1f), which
- * ships before Australia, so its page code is the one this answer meets next.
- * Where git or a revision is missing (a tarball, a shallow clone) there is
- * nothing to load, and the case is skipped.
+ * Releases: main as live (c395336, step 2, shipped 20 Oct 2026 — the page
+ * code this answer meets first) and step 1 (bf92c37), still open in a tab
+ * loaded before step 2 shipped. (Step 2's earlier head, 92a8c1f, never went
+ * live; its four modules are byte-identical to c395336's.) Where git or a
+ * revision is missing (a tarball, a shallow clone) there is nothing to load,
+ * and the case is skipped.
  */
 
 const ROOT = path.resolve(__dirname, "../../..");
 const RELEASES = [
-  { rev: "bf92c37", name: "main, step 1 (live)" },
-  { rev: "92a8c1f", name: "step 2's head (ships before Australia)" },
+  { rev: "c395336", name: "main, step 2 (live)" },
+  { rev: "bf92c37", name: "main, step 1 (a tab opened before step 2 shipped)" },
 ] as const;
 const ENTRIES = ["lib/kbeauty/importShare.ts", "lib/kbeauty/importChart.ts", "lib/kbeauty/importRows.ts", "lib/kbeauty/importShelf.ts"];
 const WIDTHS = [288, 375, 640, 1280];
@@ -212,7 +215,8 @@ describe("the answer on the wire (importWire)", () => {
     expect(body.markets.map((m) => m.reporter)).toEqual(["JP", "EU27", "US"]);
     expect(body.addedMarkets!.map((m) => m.reporter)).toEqual(["AU"]);
     expect(WIRE_FIRST_MARKETS).toEqual(["JP", "EU27", "US"]);
-    const full = shareNow.buildImportPayload({ rows: importFixtureRows(), quarters: nfdhFixtureQuarters(), now: new Date(body.generatedAt), source: "banked", provisioned: true });
+    // The route passes the fold Australia's quarters only while its history is shown (importRules.AU_QUARTERS_SHIPPED).
+    const full = shareNow.buildImportPayload({ rows: importFixtureRows(), quarters: AU_QUARTERS_SHIPPED ? nfdhFixtureQuarters() : [], now: new Date(body.generatedAt), source: "banked", provisioned: true });
     expect(fromWire(body)).toEqual(JSON.parse(JSON.stringify(full)));
     expect(toWire(full).markets.map((m) => m.reporter)).toEqual(["JP", "EU27", "US"]);
     // No market at all, or none added: no `addedMarkets` field.

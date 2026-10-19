@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { COMEXT_FIXTURE, NFDH_MONTHLY_FIXTURE, NFDH_QUARTERLY_FIXTURE, censusFixtureName, censusFixtureRows, censusHs10FixtureName, nfdhFixtureQuarters, nfdhFixtureRows, readImportFixture } from "../fixtures/importFixture";
+import { COMEXT_FIXTURE, NFDH_MONTHLY_FIXTURE, NFDH_MONTHLY_FIXTURE_FROM, NFDH_QUARTERLY_FIXTURE, censusFixtureName, censusFixtureRows, censusHs10FixtureName, nfdhFixtureQuarters, nfdhFixtureRows, readImportFixture } from "../fixtures/importFixture";
 import { importBackfillFailed, overlayImportRows, overlayQtrRows, readOnlyImportStore, runImportBackfill } from "../importBackfill";
 import { memoryZipHost } from "../importNfdh";
 import type { FetchAnswer, ImportObsRow, ImportRefreshSummary, ImportRunRow, ImportStore } from "../importRefresh";
@@ -150,6 +150,8 @@ describe("runImportBackfill", () => {
       readAll: async () => [],
       readQtrs: async () => [{ reporter: "AU", partner: "RKOR", quarter: "2019-Q1", value: 1 }],
       zipHost,
+      // The trimmed capture starts in Jan 2024, not the file's Jul 2020.
+      nfdhMonthlyFrom: NFDH_MONTHLY_FIXTURE_FROM,
       // The ABS API's totals for the two files (the total check), from the files themselves.
       fetchText: absFetch(absAnswerFor({ monthly: readImportFixture(NFDH_MONTHLY_FIXTURE), quarterly: readImportFixture(NFDH_QUARTERLY_FIXTURE) })),
       sleep: async () => {},
@@ -186,6 +188,11 @@ describe("runImportBackfill", () => {
     expect(script).toMatch(/censusKey,\n\s*log: \(line\) => console\.log\(`\[\$\{new Date\(\)\.toISOString\(\)\.slice\(11, 19\)\}\] \$\{m\.source\.redactKey\(line, censusKey\)\}`\)/);
     expect(script).toContain("console.log(m.source.redactKey(JSON.stringify(summary, null, 2), censusKey));");
     expect(script).not.toMatch(/console\.(log|error)\([^)]*CENSUS_API_KEY\)/);
+    // Australia's quarterly file by name only, or with the monthly one while its history is shown (importRules.AU_QUARTERS_SHIPPED);
+    // --verify, --fixture and the closing headlines print Australia's block as the read route serves it.
+    expect(script).toContain('auQuarterly: (!args.only || args.only === "au") && (args.part === "quarterly" || (args.part === undefined && m.rules.AU_QUARTERS_SHIPPED)),');
+    expect(script).toContain("const shown = async (read) => (m.rules.AU_QUARTERS_SHIPPED ? read() : []);");
+    expect(script.match(/await shown\(/g)).toHaveLength(3);
   });
 });
 

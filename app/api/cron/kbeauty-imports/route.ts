@@ -67,8 +67,11 @@ export const maxDuration = 300;
  * update, last on 7 Jul 2026), after one call to the ABS's own API, keyless,
  * whose totals the file's must meet month by month before anything is written
  * (importRefresh.ts): 2 calls a run, 4 when it is new. A file that fails the
- * check, or whose link answers 404 or 410, is `layout_changed` (502). Its quarterly
- * history is frozen and is loaded once by the backfill (--only au). A run of
+ * check, or whose link answers 404 or 410, is `layout_changed` (502). A new
+ * file's months past importRules.AU_TABLE92_CHECKED_THROUGH are stored but not
+ * shown until Table 92 is checked for them (the run row's note names them).
+ * Its quarterly history is frozen, is loaded only by the backfill (--only au
+ * --part quarterly) and is not shown (importRules.AU_QUARTERS_SHIPPED). A run of
  * its own because the new entry's stream (~450 MB, ~4.4 GB inflated) needs
  * the time Japan, the EU-27 and the US already use. Before
  * scripts/kbeauty-imports-koreas-share.sql the store refuses Australia's rows

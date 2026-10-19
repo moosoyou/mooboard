@@ -20,22 +20,29 @@ export function crc32(b: Uint8Array): number {
 /**
  * A ZIP of `files`, deflated. `zip64`: the directory gives the sizes as 0xFFFFFFFF and the real ones in a ZIP64 extra field, as
  * the monthly file's does. `localExtra`: bytes of extra field in each LOCAL header only (the reader must skip what the local
- * header says, not what the directory says).
+ * header says, not what the directory says). `stored`: method 0, the bytes as they are. `splitAt`: deflate the first
+ * `splitAt` bytes as blocks of their own, ended by a full flush, so a download cut right after them ends on a block
+ * boundary — the one cut inflation alone may not notice.
  */
-export function makeZip(files: { name: string; text: string }[], opts: { zip64?: boolean; localExtra?: number } = {}): Buffer {
+export function makeZip(files: { name: string; text: string }[], opts: { zip64?: boolean; localExtra?: number; stored?: boolean; splitAt?: number } = {}): Buffer {
   const parts: Buffer[] = [];
   const central: Buffer[] = [];
   let offset = 0;
   for (const f of files) {
     const data = Buffer.from(f.text, "utf8");
-    const comp = zlib.deflateRawSync(data);
+    const comp = opts.stored
+      ? data
+      : opts.splitAt != null
+        ? Buffer.concat([zlib.deflateRawSync(data.subarray(0, opts.splitAt), { finishFlush: zlib.constants.Z_FULL_FLUSH }), zlib.deflateRawSync(data.subarray(opts.splitAt))])
+        : zlib.deflateRawSync(data);
+    const method = opts.stored ? 0 : 8;
     const name = Buffer.from(f.name, "utf8");
     const crc = crc32(data);
     const extra = Buffer.alloc(opts.localExtra ?? 0, 0x20);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(8, 8);
+    local.writeUInt16LE(method, 8);
     local.writeUInt16LE((12 << 11) | (3 << 5) | 6, 10);
     local.writeUInt16LE(((2026 - 1980) << 9) | (7 << 5) | 7, 12);
     local.writeUInt32LE(crc, 14);
@@ -55,7 +62,7 @@ export function makeZip(files: { name: string; text: string }[], opts: { zip64?:
     cen.writeUInt32LE(0x02014b50, 0);
     cen.writeUInt16LE(45, 4);
     cen.writeUInt16LE(45, 6);
-    cen.writeUInt16LE(8, 10);
+    cen.writeUInt16LE(method, 10);
     cen.writeUInt16LE((12 << 11) | (3 << 5) | 6, 12);
     cen.writeUInt16LE(((2026 - 1980) << 9) | (7 << 5) | 7, 14);
     cen.writeUInt32LE(crc, 16);
@@ -77,3 +84,7 @@ export function makeZip(files: { name: string; text: string }[], opts: { zip64?:
   return Buffer.concat([...parts, cd, end]);
 }
 
+/** The compressed length of the first `splitAt` bytes deflated as `makeZip` does with `splitAt`: where a cut ends on a block boundary. */
+export function splitBlockBytes(text: string, splitAt: number): number {
+  return zlib.deflateRawSync(Buffer.from(text, "utf8").subarray(0, splitAt), { finishFlush: zlib.constants.Z_FULL_FLUSH }).length;
+}

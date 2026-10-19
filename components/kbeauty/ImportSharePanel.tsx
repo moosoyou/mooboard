@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { CHART_H, OTHER_DASH, chartLabel, hasImportChart, importChartLayout, othersKey, readout, readouts, stepPoint, windowKey } from "@/lib/kbeauty/importChart";
-import { AU_THRESHOLD, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, NFDH_ATTRIBUTION, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_UNIT_VALUE_SHIFT } from "@/lib/kbeauty/importRules";
+import { AU_MONTHS_FROM, AU_QUARTERS_SHIPPED, AU_THRESHOLD, AU_TOTAL_CHECK, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, NFDH_ATTRIBUTION, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_UNIT_VALUE_SHIFT } from "@/lib/kbeauty/importRules";
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { blockRows, hasWeightRow, listSep, type Phrase, type ShelfRead } from "@/lib/kbeauty/importRows";
 import { AMAZON_ROW_LABEL, amazonChange, amazonLevelParts } from "@/lib/kbeauty/importShelf";
@@ -70,6 +70,8 @@ function Board({ data, history }: { data: ImportPayload; history: ReturnType<typ
   const markets = useMemo(() => (history.data ? shelfMarkets(history.data) : null), [history.data]);
   // A read in hand is shown (a failed refetch keeps it); only no read at all is a failed load.
   const shelf: ShelfRead = markets && history.data ? { state: "read", markets, events: history.data.marketEvents } : history.isPending ? { state: "pending" } : { state: "failed" };
+  // Australia's sentences — the Limit's, the Method's — only where its block is drawn.
+  const au = data.markets.some((m) => m.reporter === "AU");
   return (
     <>
       {data.banner && <FixtureBanner text={data.banner} note={data.bannerNote} />}
@@ -85,8 +87,8 @@ function Board({ data, history }: { data: ImportPayload; history: ReturnType<typ
         <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">
           <b className="mr-1 font-semibold uppercase tracking-wider text-text-dim">Limit</b>
           A share of imports, not of the market:
-          Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member; US imports leave out goods made in the US; Australia’s
-          leave out goods made in Australia, but for the few it re-imports. Not reconciled with Korea’s export figures, and never divided by them.
+          Japan’s imports leave out goods made in Japan; the EU-27’s leave out goods made in any EU member; US imports leave out goods made in the US
+          {au && "; Australia’s leave out goods made in Australia, but for the few it re-imports"}. Not reconciled with Korea’s export figures, and never divided by them.
         </p>
         {/* A failed load, not an empty fact: said once, here, for every block's Amazon top 100 row; the import rows below still stand. */}
         {shelf.state === "failed" && data.markets.length > 0 && <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">Amazon reads could not be loaded, so no block shows its Amazon top 100 row.</p>}
@@ -103,7 +105,7 @@ function Board({ data, history }: { data: ImportPayload; history: ReturnType<typ
       ) : (
         data.markets.map((m) => <MarketBlock key={m.reporter} m={m} shelf={shelf} />)
       )}
-      <Method weighed={hasWeightRow(data.markets)} usWeighed={hasWeightRow(data.markets.filter((m) => m.reporter === "US"))} />
+      <ImportMethod weighed={hasWeightRow(data.markets)} usWeighed={hasWeightRow(data.markets.filter((m) => m.reporter === "US"))} au={au} />
     </>
   );
 }
@@ -470,9 +472,10 @@ function ShareChart({ m }: { m: ImportMarketView }) {
  * The view's Method. `weighed`: some block has row C — only then does it say growth rates are shown and describe the row, in a
  * paragraph its tail opens; with none (before the kg column, or before its weights are read) it is the Method as it was before
  * row C, word for word. `usWeighed`: the US block has row C — only then do the Sources name the US kilograms it reads, and the
- * Threshold line the shift in value per kg from Aug 2025, Korea's and the other origins'.
+ * Threshold line the shift in value per kg from Aug 2025, Korea's and the other origins'. `au`: Australia's block is drawn —
+ * only then does the Method name its source, its attribution, its files, its threshold and its file's cadence.
  */
-function Method({ weighed, usWeighed }: { weighed: boolean; usWeighed: boolean }) {
+export function ImportMethod({ weighed, usWeighed, au }: { weighed: boolean; usWeighed: boolean; au: boolean }) {
   return (
     <footer className="px-4 py-4 text-micro text-text-faint">
       <details id={METHOD_ID}>
@@ -480,28 +483,36 @@ function Method({ weighed, usWeighed }: { weighed: boolean; usWeighed: boolean }
         <div className="mt-2 max-w-[120ch] space-y-2">
           <p>
             <b className="font-medium text-text-dim">Sources</b> Computed from Japan’s Ministry of Finance Trade Statistics via e-Stat (Government of Japan Standard Terms of Use
-            v2.0; processed by Mooboard), from Eurostat Comext DS-045409 (© European Union; processed by Mooboard), from the US Census Bureau’s international trade
-            data, general imports at CIF value{usWeighed && " and in kilograms"} (processed by Mooboard), and from the ABS’s international merchandise trade, as the
-            National Freight Data Hub republishes it. Each share is one importer’s own figures against themselves: yen against yen, euros against euros, US dollars
-            against US dollars, Australian dollars against Australian dollars.
+            v2.0; processed by Mooboard), from Eurostat Comext DS-045409 (© European Union; processed by Mooboard), {au ? "from" : "and from"} the US Census Bureau’s
+            international trade data, general imports at CIF value{usWeighed && " and in kilograms"} (processed by Mooboard)
+            {au && ", and from the ABS’s international merchandise trade, as the National Freight Data Hub republishes it"}. Each share is one importer’s own figures
+            against themselves: yen against yen, euros against euros, US dollars against US dollars{au && ", Australian dollars against Australian dollars"}.
           </p>
           {/* The Census Bureau's required notice, on a line of its own, word for word, in the dim tone of the US block's copy. */}
           <p className="text-text-dim">{CENSUS_NOTICE}</p>
-          {/* Australia's: the ABS's attribution and the licence, word for word, on a line of their own; then what the files are. */}
-          <p className="text-text-dim">{NFDH_ATTRIBUTION}</p>
-          <p>
-            Australia’s figures are the ABS’s merchandise imports by country of origin, at FOB value, in Australian dollars against Australian dollars — monthly
-            from Jul 2020, and before that by calendar quarter, which gives calendar years only. They are coded in SITC, not HS: basic heading 553.20, which the UN’s
-            HS–SITC correspondence maps one to one to HS 3304.
-          </p>
+          {/* Australia's: the ABS's attribution and the licence, word for word, on a line of their own; then what the files are, and how they are checked. */}
+          {au && <p className="text-text-dim">{NFDH_ATTRIBUTION}</p>}
+          {au && (
+            <p>
+              Australia’s figures are the ABS’s merchandise imports by country of origin, at FOB value, in Australian dollars against Australian dollars — monthly
+              from {monthLabel(AU_MONTHS_FROM)}
+              {AU_QUARTERS_SHIPPED ? ", and before that by calendar quarter, which gives calendar years only" : ""}. They are coded in SITC, not HS: basic heading
+              553.20, which the UN’s HS–SITC correspondence and the ABS’s own concordance match to HS 3304 exactly: all five of its subheadings, and nothing else.{" "}
+              {AU_TOTAL_CHECK.replace(/'/g, "’")}
+            </p>
+          )}
           <p>
             <b className="font-medium text-text-dim">Rules</b> A share is over a full 12 published months, or a calendar year. A change in share is shown only when the two windows are like for like:
-            Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition; the US from Jan 2010; Australia
-            from {monthLabel(IMPORT_FIRST_MONTH.AU)}, after its threshold last changed, with its 12-month windows from Jul 2020, where its months start; and never across
-            a declared code change (HS 2028, from Jan 2028).{" "}
+            Japan from Jan 2015, where the stored series starts; the EU-27 from Jan 2021, the first month after the Brexit transition; the US from Jan 2010;
+            {au &&
+              (AU_QUARTERS_SHIPPED
+                ? ` Australia from ${monthLabel(IMPORT_FIRST_MONTH.AU)}, after its threshold last changed, with its 12-month windows from ${monthLabel(AU_MONTHS_FROM)}, where its months start;`
+                : ` Australia from ${monthLabel(AU_MONTHS_FROM)}, where its months start;`)}{" "}
+            and never across a declared code change (HS 2028, from Jan 2028).{" "}
             {weighed ? "No value and no value per kg is shown — shares, points and growth rates only — so no currency is converted." : "Shares only — no value is shown, so no currency is converted."}{" "}
-            Korea’s rank is among countries of origin, at the printed precision; Japan’s special areas, the EU’s special
-            codes (stores and provisions, high seas, countries not specified) and Australia’s re-imports count in the total but are never ranked. Each point sits at the end of its twelve months.
+            Korea’s rank is among countries of origin, at the printed precision; Japan’s special areas{au ? "," : " and"} the EU’s special
+            codes (stores and provisions, high seas, countries not specified){au && " and Australia’s re-imports"} count in the total but are never ranked. Each point
+            sits at the end of its twelve months.
           </p>
           <p>
             <b className="font-medium text-text-dim">Long-run share</b> Korea’s share and rank in the first and the newest calendar year drawn, both in one like-for-like
@@ -553,12 +564,14 @@ function Method({ weighed, usWeighed }: { weighed: boolean; usWeighed: boolean }
                 figures straddle it, the shift in value per kg from Aug 2025 too, Korea's and the other origins', in the Reference's words
                 (importRules.IMPORT_FIRST_MONTH). */}
             {weighed ? "HS 3304’s value shows no step at any of these dates, nor its weight at the two in 2025." : "HS 3304 shows no step at any of these dates."}
-            {usWeighed && ` ${US_UNIT_VALUE_SHIFT}`} {AU_THRESHOLD.replace(/'/g, "’")}
+            {usWeighed && ` ${US_UNIT_VALUE_SHIFT}`}
+            {au && ` ${AU_THRESHOLD.replace(/'/g, "’")}`}
           </p>
           <p>
             <b className="font-medium text-text-dim">Provisional</b> Japan’s newest month is provisional until its detailed release a month later, which replaces it. The
-            US revises its months once a year: each June the Census Bureau recompiles the three years before. Australia’s monthly file is republished months after
-            the month it ends with, at no fixed time, and replaced whole; a replacement may restate earlier months.
+            US revises its months once a year: each June the Census Bureau recompiles the three years before.
+            {au &&
+              " Australia’s monthly file is republished months after the month it ends with, at no fixed time, and replaced whole; a replacement may restate earlier months."}
           </p>
           <p>
             <AboutLink entry="imports">Why these markets → Reference</AboutLink>

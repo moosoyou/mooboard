@@ -77,8 +77,9 @@ import type { ImportObs, ImportQtrObs } from "../importShare";
  *    2022-09-15, CRC-32 07fccb51; ZIP sha256 1dd2d5c4…2dfa76): the header, the
  *    first 20 data rows and every 55320 row of 2019 Q1 – 2020 Q2 (10,105
  *    rows). Between them the fixture has no month of Jul 2020 – Dec 2023, so
- *    its Australian block draws 2019, 2024 and 2025 only; the full files give
- *    every year from 2006.
+ *    its Australian block draws 2024 and 2025 only (2019 too, from the
+ *    quarters, where the fold is given them: importRules.AU_QUARTERS_SHIPPED);
+ *    the full files give every year from 2021 (from 2006 with the quarters).
  *  · abs-merch-imp-553.trim.csv.gz — the ABS Data API's answer to
  *    importSource.ABS_MERCH_IMP_URL (MERCH_IMP, SITC 553, every country of
  *    origin, all states, monthly, A$ thousands, labelled CSV), read
@@ -117,9 +118,12 @@ export const NFDH_QUARTERLY_FIXTURE = "nfdh-imports-quarterly.trim.csv.gz";
 /** The ABS Data API's SITC 553 answer (importSource.ABS_MERCH_IMP_URL), its total and Korea's rows: the total check's other side. */
 export const ABS_MERCH_IMP_FIXTURE = "abs-merch-imp-553.trim.csv.gz";
 
+/** The monthly fixture's first month: it keeps Jan 2024 – Apr 2026 only, so the parser's start check (NFDH_MONTHLY_FROM, Jul 2020) is given this instead. */
+export const NFDH_MONTHLY_FIXTURE_FROM = "2024-01";
+
 /** Australia's monthly fixture through the REAL parser, with weight asked for (none: every kg null), as the bank would hold it. Throws if the parser refuses it. */
 export function nfdhFixtureRows(root = process.cwd()): ImportObs[] {
-  const parsed = parseNfdhText(readImportFixture(NFDH_MONTHLY_FIXTURE, root), nfdhMonthlyParser({ kg: true }));
+  const parsed = parseNfdhText(readImportFixture(NFDH_MONTHLY_FIXTURE, root), nfdhMonthlyParser({ kg: true, firstMonth: NFDH_MONTHLY_FIXTURE_FROM }));
   if (!parsed.ok) throw new Error(`nfdh monthly fixture: ${parsed.reason}`);
   return parsed.cells.map((c) => ({ reporter: "AU", ...c }));
 }

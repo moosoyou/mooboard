@@ -1,5 +1,5 @@
 import { CENSUS_KOREA, CENSUS_SUM_TOLERANCE, CENSUS_TOTAL, COMEXT_EXTRA, COMEXT_KOREA, COMEXT_SUM_TOLERANCE, MOF_KOREA, MOF_SPECIAL, NFDH_KOREA, censusKind, censusName, comextKind, comextName, mofName, nfdhKind, nfdhName } from "./importCodes";
-import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_WITHHELD_MONTHS, NFDH_ATTRIBUTION, fellReadsAs } from "./importRules";
+import { CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SHOWN_THROUGH, IMPORT_WITHHELD_MONTHS, NFDH_ATTRIBUTION, fellReadsAs } from "./importRules";
 import type { ImportReporter, ImportSourceId, Quarter } from "./importSource";
 import { formatPct } from "./tradeFormat";
 import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period } from "./tradePeriods";
@@ -53,6 +53,13 @@ import { addMonths, makePeriod, monthLabel, periodMonth, periodYear, type Period
  * 2006. A quarter holding a month published with part of HS 3304 withheld
  * (importRules.IMPORT_WITHHELD_MONTHS: May 2017) is never read, so its year,
  * 2017, is not drawn, and neither 2018's change nor any other reaches it.
+ * The read route passes the fold no quarter while that history is not shown
+ * (importRules.AU_QUARTERS_SHIPPED): Australia's years then start in 2021.
+ *
+ * AND NO AUSTRALIAN MONTH PAST THE TABLE 92 CHECK (importRules.IMPORT_SHOWN_THROUGH,
+ * AU_TABLE92_CHECKED_THROUGH): a month the cron stored is shown only once the
+ * ABS's confidentiality list has been checked for it, so an HS 3304 item
+ * withheld there is never silently missing from a share.
  *
  * FACT ONLY. A market without a full 12-month window has no block; a change
  * that is not like for like is left out (not caveated); a year that is not
@@ -129,8 +136,9 @@ export interface MarketDecl {
   title: string;
   subLine: string | null;
   /**
-   * A second clause for the sub-line, from the newest banked month: Australia's says its file ends earlier than the others'
-   * and why, so a block four months behind is never read as a stale feed. Composed here, so the page prints one string.
+   * A second clause for the sub-line, from the newest month shown: Australia's says why it ends earlier than the others' — the
+   * National Freight Data Hub republishes the ABS's figures months after the ABS releases them — so a block four months behind
+   * is never read as a stale feed, nor the ABS as late. Composed here, so the page prints one string.
    */
   lagLine?: (newest: Period) => string;
   /** "of Japan's make-up and skin-care imports" — after the share, so the figure names its product even when read alone. */
@@ -252,9 +260,11 @@ export const IMPORT_MARKETS: readonly MarketDecl[] = [
     },
     name: nfdhName,
     title: "Australia · imports by country of origin, all origins",
-    subLine: "Coded SITC 553.20, which corresponds to HS 3304; the ABS files carry no HS code.",
-    // The NFDH republishes the ABS's file at no fixed time, months after the month it ends with (importRules, aboutData's cadence).
-    lagLine: (newest) => `Published with a longer lag: the file the board reads ends at ${monthLabel(newest)}.`,
+    subLine: "Coded SITC 553.20, which corresponds to HS 3304; the files the board reads carry no HS code.",
+    // The lag is the NFDH's, not the ABS's: the ABS's own API carries SITC 553 to the same months as Japan, the EU-27 and the US,
+    // while the NFDH republishes its file at no fixed time, months later (aboutData's cadence). "The block's newest month", not
+    // "the file ends at": a month the file holds past the Table 92 check is not shown (importRules.AU_TABLE92_CHECKED_THROUGH).
+    lagLine: (newest) => `The National Freight Data Hub republishes the ABS's figures months after the ABS releases them; the block's newest month is ${monthLabel(newest)}.`,
     figureOf: "of Australia's make-up and skin-care imports",
     rankScope: "of all origins",
     otherImports: "imports from all other origins combined",
@@ -333,15 +343,17 @@ interface MonthCell {
  */
 function monthsOf(decl: MarketDecl, rows: ImportObs[]): Map<Period, MonthCell> {
   const out = new Map<Period, MonthCell>();
-  // A month published with part of HS 3304 withheld (importRules.IMPORT_WITHHELD_MONTHS) is never a month of any window or year.
+  // A month published with part of HS 3304 withheld (importRules.IMPORT_WITHHELD_MONTHS) is never a month of any window or year;
+  // nor is one past the market's last checked month (IMPORT_SHOWN_THROUGH: Australia's, until Table 92 is checked for it).
   const withheld = new Set(IMPORT_WITHHELD_MONTHS[decl.reporter] ?? []);
+  const through = IMPORT_SHOWN_THROUGH[decl.reporter];
   const cell = (p: Period) => {
     let c = out.get(p);
     if (!c) out.set(p, (c = { total: 0, parts: 0, byOrigin: new Map(), kg: decl.denominator === "sum" ? 0 : null, kgParts: 0, koreaKg: 0 }));
     return c;
   };
   for (const r of rows) {
-    if (r.reporter !== decl.reporter || !(r.value >= 0) || withheld.has(r.period)) continue;
+    if (r.reporter !== decl.reporter || !(r.value >= 0) || withheld.has(r.period) || (through && r.period > through)) continue;
     const kind = decl.kind(r.partner);
     const c = cell(r.period);
     const kg = r.value > 0 ? (r.kg != null && r.kg >= 0 ? r.kg : null) : 0;
@@ -531,7 +543,7 @@ export interface ImportMarketView {
     fellLabel?: string;
     fellReadsAs?: string | null;
   };
-  /** The newest banked month (it can be newer than `latest.end` only if a window is broken). */
+  /** The newest month the fold reads — banked, and for Australia not past AU_TABLE92_CHECKED_THROUGH (it can be newer than `latest.end` only if a window is broken). */
   newest: Period;
 }
 

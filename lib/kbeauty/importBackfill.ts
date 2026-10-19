@@ -1,6 +1,7 @@
 import type { ZipHost } from "./importNfdh";
 import { runImportRefresh, type FetchText, type ImportObsRow, type ImportQtrRow, type ImportRefreshSummary, type ImportStore } from "./importRefresh";
 import type { ImportObs, ImportQtrObs } from "./importShare";
+import type { Period } from "./tradePeriods";
 
 /**
  * The backfill's run — scripts/backfill-kb-imports.mjs is a thin shell around
@@ -20,9 +21,10 @@ import type { ImportObs, ImportQtrObs } from "./importShare";
  * `kgOnly` (--kg) is the US's HS10 call alone, for weight, against the values
  * already stored.
  *
- * AUSTRALIA (--only au) is both NFDH files: the monthly one into kb_import_obs
- * and the quarterly history into kb_import_qtr, whose planned writes are
- * overlaid on the quarters as read in the same way (`qtrsAfter`).
+ * AUSTRALIA (--only au) is its NFDH files: the monthly one into kb_import_obs
+ * and — when asked for (--part quarterly, or while its history is shown) — the
+ * quarterly history into kb_import_qtr, whose planned writes are overlaid on
+ * the quarters as read in the same way (`qtrsAfter`).
  */
 
 export interface ImportBackfillRun {
@@ -35,7 +37,7 @@ export interface ImportBackfillRun {
   maxCalls: number;
   /** The US weight alone: the HS10 call per year, no HS4 call, no value changed (--kg). */
   kgOnly?: boolean;
-  /** Australia: the monthly NFDH file, and the quarterly history (--only au reads both). */
+  /** Australia: the monthly NFDH file, and the quarterly history (--part quarterly, or with --only au while it is shown). */
   au?: boolean;
   auQuarterly?: boolean;
 }
@@ -97,12 +99,15 @@ export function overlayQtrRows(banked: ImportQtrObs[], planned: ImportQtrRow[]):
  * run, and `--only us` without one exits 1 before it), so a run that banks
  * Japan and the EU-27 succeeds. A dry run never fails on set-up.
  *
- * AUSTRALIA IS BOTH FILES OR A FAILURE. The backfill reads both of its files,
- * and its block needs both — the read route leaves Australia out whenever its
- * months have no quarters beside them — so any end but a whole read (`ok`) or
- * nothing new (`up_to_date`) exits 1: one file read and the other not, for any
- * reason — no answer, a stream cut short, a layout change, a throttle, the
- * call cap (`partial`, `throttled`, …) — included, in a dry run too.
+ * AUSTRALIA IS EVERY FILE ASKED FOR OR A FAILURE. Any end of Australia's run
+ * but a whole read (`ok`) or nothing new (`up_to_date`) exits 1 — one file
+ * read and another not, for any reason (no answer, a stream cut short, a
+ * layout change, a throttle, the call cap: `partial`, `throttled`, …)
+ * included, in a dry run too. While its quarterly history is not shown
+ * (importRules.AU_QUARTERS_SHIPPED) `--only au` asks for the monthly file
+ * alone, and the read route needs nothing else; once it is shown, the block
+ * needs both — the read route then leaves Australia out whenever its months
+ * have no quarters beside them — and `--only au` asks for both.
  */
 export function importBackfillFailed(summary: ImportRefreshSummary, o: { dry: boolean; censusKey?: string }): boolean {
   // The US is not_configured without a key too (not a failure); Australia only when the store refuses it.
@@ -124,6 +129,8 @@ export async function runImportBackfill(o: {
   readQtrs?: () => Promise<ImportQtrObs[]>;
   /** Where the NFDH files are read from (default: the web). */
   zipHost?: ZipHost;
+  /** The month Australia's monthly file must start with (default: the file's own, importSource.NFDH_MONTHLY_FROM); the tests' trimmed capture gives its own. */
+  nfdhMonthlyFrom?: Period;
   /** The Census API key (CENSUS_API_KEY); without it the US is `not_configured` and not called. */
   censusKey?: string;
   fetchText?: FetchText;
@@ -146,6 +153,7 @@ export async function runImportBackfill(o: {
     au: run.au === true,
     auQuarterly: run.auQuarterly === true,
     zipHost: o.zipHost,
+    nfdhMonthlyFrom: o.nfdhMonthlyFrom,
     onPlan: (rows) => void planned.push(...rows),
     onPlanQtr: (rows) => void plannedQtr.push(...rows),
     fetchText: o.fetchText,

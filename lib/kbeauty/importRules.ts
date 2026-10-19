@@ -107,7 +107,8 @@ import type { Period } from "./tradePeriods";
  * for it, importSource.NFDH_COMMODITY_TEXT, is worded differently). Before Jul 2020 the history is quarterly only, so it gives
  * calendar years (four quarters each; the first drawn is 2006) and no
  * 12-month window: the windows, and so every change in share,
- * start with the monthly file in Jul 2020. The two files do not overlap (the
+ * start with the monthly file in Jul 2020. That history is not shown while
+ * AU_QUARTERS_SHIPPED is off (below): its calendar years then start in 2021. The two files do not overlap (the
  * quarterly ends with Jun 2020, the monthly starts with Jul 2020), so 2020 is
  * its March and June quarters from the one and Jul–Dec from the other.
  * Checked on the files of 24 Nov 2022 and 7 Jul 2026: Korea's quarterly share
@@ -125,8 +126,11 @@ export const IMPORT_FIRST_MONTH = { JP: "2015-01", EU27: "2021-01", US: "2010-01
  * Australia's threshold, in the Method's Threshold line and the Reference's
  * limits, as the ABS documents it:
  *  · now: "goods with a value exceeding $1,000 require a full import
- *    declaration" (5489.0 Concepts, Sources and Methods, released 2 Apr 2026,
- *    ¶2.7); below it, air and sea cargo clears on a self-assessed clearance
+ *    declaration" (5489.0 International Merchandise Trade, Australia: Concepts,
+ *    Sources and Methods, 2018 edition, released 29 Jun 2018, ¶2.7, read
+ *    2026-10-19 — its appendix workbook is of 2 Apr 2026, and its Appendix
+ *    6.2 was updated on 3 Sep 2026 for seafood and petroleum codes, not
+ *    3304); below it, air and sea cargo clears on a self-assessed clearance
  *    and postal items on none, and neither is in the merchandise trade
  *    statistics — e-commerce and postal or courier goods count only above it
  *    (¶2.24, ¶2.34);
@@ -182,23 +186,93 @@ export const IMPORT_BREAKS: readonly Period[] = ["2028-01"];
  * calendar 2017, is not drawn; 2016 and 2018 are, with no change in share
  * between them.
  *
- * TABLE 92 IS CHECKED BY HAND, ON EVERY NEW NFDH FILE. No code reads it: an
- * item restricted later would leave 553.20 for the months it covers, and the
- * ingest's total check against the ABS's API (importSource.nfdhTotalCheck)
+ * TABLE 92 IS CHECKED BY HAND, BEFORE A NEW MONTH IS SHOWN. No code reads it:
+ * an item restricted later would leave 553.20 for the months it covers, and
+ * the ingest's total check against the ABS's API (importSource.nfdhTotalCheck)
  * cannot see it, since the API's SITC 553 total leaves it out too (its May
  * 2017 total is A$106.7mn, against A$161.5mn and A$160.0mn in Apr and Jun).
- * So when the weekly probe finds a new monthly file (its run row names a new
- * entry), the maintainer opens the newest release's 5368.0 Table 92
- * (…/international-trade-goods/<mon-yyyy>/5368092.xlsx, from the ABS's latest
- * release page), looks for any HTISC 3304… item whose restriction overlaps a
- * month the file holds, and adds its months here as soon as one is found
- * (README, the Australian ingest's runbook). Checked on the Aug 2026 release
+ * The weekly cron stores a new monthly file as soon as it passes its checks,
+ * so the fold shows no Australian month after AU_TABLE92_CHECKED_THROUGH
+ * (below): the months stored past it wait, unseen, until the maintainer opens
+ * the newest release's 5368.0 Table 92 (…/international-trade-goods/<mon-yyyy>/
+ * 5368092.xlsx, from the ABS's latest release page), looks for any HTISC
+ * 3304… item whose restriction overlaps a month the file holds, adds its
+ * months here if one is found, and raises AU_TABLE92_CHECKED_THROUGH to the
+ * file's newest month (README, the Australian ingest's runbook; the run row's
+ * note names the months waiting). Checked on the Aug 2026 release
  * (2026-10-16): 3304990023 only.
  */
 export const IMPORT_WITHHELD_MONTHS: Readonly<Partial<Record<ImportReporter, readonly Period[]>>> = { AU: ["2017-05"] };
 
-/** The HS 3304 item behind each withheld month (IMPORT_WITHHELD_MONTHS), for the Reference's line. */
+/** The HS 3304 item behind each withheld month (IMPORT_WITHHELD_MONTHS), for the Reference's line: subheading 3304.99's only statistical code (5489.0 Appendix 6.2 maps the five HTISC 3304 codes, one per subheading, to 55320). */
 export const AU_WITHHELD_ITEM = "3304990023";
+
+/**
+ * The newest Australian month checked against the ABS's confidentiality list
+ * (5368.0 Table 92; see IMPORT_WITHHELD_MONTHS): the fold shows no month after
+ * it (importShare.monthsOf), so a month the cron stored is shown only after
+ * that check — never a month with an item silently withheld. Apr 2026, the
+ * newest month of the NFDH file of 7 Jul 2026, checked on the Aug 2026
+ * release's Table 92 (2026-10-16). Raised by hand, after the check, with each
+ * new file; the Reference names it (aboutData, pinned in reference.test.ts).
+ */
+export const AU_TABLE92_CHECKED_THROUGH: Period = "2026-04";
+
+/** Each market's newest month the fold may show: Australia's AU_TABLE92_CHECKED_THROUGH; no limit for the others. */
+export const IMPORT_SHOWN_THROUGH: Readonly<Partial<Record<ImportReporter, Period>>> = { AU: AU_TABLE92_CHECKED_THROUGH };
+
+/**
+ * The band an NFDH file's SITC 553 FOB sum must fall in, as a ratio to the
+ * ABS's own total (its Data API, MERCH_IMP), for every month (and every
+ * quarter against its three months): [0.99, 1.01]
+ * (importSource.nfdhTotalCheck). The file of 7 Jul 2026, its exact duplicates
+ * dropped, read 0.9937–0.9997 in its 70 months (the research of 16 Oct 2026,
+ * and the ingest's dry run of 20 Oct against the API's answer that day); with
+ * them, May 2021 read 1.507. Never widened to let a file through: a month
+ * outside it stops the file (layout_changed) until it is looked at. Here, not
+ * in importSource, so the Method and the Reference can state it.
+ */
+export const ABS_TOTAL_BAND = [0.99, 1.01] as const;
+
+/** The band in words, as the Method and the Reference print it: "1%". */
+const BAND_PCT = `${Math.round((ABS_TOTAL_BAND[1] - 1) * 100)}%`;
+
+/**
+ * The total check, in one sentence for the Method's Australian paragraph and
+ * the Reference's measures: what is checked, against what, how closely, and that
+ * the API's figures are not shown. No apostrophe but in "ABS's", which the
+ * panel turns typographic.
+ */
+export const AU_TOTAL_CHECK = `Before an Australian file is stored, each month's total in it for SITC group 553, which holds 553.20, is checked against the ABS's own total for the group (from its Data API, which goes no finer) to within ${BAND_PCT}; the API's figures are not shown.`;
+
+/** Australia's first month (the NFDH monthly file's, importSource.NFDH_MONTHLY_FROM): its 12-month windows start here, and, while its quarterly history is not shown, its calendar years with the first whole year after it. */
+export const AU_MONTHS_FROM: Period = "2020-07";
+
+/**
+ * AUSTRALIA'S QUARTERLY HISTORY (Jul 2005 – Jun 2020, kb_import_qtr) IS NOT
+ * SHOWN while this is false. The spec (§11, step 3b) ships it only if its
+ * total check passes ABS_TOTAL_BAND, "otherwise ship step 3 alone with years
+ * from 2021". Measured on 20 Oct 2026 (the file of 24 Nov 2022, no exact
+ * duplicate line, against the API's answer that day): 0.9890 (2007-Q3) to
+ * 0.9994 (2019-Q4), AU_QUARTERS_OUTSIDE below 0.99 — all 0.9890–0.9895. So:
+ *  · the read route reads no quarter and passes the fold none, and Australia's
+ *    block stands on its months alone: its calendar years from 2021, the
+ *    first whole year of its months, and its long-run share and the shares
+ *    that fell over it from 2021 too;
+ *  · the backfill reads the quarterly file only when asked for it by name
+ *    (--only au --part quarterly, which still refuses it on the band); the
+ *    rows stored on 19 Oct stay in kb_import_qtr, unread;
+ *  · the Method and the Reference say the history is not shown, and why.
+ * Turning it on needs the owner's yes to a band of the quarterly file's own
+ * (spec §6.3: "stop and report; don't widen silently"); the fold, the route
+ * and the texts already hold the history's path (reference.test.ts pins both).
+ */
+export const AU_QUARTERS_SHIPPED: boolean = false;
+
+/** The quarters of Australia's history outside ABS_TOTAL_BAND on the check of 20 Oct 2026 (the backfill's `--only au --part quarterly --dry`), of AU_QUARTERS_CHECKED, and their ratios' range to the API's total. */
+export const AU_QUARTERS_OUTSIDE = ["2006-Q3", "2007-Q3", "2009-Q1", "2009-Q2", "2009-Q3"] as const;
+export const AU_QUARTERS_CHECKED = 60;
+export const AU_QUARTERS_OUTSIDE_RATIO = [0.989, 0.9895] as const;
 
 /**
  * The notice the Census Bureau's API terms require, word for word, wherever
