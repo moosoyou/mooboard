@@ -259,7 +259,7 @@ describe("the Shelf tile's sentence", () => {
   it("gives the range across markets, then which way each comparable market moved over 30 days — the others unnamed", () => {
     const r = shelfText(six)!;
     expect(r.text).toBe(
-      "K-brands held ≥9 (UK) to ≥20 (Spain) of the Amazon Beauty top 100 on each market's latest read (one day's snapshot). Over 30 days (7-day means) the count rose in Spain, fell in UK and Germany and moved less than 1 slot in France.",
+      "K-brands held ≥9 (UK) to ≥20 (Spain) of the Amazon Best Sellers Beauty top 100 on each market's latest read (one day's snapshot). Over 30 days (7-day means) the count rose in Spain, fell in UK and Germany and moved less than 1 slot in France.",
     );
     expect(r.limit).toBe(
       "A floor (≥): untitled slots (up to 2 on a latest read), brands outside the board's map and titles the matcher misses are not counted. A rank is Amazon's own relative ranking in one category on one marketplace, recalculated about hourly from sales and read here once a day; slots are listings, not units, revenue or market share. A change in K-brand slots can come from K listings climbing or from other listings slowing; it does not show that K-brands sold more.",
@@ -270,12 +270,12 @@ describe("the Shelf tile's sentence", () => {
 
   it("names every market at a tied end", () => {
     const r = shelfText([shelfRead("US", "US", 9, 1), shelfRead("UK", "UK", 9, 2), shelfRead("DE", "Germany", 12, null)])!;
-    expect(r.text).toBe("K-brands held ≥9 (US and UK) to ≥12 (Germany) of the Amazon Beauty top 100 on each market's latest read (one day's snapshot). Over 30 days (7-day means) the count rose in US and UK.");
+    expect(r.text).toBe("K-brands held ≥9 (US and UK) to ≥12 (Germany) of the Amazon Best Sellers Beauty top 100 on each market's latest read (one day's snapshot). Over 30 days (7-day means) the count rose in US and UK.");
   });
 
   it("handles one market, equal markets, no comparable change and no market read", () => {
-    expect(shelfText([shelfRead("US", "US", 15, 3)])!.text).toBe("K-brands held ≥15 of the Amazon Beauty top 100 in US on the latest read (one day's snapshot). Over 30 days (7-day means) the count rose in US.");
-    expect(shelfText([shelfRead("US", "US", 15, null), shelfRead("UK", "UK", 15, null)])!.text).toBe("K-brands held ≥15 of the Amazon Beauty top 100 in each of 2 marketplaces on each one's latest read (one day's snapshot).");
+    expect(shelfText([shelfRead("US", "US", 15, 3)])!.text).toBe("K-brands held ≥15 of the Amazon Best Sellers Beauty top 100 in US on the latest read (one day's snapshot). Over 30 days (7-day means) the count rose in US.");
+    expect(shelfText([shelfRead("US", "US", 15, null), shelfRead("UK", "UK", 15, null)])!.text).toBe("K-brands held ≥15 of the Amazon Best Sellers Beauty top 100 in each of 2 marketplaces on each one's latest read (one day's snapshot).");
     expect(shelfText([shelfRead("US", "US", null, null)])).toBeNull();
   });
 
@@ -445,6 +445,8 @@ describe("the exports-and-shelf rows' words", () => {
 
   it("says what the two facts are, and joins them with no verdict", () => {
     expect(EXPORTS_SHELF_LEDE).toContain("neither is read against the other");
+    // Why neither is sales: shipments, and listings in a ranking; why a change does not show K-brands sold more: other listings can slow.
+    expect(EXPORTS_SHELF_LEDE).toContain("exports are shipments and slots are listings in Amazon's ranking, so neither is K-brand sales; a change in slots can also come from other listings slowing.");
     for (const t of [EXPORTS_SHELF_LEDE, ...crossShelfFacts(row({})).map((f) => f.label), crossExportsFact(row({})).label]) {
       expect(t).not.toMatch(/\bagree|diverge|mixed|confirm|consistent|link\b/i);
     }

@@ -47,7 +47,7 @@ import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } f
 import { ABS_TOTAL_BAND, AU_QUARTERS_CHECKED, AU_QUARTERS_OUTSIDE, AU_QUARTERS_OUTSIDE_RATIO, AU_QUARTERS_SHIPPED, AU_TABLE92_CHECKED_THROUGH, AU_THRESHOLD, AU_THRESHOLD_BEFORE, AU_TOTAL_CHECK, AU_WITHHELD_ITEM, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, IMPORT_WITHHELD_MONTHS, NFDH_ATTRIBUTION, UNIT_VALUE_LIMIT, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_UNIT_VALUE_SHIFT, WEIGHT_ROW_LABEL, fellReadsAs } from "../importRules";
 import { IMPORT_MARKETS, buildImportPayload, buildMarketView, firstWholeYear, marketDecl, type ImportObs, type ImportQtrObs } from "../importShare";
 import { gainedOnYearBefore } from "../importChart";
-import { AMAZON_ROW_LABEL } from "../importShelf";
+import { AMAZON_ROWS_NOTE, AMAZON_ROW_LABEL } from "../importShelf";
 import { censusFixtureRows, censusHs10FixtureName, estatFixtureName, importFixtureRows, nfdhFixtureQuarters, readImportFixture } from "../fixtures/importFixture";
 import { SHELF_STALE_DAYS, SHELF_WINDOW_DAYS } from "../overview";
 import { WINDOW_OK_DAYS } from "../history";
@@ -396,7 +396,7 @@ describe("About the data", () => {
   it("states the shelf's ladders, schedule, cache and window as the code has them", () => {
     const amazon = ABOUT_THE_DATA.find((s) => s.id === "amazon")!;
     expect(SHELF_LANES).toBe(13);
-    expect(amazon.measures).toContain("13 lists");
+    expect(amazon.measures).toContain("3 lists, read in 13 lanes (a lane is one market on one list)");
     expect(amazon.measures).toContain("Makeup in JP only");
     const crons = JSON.parse(read("vercel.json")).crons as { path: string; schedule: string }[];
     // 22:00 UTC = 07:00 KST.
@@ -421,12 +421,12 @@ describe("About the data", () => {
     expect(amazon.leavesOut[0]).toMatch(/the two windows' mean untitled slots a day differ by less than 2\.5; otherwise the cell is blank/);
     expect(MARKET_WIDE_TURNOVER_RULE).toBe(
       "A market-wide turnover is a read on which at least 3 of the 5 Western markets (US, UK, DE, FR and ES) each had more than 25% of the listings on the same previous read of a list leave its top 100 (the reads show the turnover, not its cause); each is dated on its own card in Shelf · History. " +
-        "Nothing is adjusted for it and it withholds nothing by itself: moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose two windows' mean untitled slots a day then differ by 2.5 or more is blank). " +
-        "A reading in any Western market says so, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
-        "A reading whose days all fall after the latest turnover says so while they include a day within 35 days (5 weeks) of it, whether or not the lists have returned to their earlier levels; no sale length is inferred. " +
-        // Framing point 4 (21 Oct 2026): which way the levels lean, measured, and how a window that holds one is read.
-        "K-brand slots ran higher on and after the turnover of 8 Oct 2026 than before it, on every list and market it covered, so a figure whose days span a turnover mixes two levels: read it in two halves, before the turnover and from it. Each card in Shelf · History gives each market's K-brand slots on the read before and on the day. A turnover is labelled, never excluded. " +
-        "JP, on Amazon Japan's own sale calendar, is never counted toward one or labelled by one; a JP turnover past 25% is a reshuffle (below).",
+        "A turnover is labelled, never excluded: nothing is adjusted for it, it withholds nothing by itself, moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose two windows' mean untitled slots a day then differ by 2.5 or more is blank). " +
+        "A reading in any Western market says so, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one (a reading whose first day is the turnover's says it starts on it, with no day before it), or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
+        "A reading whose days all fall after the latest turnover says so while they include a day within 35 days (5 weeks) of it, whether or not the lists have returned to their earlier levels: a change, a pair of days, or a 7- or 30-day level, never one read's snapshot; how long a turnover's effect lasts is not inferred. " +
+        // Framing point 4 (21 Oct 2026): which way the levels leaned, dated and measured, and how a window that holds one is read.
+        "In the reads to 21 Oct 2026, K-brand slots ran higher in the week from the turnover of 8 Oct than in the weeks before it, on every list and market the turnover counted (France was not read on 8 Oct on Facial skin care, so is not one of them), and fell back toward their earlier levels in the week after. A figure whose days span a turnover is read in two halves, before the turnover and from it; each card in Shelf · History gives each market's K-brand slots on the read before and on the day. " +
+        "JP, whose Amazon store runs its own event calendar, is never counted toward one or labelled by one; a JP turnover past 25% is a reshuffle (below).",
     );
     // The horizon is the one the labels use, and the reshuffle the JP clause points to is the leaves-out list's.
     expect(TURNOVER_HORIZON_DAYS).toBe(35);
@@ -999,7 +999,7 @@ describe("About the data", () => {
     expect(IMPORT_AMAZON_STORES).toEqual({ JP: ["JP"], EU27: ["DE", "FR", "ES"], US: ["US"], AU: [] });
     // The view's header says the two bases once, and its Limit that nothing here is set against Korea's export figures.
     const panel = read("components/kbeauty/ImportSharePanel.tsx").replace(/\s+/g, " ");
-    expect(panel).toContain("Korean-origin goods: made in Korea, not necessarily a Korean brand; K-brands made abroad are not counted. The Amazon rows count K-brands, wherever made.");
+    expect(panel).toContain("Korean-origin goods: made in Korea, not necessarily a Korean brand; K-brands made abroad are not counted. {AMAZON_ROWS_NOTE}");
     expect(panel).toContain("Not reconciled with Korea’s export figures, and never divided by them.");
     expect(panel).toContain("Amazon Japan for Japan; Amazon Germany, France and Spain for the EU-27, one line each, never summed; Amazon US for the US.");
     // What a falling share means: the blocks' own Reads-as sentence, with no block's denominator — Japan's and the US's
@@ -1028,7 +1028,7 @@ describe("About the data", () => {
     expect([imports.measures, ...imports.limits, ...imports.leavesOut].join(" ")).not.toMatch(/On Amazon/);
     expect(panelRaw).not.toMatch(/On Amazon/);
     const amazon = ABOUT_THE_DATA.find((s) => s.id === "amazon")!;
-    expect(amazon.leavesOut.join(" ")).toContain(`a lane (one market on one list) with fewer than ${MIN_HISTORY_DAYS} days read is not shown in Who holds the K-beauty shelf or On Amazon,`);
+    expect(amazon.leavesOut.join(" ")).toContain(`a lane with fewer than ${MIN_HISTORY_DAYS} days read is not shown in Who holds the K-beauty shelf or On Amazon,`);
     // And the Amazon entry names this view among what it feeds.
     expect(amazon.feeds).toContain("Exports — Korea's share (its Amazon top 100 rows)");
   });
@@ -1632,7 +1632,7 @@ describe("About the data — the audit's wording", () => {
 
   it("defines residency where it is used, says 'list' for a list, and names the untitled-slot means", () => {
     // The exception companyShelf applies: a day the listing was credited to another owner is not counted (`elsewhere`).
-    expect(text("signals")).toContain("75% residency or more (on the ladder on that share of the window's days read, not counting days it was credited to another owner)");
+    expect(text("signals")).toContain("75% residency or more (on the list on that share of the window's days read, not counting days it was credited to another owner)");
     // No static pointer to the live list of listed owners with no slot: that list appears only once every ladder is
     // read, and only when it names someone, so a sentence pointing at it could point at nothing. The list says what it is.
     expect(text("amazon")).toContain(
@@ -1711,7 +1711,7 @@ describe("the Amazon entry's live lines read every ladder", () => {
 
 // ─── The agreed Amazon framing (owner, 21 Oct 2026) ─────────────────────────
 
-import { FLOOR_REASONS, K_BRAND_DEFINITION, LISTING_DEFINITION, MOVE_CAVEAT, RANK_DEFINITION, RANK_SHORT, RATINGS_DEFINITION, RATINGS_TITLE, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, atLeast, snapshotLine } from "../amazonTerms";
+import { FLOOR_REASONS, K_BRAND_DEFINITION, LISTING_DEFINITION, MOVE_CAVEAT, MOVE_SHORT, RANK_DEFINITION, RANK_SHORT, RATINGS_DEFINITION, RATINGS_TITLE, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, atLeast, snapshotLine } from "../amazonTerms";
 
 describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
   const amazon = ABOUT_THE_DATA.find((s) => s.id === "amazon")!;
@@ -1719,12 +1719,12 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
 
   it("names the source by Amazon's own name for the ranking, and its unit as lists", () => {
     expect(amazon.name).toBe("Amazon Best Sellers lists");
-    expect(amazon.measures).toMatch(/^The order of Amazon's Best Sellers top 100 on 13 lists: /);
+    expect(amazon.measures).toMatch(/^The order of Amazon's Best Sellers top 100 on 3 lists, read in 13 lanes \(a lane is one market on one list\): /);
   });
 
   it("says what a rank is in Amazon's own terms — relative, recalculated about hourly from sales, recent sales weighted, no published formula — and that the board reads once a day", () => {
     expect(RANK_DEFINITION).toBe(
-      "A rank is Amazon's own relative ranking of a listing within one category on one marketplace, recalculated about hourly from its sales, with recent sales weighted more; Amazon publishes no formula. The board reads each list once a day, so a listing can enter and leave the top 100 between reads.",
+      "A rank is Amazon's own relative ranking of a listing within one category on one marketplace, recalculated about hourly from its sales, with recent sales weighted more; Amazon publishes no formula. Because the board reads each list once a day, a listing can enter and leave the top 100 between reads.",
     );
     expect(amazon.limits[0]).toBe(RANK_DEFINITION);
   });
@@ -1751,8 +1751,11 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
 
   it("says a listing is one ASIN, and that ratings counts are Amazon's global per-family counts, never a market's sales", () => {
     expect(amazon.limits).toContain(
-      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive untitled (rank and ASIN, no title). An untitled slot takes its title from an earlier read of the same ASIN where there is one; a slot never seen with a title stays uncounted, so K-brand counts are floors, marked ≥.",
+      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive untitled (rank and ASIN, no title). An untitled slot takes its title from an earlier read of the same ASIN where there is one; a slot never seen with a title stays uncounted.",
     );
+    // Said once: floors are marked ≥ in the K-brand definition (measures), and once a day in the cadence and the rank's definition only.
+    expect(amazonText.split("floors, marked ≥").length - 1).toBe(1);
+    expect(amazonText.split("A turnover is labelled, never excluded").length - 1).toBe(1);
     expect(amazon.limits).toContain(LISTING_DEFINITION);
     expect(LISTING_DEFINITION).toBe(
       "A listing is one ASIN on one marketplace: a new size or a renewal is a new listing with its own history, so a listing first seen this week can be a product that held a place before under another ASIN.",
@@ -1763,12 +1766,14 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
     );
   });
 
-  it("states which way the levels lean around the 8 Oct turnover, and how a window that holds one is read: two halves, labelled, never excluded", () => {
+  it("states, dated, which way the levels leaned around the 8 Oct turnover, and how a window that holds one is read: two halves, labelled, never excluded", () => {
     expect(MARKET_WIDE_TURNOVER_RULE).toContain(
-      "K-brand slots ran higher on and after the turnover of 8 Oct 2026 than before it, on every list and market it covered, so a figure whose days span a turnover mixes two levels: read it in two halves, before the turnover and from it.",
+      "In the reads to 21 Oct 2026, K-brand slots ran higher in the week from the turnover of 8 Oct than in the weeks before it, on every list and market the turnover counted (France was not read on 8 Oct on Facial skin care, so is not one of them), and fell back toward their earlier levels in the week after. A figure whose days span a turnover is read in two halves, before the turnover and from it;",
     );
-    expect(MARKET_WIDE_TURNOVER_RULE).toContain("A turnover is labelled, never excluded.");
+    expect(MARKET_WIDE_TURNOVER_RULE).toContain("A turnover is labelled, never excluded:");
     expect(MARKET_WIDE_TURNOVER_RULE).toContain("(the reads show the turnover, not its cause)");
+    // The reads show a turnover, not a sale: no sale length, no sale calendar.
+    expect(MARKET_WIDE_TURNOVER_RULE).not.toMatch(/\bsale\b/);
   });
 
   it("keeps the old words out of the Amazon entry: no unit sales, velocity, demand or best-seller; no ladder, node, SKU, capture or bare", () => {
@@ -1790,10 +1795,10 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
     expect([atLeast(12), atLeast(0), atLeast(16.04, 1)]).toEqual(["≥12", "0", "≥16.0"]);
   });
 
-  it("dates the map change that added BIOHEAL BOH's Japanese name and reworded the notes that read a slot as demand or revenue", () => {
+  it("dates the map change that added BIOHEAL BOH's Japanese name and reworded the notes that read a slot as demand, sales or revenue", () => {
     expect(UNIVERSE_CHANGES.at(-1)).toEqual({
       on: "2026-10-21",
-      what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), the only name its Amazon.co.jp listing is titled by, and reworded the Cosmax, Genic, Hugel and Dongkook Pharmaceutical notes so that no Amazon slot reads as demand or revenue",
+      what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), by which its Amazon.co.jp listing is titled (in Latin only as 'BOH', too short to match), and reworded CJ Olive Young's note, which said the Amazon shelf cannot see it, and the notes of Amorepacific, LG H&H, Hugel, Dongkook Pharmaceutical and six ODMs, so that no Amazon slot reads as demand, sales or revenue",
     });
     const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
     expect(filings.cadence).toContain("; on 2026-10-21, added BIOHEAL BOH's Japanese name (バイオヒールボ)");
@@ -1812,10 +1817,24 @@ describe("the board's face carries the same framing (21 Oct 2026)", () => {
     expect(g).toContain("ratings · all stores");
   });
 
-  it("dates Today as one read, a snapshot, and its floor line always", () => {
+  it("dates Today as one read, a snapshot, and its floor line always; says what its coloured moves are not", () => {
     const g = C("ShelfGallery.tsx");
     expect(g).toContain("{snapshotLine(readTimeOf(SHELF_NODE))}");
     expect(g).toContain("floorLines(");
+    expect(g).toContain("` ${MOVE_SHORT}`");
+    expect(MOVE_SHORT).toBe("A climb or an entry can come from the listing gaining or from others slowing, and is not units, revenue or market share.");
+    // The rail counts markets, not lists: "list" is the category (Beauty), each market its lane.
+    expect(g).toContain('listings in {markets.length} {markets.length === 1 ? "market" : "markets"}');
+  });
+
+  it("marks every K count as a floor, Movement's rail, Who holds' charted share and the owner cards' durable listings too", () => {
+    expect(C("RankArrows.tsx")).toContain("{atLeast(roster.length)} K-brands · {atLeast(moves.filter((m) => m.kind !== \"flat\").length)} moves");
+    expect(C("ShelfConcentration.tsx")).toContain("{i.charted} of {atLeast(i.of)}");
+    expect(C("ShelfHistoryPanel.tsx")).toContain("/ {atLeast(mk.listingCount)}");
+  });
+
+  it("keeps a listed parent's name apart from its ticker in the scorecard: 'via CJ Corp 001040.KS'", () => {
+    expect(C("ShelfHistoryPanel.tsx")).toContain('{o.viaName && " "}');
   });
 
   it("says what a move is under Movement, and marks every market-wide turnover on History's strips and ribbons", () => {
@@ -1825,6 +1844,18 @@ describe("the board's face carries the same framing (21 Oct 2026)", () => {
     expect(h).toContain("turnovers={turnoverDates(data, mk.marketplace)}");
     expect(h).toContain("{TURNOVER_CARD_NOTE}");
     expect(h).toContain('strokeDasharray="2 2"');
+  });
+
+  it("says on Korea's share, in the open view, that an Amazon slot is not market share and a change in slots can come from other listings slowing", () => {
+    // Framing points 1–2 where shares are the page's subject: in the lede over every block, not only in the collapsed Method.
+    expect(AMAZON_ROWS_NOTE).toBe(
+      "The Amazon rows count K-brands, wherever made. A slot there is a listing in Amazon's ranking, not units, revenue or market share, and a change in slots can come from other listings slowing: it does not show that K-brands sold more.",
+    );
+    const v = visible(C("ImportSharePanel.tsx")).replace(/\s+/g, " ");
+    const lede = v.indexOf("{AMAZON_ROWS_NOTE}");
+    expect(lede).toBeGreaterThan(-1);
+    expect(lede).toBeLessThan(v.indexOf("<details"));
+    expect(v).toContain("Slots are listings, not units, revenue or market share: a change can come from K listings climbing or from other listings slowing, and does not show that K-brands sold more.");
   });
 
   it("prints no SKU, node, ladder or best-seller on a shelf surface: listing, list and Amazon Best Sellers", () => {

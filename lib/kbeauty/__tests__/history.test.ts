@@ -500,7 +500,7 @@ describe("shownMove — a 7 vs 7 is shown only where it is a reading", () => {
 
   it("keeps a move into or out of the ladder", () => {
     expect(shownMove(m((i) => (i < 7 ? 0 : 2)))).toMatchObject({ slotsPrior: 0, slotsLast: 2 });
-    expect(moveLine(m((i) => (i < 7 ? 2 : 0)))).toMatch(/^Amazon US: ≥2 → 0 slots a read \(medians\)/);
+    expect(moveLine(m((i) => (i < 7 ? 2 : 0)))).toMatch(/^Amazon US: ≥2 → 0 slots a day \(medians\)/);
   });
 });
 

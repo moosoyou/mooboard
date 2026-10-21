@@ -81,13 +81,13 @@ export function readWindowsText(dates: readonly string[]): string | null {
   return `${spanText(prior[0], prior[6])} vs ${spanText(last[0], last[6])}`;
 }
 
-/** The 7-vs-7 clause, where `shownMove` shows one; null otherwise. Medians of the owner's slots a read — floors (≥) — over the last 7 reads against the 7 before, dated. */
+/** The 7-vs-7 clause, where `shownMove` shows one; null otherwise. Medians of the owner's slots a day read — floors (≥) — over the last 7 reads against the 7 before, dated. */
 export function moveLine(m: MarketPresence): string | null {
   const c = shownMove(m);
   if (!c) return null;
   const best = c.bestPrior != null && c.bestLast != null ? `, median best rank #${c.bestPrior} → #${c.bestLast}` : "";
   const when = readWindowsText(m.series.map((s) => s.date));
-  return `${where(m)}: ${atLeast(c.slotsPrior ?? 0)} → ${atLeast(c.slotsLast ?? 0)} slots a read (medians), the last 7 reads vs the 7 before${when ? ` (${when})` : ""}${best}`;
+  return `${where(m)}: ${atLeast(c.slotsPrior ?? 0)} → ${atLeast(c.slotsLast ?? 0)} slots a day (medians), the last 7 reads vs the 7 before${when ? ` (${when})` : ""}${best}`;
 }
 
 /** `readTime` is when the node is read each day (`readTimeOf` in nodes.ts):
@@ -149,6 +149,8 @@ export interface TurnoverReading {
   who: string;
   dates: readonly string[];
   after?: string | null;
+  /** Its one turnover falls on its first day: "starts on …, with no day before it". */
+  starts?: boolean;
 }
 
 /** "5 weeks", from the horizon the label is decided by. */
@@ -168,15 +170,22 @@ const HORIZON_WORDS = TURNOVER_HORIZON_DAYS % 7 === 0 ? `${TURNOVER_HORIZON_DAYS
  * stay with the READINGS, never with a date — a reading spans a date by its
  * own days, whether or not its market turned over then: "the comparisons span
  * the market-wide turnover of 8 Oct; those in US and Spain also span that of
- * 10 Oct". Null when none is labelled.
+ * 10 Oct". A reading whose one turnover falls on its first day (`starts`)
+ * "starts on the market-wide turnover of 8 Oct, with no day before it": it
+ * spans the date, but has no "before" half to read. Null when none is
+ * labelled.
  */
 export function turnoverText(spans: readonly TurnoverReading[], shown = spans.length, subject: TurnoverSubject = COMPARISON): string | null {
-  type Kind = "span" | "after";
-  // The dates by the readings they label (null: every reading shown), per kind: spans first, then "after"; within each, that group first, then by date.
+  type Kind = "span" | "start" | "after";
+  // A reading whose one turnover is its first day "starts on" it: it has no day before it, so no "before" half to read.
+  const starts = (s: TurnoverReading) => !!s.starts && s.dates.length === 1;
+  const datesOf = (s: TurnoverReading, kind: Kind) =>
+    kind === "span" ? (starts(s) ? [] : new Set(s.dates)) : kind === "start" ? (starts(s) ? s.dates : []) : s.after ? [s.after] : [];
+  // The dates by the readings they label (null: every reading shown), per kind: spans first, then starts, then "after"; within each, that group first, then by date.
   const groups = new Map<string, { kind: Kind; who: string[] | null; dates: string[] }>();
-  for (const kind of ["span", "after"] as const) {
+  for (const kind of ["span", "start", "after"] as const) {
     const byDate = new Map<string, string[]>();
-    for (const s of spans) for (const d of kind === "span" ? new Set(s.dates) : s.after ? [s.after] : []) byDate.set(d, [...(byDate.get(d) ?? []), s.who]);
+    for (const s of spans) for (const d of datesOf(s, kind)) byDate.set(d, [...(byDate.get(d) ?? []), s.who]);
     for (const d of [...byDate.keys()].sort()) {
       const who = byDate.get(d)!.length >= shown ? null : byDate.get(d)!;
       const key = `${kind}\n${who?.join("\n") ?? ""}`;
@@ -186,18 +195,20 @@ export function turnoverText(spans: readonly TurnoverReading[], shown = spans.le
   if (!groups.size) return null;
   const [first, ...rest] = [...groups.values()].sort((a, b) => Number(!!a.who) - Number(!!b.who));
   const many = (who: string[] | null) => (who?.length ?? shown) > 1;
-  const verb = (g: { kind: Kind; who: string[] | null }) => (g.kind === "span" ? (many(g.who) ? "span" : "spans") : many(g.who) ? "include days within" : "includes days within");
-  const rel = (kind: Kind) => (kind === "span" ? "" : `${HORIZON_WORDS} after `);
+  const verb = (g: { kind: Kind; who: string[] | null }) =>
+    g.kind === "span" ? (many(g.who) ? "span" : "spans") : g.kind === "start" ? (many(g.who) ? "start on" : "starts on") : many(g.who) ? "include days within" : "includes days within";
+  const rel = (kind: Kind) => (kind === "after" ? `${HORIZON_WORDS} after ` : "");
+  const tail = (kind: Kind) => (kind === "start" ? ", with no day before it" : "");
   const days = (dates: string[]) => andList(dates.map(dayMonthLabel));
   const named = new Set(first.who ?? spans.map((s) => s.who));
   const lead = [subject[many(first.who) ? 1 : 0], first.who && `in ${andList(first.who)}`, verb(first)].filter(Boolean).join(" ");
-  const clauses = [`${lead} ${rel(first.kind)}the market-wide ${first.dates.length > 1 ? "turnovers" : "turnover"} of ${days(first.dates)}`];
+  const clauses = [`${lead} ${rel(first.kind)}the market-wide ${first.dates.length > 1 ? "turnovers" : "turnover"} of ${days(first.dates)}${tail(first.kind)}`];
   for (const g of rest) {
     const who = g.who!;
     // A reading named already spans another date too ("also"); a reading after a turnover spans none, so is never named twice.
     const also = g.kind === "span" && who.every((w) => named.has(w)) ? " also" : "";
     for (const w of who) named.add(w);
-    clauses.push(`${many(who) ? "those" : "the one"} in ${andList(who)}${also} ${verb(g)} ${rel(g.kind)}${g.dates.length > 1 ? "those" : "that"} of ${days(g.dates)}`);
+    clauses.push(`${many(who) ? "those" : "the one"} in ${andList(who)}${also} ${verb(g)} ${rel(g.kind)}${g.dates.length > 1 ? "those" : "that"} of ${days(g.dates)}${tail(g.kind)}`);
   }
   return clauses.join("; ");
 }

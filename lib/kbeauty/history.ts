@@ -135,6 +135,13 @@ export interface TurnoverLabel {
   dates: string[];
   /** Spanning none: the latest turnover before its first day, when that day is within TURNOVER_HORIZON_DAYS of it; else null. */
   after: string | null;
+  /**
+   * Set when the one turnover it spans falls on the first day of its earliest
+   * window: no day of the reading is before it, so it has no "before" half
+   * (Who holds' 8–14 Oct against 15–21 Oct). A day-over-day pair never sets it
+   * (`brandsTurnovers`: its first day is the prior read, before its span).
+   */
+  starts?: true;
 }
 
 /** A reading no turnover labels. */
@@ -180,7 +187,7 @@ export function spansTurnover(windows: readonly DateSpan[], events: readonly Mar
   const to = ws.map((w) => w.to).sort().at(-1)!;
   const dates = [...new Set(events.map((e) => e.date))].sort();
   const spanned = dates.filter((d) => from <= d && d <= to);
-  if (spanned.length) return { dates: spanned, after: null };
+  if (spanned.length) return spanned.length === 1 && spanned[0] === from ? { dates: spanned, after: null, starts: true } : { dates: spanned, after: null };
   const before = dates.filter((d) => d < from).at(-1);
   return { dates: [], after: before && from <= isoPlus(before, TURNOVER_HORIZON_DAYS) ? before : null };
 }

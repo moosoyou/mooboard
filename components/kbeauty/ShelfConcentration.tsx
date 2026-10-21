@@ -216,12 +216,13 @@ function Buyable({ l, onSelect, card = false }: { l: LaneConcentration; onSelect
 
 function TopOwner({ l, card = false }: { l: LaneConcentration; card?: boolean }) {
   const t = l.top;
-  if (!t) return <span className="text-text-faint">no K-brand charted</span>;
+  // Fewer than 4 days read: no owner is named, as on the Overview; the cell is blank (the Reference says why).
+  if (!t) return l.topUnnamed ? null : <span className="text-text-faint">no K-brand charted</span>;
   const tone = ownerTone(t);
   const pct = (x: number | null | undefined) => (x == null ? "" : `${Math.round(x * 100)}%`);
   // The 7 days before are shown (tick and words) only with a change that passes the gates.
   const prior = l.change.delta != null ? l.prior : null;
-  const second = l.second ? ` Second: ${l.second.name}, ${pct(l.second.share)} (${l.second.meanSlots.toFixed(1)} a day).` : "";
+  const second = l.second ? ` Second: ${l.second.name}, ${pct(l.second.share)} (${atLeast(l.second.meanSlots, 1)} a day).` : "";
   const label = `${t.name}: ${pct(t.share)} of attributed K-brand slot-days (not a share of sales), ${atLeast(t.meanSlots, 1)} of ${atLeast(t.meanK, 1)} a day over ${spanText(l.window.from, l.window.to)}${prior ? `; ${pct(prior.share)} over ${spanText(l.priorWindow.from, l.priorWindow.to)}` : ""}.${second}`;
   return (
     <div title={label} className="min-w-0">
@@ -261,13 +262,13 @@ function Change({ l }: { l: LaneConcentration }) {
   );
 }
 
-/** "12 of 18" of today's listings first charted 30 or more days earlier; blank while the market is too newly collected. */
+/** "12 of ≥18" of today's listings first charted 30 or more days earlier — today's attributed listings, a floor; blank while the market is too newly collected. */
 function Incumbency({ l }: { l: LaneConcentration }) {
   const i = l.incumbency;
   if (i.state !== "ok") return null;
   return (
     <span className="num text-label text-text">
-      {i.charted} of {i.of}
+      {i.charted} of {atLeast(i.of)}
     </span>
   );
 }

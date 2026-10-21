@@ -988,14 +988,26 @@ describe("channel materiality is declared, never inferred", () => {
   it("a note never reads a slot as demand or sales (the agreed Amazon framing, 21 Oct 2026)", () => {
     // Cosmax's note called a customer's slots "a demand read", Genic's a Biodance slot "demand for its owner": a slot is a
     // place in Amazon's ranking, never demand, sales or market share.
-    const SALES_READ = /\bdemand\b|\bbest[- ]selling\b|\bsells? most\b|\bmarket share\b|\bsales growth\b/i;
+    // "A real read" (Dongkook), "slots read … the business" (Amorepacific, LG H&H) and "a customer's shelf move" (four ODMs) framed a
+    // slot as a reading of the business or a customer's revenue.
+    const SALES_READ = /\bdemand\b|\bbest[- ]selling\b|\bsells? most\b|\bmarket share\b|\bsales growth\b|\breal read\b|\bshelf move\b|\bslots read\b/i;
     for (const c of KBEAUTY_COMPANIES) {
       if (c.channelNote) expect(c.channelNote, c.nameEn).not.toMatch(SALES_READ);
       for (const b of c.brands) if (b.note) expect(b.note, `${c.nameEn} · ${b.brand}`).not.toMatch(SALES_READ);
     }
     expect(KBEAUTY_COMPANIES.find((c) => c.id === "cosmax")!.channelNote).toBe(
       "An ODM earns manufacturing margin on its customers' products. A customer's Amazon slots are places in Amazon's ranking, not sales, and never revenue for this ticker.",
+    );    for (const c of KBEAUTY_COMPANIES.filter((x) => x.tier === "odm_oem")) expect(c.channelNote, c.nameEn).toMatch(/places? in Amazon's ranking[^.]*not sales/);
+  });
+
+  it("CJ Olive Young's note no longer says the shelf cannot see it: its house brand BIOHEAL BOH is attributed (2026-10-21)", () => {
+    const cj = KBEAUTY_COMPANIES.find((c) => c.id === "cj-olive-young")!;
+    expect(cj.brands.some((b) => b.brand === "BIOHEAL BOH")).toBe(true);
+    expect(cj.channelMateriality).toBe("not_applicable");
+    expect(cj.channelNote).toBe(
+      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business is its own stores, not Amazon: its house brands can hold Amazon slots, but those are places in Amazon's ranking, not sales, and a small side of the retailer. Here so the board can say that out loud rather than leaving the retail tier empty.",
     );
+    expect(cj.channelNote).not.toMatch(/cannot see/);
   });
 
   it("a channel note naming a brand whose link to the company is reported, not disclosed, says so", () => {

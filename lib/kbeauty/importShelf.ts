@@ -53,6 +53,15 @@ export { IMPORT_AMAZON_STORES };
  */
 export const AMAZON_ROW_LABEL = "Amazon top 100 · K-brands, wherever made (the board's own daily read)";
 
+/**
+ * The page's own words on the Amazon rows (framing points 1–2), in the lede
+ * where every block's import shares are introduced: a page about shares is
+ * where a slot is likeliest to be read as one, and a coloured slot change as
+ * demand behind Korea's import share.
+ */
+export const AMAZON_ROWS_NOTE =
+  "The Amazon rows count K-brands, wherever made. A slot there is a listing in Amazon's ranking, not units, revenue or market share, and a change in slots can come from other listings slowing: it does not show that K-brands sold more.";
+
 export interface AmazonLine {
   market: string;
   /** "Amazon Germany". */

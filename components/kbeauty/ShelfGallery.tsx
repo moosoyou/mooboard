@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { diffShelf, floorLines, marketWideTurnover, type ShelfCapture, type ShelfRow } from "@/lib/kbeauty/shelf";
-import { RATINGS_TITLE, atLeast, snapshotLine } from "@/lib/kbeauty/amazonTerms";
+import { MOVE_SHORT, RATINGS_TITLE, atLeast, snapshotLine } from "@/lib/kbeauty/amazonTerms";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
@@ -169,9 +169,9 @@ export function ShelfGallery({
           <h3 className="text-label font-semibold uppercase tracking-wider text-text-dim">
             Brands charting
           </h3>
-          {/* Floors (≥): a listing is one ASIN on one marketplace, so the total counts each store's list. */}
+          {/* Floors (≥): a listing is one ASIN on one marketplace, so the total counts each market's list. "List" is the category (Beauty); the markets are its lanes. */}
           <p className="mt-0.5 text-label text-text-faint">
-            {atLeast(roster.length)} K-brands · {atLeast(all.length)} listings on {markets.length} {markets.length === 1 ? "list" : "lists"}
+            {atLeast(roster.length)} K-brands · {atLeast(all.length)} listings in {markets.length} {markets.length === 1 ? "market" : "markets"}
           </p>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -179,11 +179,14 @@ export function ShelfGallery({
             type="button"
             onClick={() => setBrand(null)}
             aria-current={brand === null ? "true" : undefined}
-            className={`flex w-full items-baseline gap-2 border-b border-border/30 px-3 py-1.5 text-left ${brand === null ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
+            className={`flex w-full items-baseline gap-2 border-b border-border/30 px-3 py-1.5 text-left max-[359px]:gap-1 max-[359px]:pr-2 ${brand === null ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
           >
             <span className="flex-1 text-data font-semibold text-text">All brands</span>
-            {/* Faint falls under 4.5:1 on the selected row's panel-2: dim there. */}
-            <span className={`num text-data ${brand === null ? "text-text-dim" : "text-text-faint"}`}>{atLeast(all.length)}</span>
+            {/* Faint falls under 4.5:1 on the selected row's panel-2: dim there. The floor mark small, as on each brand's row. */}
+            <span className={`num shrink-0 text-data ${brand === null ? "text-text-dim" : "text-text-faint"}`}>
+              {all.length > 0 && <span className="text-micro">≥</span>}
+              {all.length}
+            </span>
           </button>
           {roster.map((r) => {
             const { ticker } = exposureOf(r.res);
@@ -194,10 +197,12 @@ export function ShelfGallery({
                 type="button"
                 onClick={() => setBrand(r.brand)}
                 aria-current={active ? "true" : undefined}
-                className={`flex w-full items-start gap-2 border-b border-border/30 px-3 py-1.5 text-left ${active ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
+                // Under 360px a tighter gap and right edge, so a one-word name ("medicube", "numbuzin") fits beside its floored count.
+                className={`flex w-full items-start gap-2 border-b border-border/30 px-3 py-1.5 text-left max-[359px]:gap-1 max-[359px]:pr-2 ${active ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-data font-semibold text-text">
+                  {/* Two lines before an ellipsis: at 320px the floor mark beside the count cut "medicube" to "medic…". */}
+                  <span className="line-clamp-2 block break-words text-data font-semibold text-text">
                     {r.brand}
                   </span>
                   <span className="mt-px flex flex-wrap items-baseline gap-1 text-meta">
@@ -222,7 +227,11 @@ export function ShelfGallery({
                     <span className="num text-text-faint">best #{r.best}</span>
                   </span>
                 </span>
-                <span className="num shrink-0 text-sm font-semibold text-text">≥{r.total}</span>
+                {/* The floor mark light and small, so the count column stays narrow; the header's "≥ K-brands · ≥ listings" says it too. */}
+                <span className="num shrink-0 text-sm font-semibold text-text">
+                  <span className="text-micro font-normal text-text-faint">≥</span>
+                  {r.total}
+                </span>
               </button>
             );
           })}
@@ -317,8 +326,11 @@ export function ShelfGallery({
             const line = floorLines((brand ? shown.map((g) => g.market) : [market]).filter((m) => perMarket[m]).map((m) => perMarket[m].coverage));
             return line ? <p className="mt-1 text-label text-text-dim">{line}</p> : null;
           })()}
-          {/* Framing point 3: one read is a snapshot; the track record is History's. */}
-          <p className="mt-1 text-label text-text-faint">{snapshotLine(readTimeOf(SHELF_NODE))}</p>
+          {/* Framing point 3: one read is a snapshot; the track record is History's. Point 2 where rows carry a coloured move. */}
+          <p className="mt-1 text-label text-text-faint">
+            {snapshotLine(readTimeOf(SHELF_NODE))}
+            {priors && Object.keys(priors).length > 0 && ` ${MOVE_SHORT}`}
+          </p>
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto">

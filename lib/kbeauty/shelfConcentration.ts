@@ -1,4 +1,4 @@
-import { coverageSpan, spansTurnover, type ShelfHistory, type TurnoverLabel } from "./history";
+import { WINDOW_OK_DAYS, coverageSpan, spansTurnover, type ShelfHistory, type TurnoverLabel } from "./history";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKETS } from "./marketplaces";
 import { nodeByKey } from "./nodes";
@@ -30,6 +30,12 @@ import { nodeShortLabel } from "./companyShelf";
  * apart: at least WINDOW_OK_DAYS read in each, no continuity break between,
  * bare-slot means within BARE_TOLERANCE, and "not collected" where the bank
  * does not reach. Never pooled across markets or ladders.
+ *
+ * TOP OWNER. Named only where the window has at least WINDOW_OK_DAYS read,
+ * the Overview's own gate (`largestOwner`): the two surfaces print the same
+ * dated window, so one cannot name an owner the other withholds. On fewer the
+ * cell is blank (`topUnnamed`), never "no K-brand charted"; the Reference
+ * lists it among what the board leaves out.
  *
  * FLOORS. A bare (untitled) slot could be any brand, so every count is a
  * floor while one exists, and says so ("≥"). The top owner may be private:
@@ -80,6 +86,8 @@ export interface LaneConcentration {
   /** Owners that can be bought today and charted in the window — the blue chips. */
   tradableOwners: { id: string; name: string; ticker?: string }[];
   top: OwnerShare | null;
+  /** An owner held K-brand slots, but the window had fewer than WINDOW_OK_DAYS read: none is named (`top` null). */
+  topUnnamed: boolean;
   /** Owners with exactly as many slot-days as `top`: a tie, said as one. */
   tiedWith: { id: string; name: string }[];
   /** The runner-up's share — tooltip only. */
@@ -157,12 +165,14 @@ export function laneConcentration(h: ShelfHistory, market: string): LaneConcentr
   const thenAll = w.then.days ? ownerShares(days, w.then.from, w.then.to, h.owners) : [];
   // Across a tie, the owner both windows share is named (topPair): the alphabet is not a reading.
   const pair = topPair(nowAll, thenAll);
-  const top = pair.now;
+  // The Overview's gate (largestOwner): no owner is named over fewer than WINDOW_OK_DAYS days read.
+  const topUnnamed = !!pair.now && w.now.days < WINDOW_OK_DAYS;
+  const top = topUnnamed ? null : pair.now;
   const prior = top ? (thenAll.find((o) => o.id === top.id) ?? null) : null;
 
   let change: LaneConcentration["change"];
   if (!top || w.why) {
-    change = { delta: null, sharePp: null, direction: null, why: w.why ?? "thin", detail: w.detail ?? "no owner charted", caution: w.why ? w.caution : false };
+    change = { delta: null, sharePp: null, direction: null, why: w.why ?? "thin", detail: w.detail ?? (topUnnamed ? "no owner named" : "no owner charted"), caution: w.why ? w.caution : false };
   } else {
     // Absent over the prior window is a share of zero, read on the same gates.
     const thenK = days.filter((d) => d.date >= w.then.from && d.date <= w.then.to).reduce((a, d) => a + d.k, 0);
@@ -217,8 +227,9 @@ export function laneConcentration(h: ShelfHistory, market: string): LaneConcentr
     },
     tradableOwners: [...tradableOwners.values()],
     top,
-    tiedWith: pair.tiedWith.map((o) => ({ id: o.id, name: o.name })),
-    second: nowAll.find((o) => o.id !== top?.id) ?? null,
+    topUnnamed,
+    tiedWith: top ? pair.tiedWith.map((o) => ({ id: o.id, name: o.name })) : [],
+    second: top ? (nowAll.find((o) => o.id !== top.id) ?? null) : null,
     prior,
     change,
     turnovers: spansTurnover([w.now, w.then], h.marketEvents, market),

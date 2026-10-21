@@ -27,7 +27,7 @@
 
 /** Point 1, for the Reference: the rank and how the board reads it. */
 export const RANK_DEFINITION =
-  "A rank is Amazon's own relative ranking of a listing within one category on one marketplace, recalculated about hourly from its sales, with recent sales weighted more; Amazon publishes no formula. The board reads each list once a day, so a listing can enter and leave the top 100 between reads.";
+  "A rank is Amazon's own relative ranking of a listing within one category on one marketplace, recalculated about hourly from its sales, with recent sales weighted more; Amazon publishes no formula. Because the board reads each list once a day, a listing can enter and leave the top 100 between reads.";
 
 /** Points 1–3, for the Reference: what a slot is, snapshot against track record, and what a change in slots can come from. */
 export const SLOT_DEFINITION =
@@ -40,6 +40,9 @@ export const RANK_SHORT =
 /** Points 1–2 for a rank MOVE between two daily reads (Movement, the Overview's Brands tile). */
 export const MOVE_CAVEAT =
   "A rank is Amazon's own relative ranking, recalculated about hourly from sales and read here once a day: a climb can come from the listing gaining or from others slowing, and is not units, revenue or market share.";
+
+/** Point 2 for a listing's move, after `snapshotLine` has said what a rank and a read are (Shelf · Today's coloured ▲/▼, new and re-entries). */
+export const MOVE_SHORT = "A climb or an entry can come from the listing gaining or from others slowing, and is not units, revenue or market share.";
 
 /** Point 2 in one sentence, for a limit line beside a coloured slot change. */
 export const SLOT_CHANGE_CAVEAT = "A change in K-brand slots can come from K listings climbing or from other listings slowing; it does not show that K-brands sold more.";

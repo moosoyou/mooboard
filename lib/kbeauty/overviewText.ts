@@ -244,10 +244,10 @@ function shelfTextCore(markets: ShelfMarketRead[]): ReadsAs | null {
   // A count is always a floor (≥), and one read is one day's snapshot; the track record is in Shelf · History.
   let text =
     read.length === 1
-      ? `K-brands held ${atLeast(lo)} of the Amazon Beauty top 100 in ${read[0].label} on the latest read (one day's snapshot).`
+      ? `K-brands held ${atLeast(lo)} of the Amazon Best Sellers Beauty top 100 in ${read[0].label} on the latest read (one day's snapshot).`
       : lo === hi
-        ? `K-brands held ${atLeast(lo)} of the Amazon Beauty top 100 in each of ${read.length} marketplaces on each one's latest read (one day's snapshot).`
-        : `K-brands held ${atLeast(lo)} (${at(lo)}) to ${atLeast(hi)} (${at(hi)}) of the Amazon Beauty top 100 on each market's latest read (one day's snapshot).`;
+        ? `K-brands held ${atLeast(lo)} of the Amazon Best Sellers Beauty top 100 in each of ${read.length} marketplaces on each one's latest read (one day's snapshot).`
+        : `K-brands held ${atLeast(lo)} (${at(lo)}) to ${atLeast(hi)} (${at(hi)}) of the Amazon Best Sellers Beauty top 100 on each market's latest read (one day's snapshot).`;
 
   const d = (m: ShelfMarketRead) => m.change.delta;
   const rose = read.filter((m) => d(m) != null && d(m)! >= FLAT_SLOTS);
@@ -368,7 +368,7 @@ function odmClause(cmp: CompanyGroupEntry[]): string {
 
 /** The section's one line: what the two facts are, and that neither is read against the other. */
 export const EXPORTS_SHELF_LEDE =
-  "Two facts per market, each with its own dates: Korea's cosmetics exports there (Korea Customs, published about 15 days after each month ends) and K-brands' slots in its Amazon Best Sellers Beauty top 100 (read once a day). The two windows differ in length and timing, and neither is read against the other: exports are shipments, and a change in slots can come from other listings slowing, so neither is K-brand sales.";
+  "Two facts per market, each with its own dates: Korea's cosmetics exports there (Korea Customs, published about 15 days after each month ends) and K-brands' slots in its Amazon Best Sellers Beauty top 100 (read once a day). The two windows differ in length and timing, and neither is read against the other: exports are shipments and slots are listings in Amazon's ranking, so neither is K-brand sales; a change in slots can also come from other listings slowing.";
 
 /** "Jun–Aug 2026", "Nov 2025–Jan 2026" — three months to `end`. */
 function threeMonths(end: Period): string {

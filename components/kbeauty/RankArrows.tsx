@@ -12,7 +12,7 @@ import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import { SHELF_NODE } from "@/lib/kbeauty/overview";
 import { ownPairTurnover } from "@/lib/kbeauty/overviewText";
 import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
-import { MOVE_CAVEAT } from "@/lib/kbeauty/amazonTerms";
+import { MOVE_CAVEAT, atLeast } from "@/lib/kbeauty/amazonTerms";
 import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 
 /**
@@ -190,8 +190,9 @@ export function RankArrows({
           <h3 className="text-label font-semibold uppercase tracking-wider text-text-dim">
             Brands moving
           </h3>
+          {/* Floors (≥), as Today's rail: K-brands and their listings' moves, untitled slots never counted. */}
           <p className="mt-0.5 text-label text-text-faint">
-            {roster.length} brands · {moves.filter((m) => m.kind !== "flat").length} moves
+            {atLeast(roster.length)} K-brands · {atLeast(moves.filter((m) => m.kind !== "flat").length)} moves
           </p>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -204,7 +205,7 @@ export function RankArrows({
             <span className="flex-1 text-data font-semibold text-text">All brands</span>
             {/* Faint falls under 4.5:1 on the selected row's panel-2: dim there. */}
             <span className={`num text-data ${brand === null ? "text-text-dim" : "text-text-faint"}`}>
-              {moves.filter((m) => m.kind !== "flat").length}
+              {atLeast(moves.filter((m) => m.kind !== "flat").length)}
             </span>
           </button>
           {roster.map((r) => {

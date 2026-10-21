@@ -193,8 +193,6 @@ export const MATCHER_CORPUS: readonly CorpusRow[] = [
   ["JP","B0CL6LL1Q8","2026-10-07",{"beauty/face":10},"ナンバーズイン(numbuzin) シートマスク 5番 白玉グルタチオンCふりかけマスク 4枚入り フェイスパック フェイスマスク パック 韓国コスメ 韓国スキンケア"],
   ["JP","B0CLXNBVBL","2026-10-07",{"beauty/face":10},"ANUA(アヌア)レチノール0.3ナイアシンセラム30ml レチノール美容液 毛穴 水分保湿 スキンケア 韓国美容液 韓国コスメ 【公式・正規品】"],
   ["JP","B0CP7SY6MC","2026-10-03",{"beauty/makeup":3},"rom&nd GLASTING COLOR GLOSS グラスティングカラーグロス (01 ピオニーバレエ)"],
-  // Added 2026-10-21 with BIOHEAL BOH's Japanese name (バイオヒールボ): a near miss on the 2026-10-07 export (no mapped name in the title as the map then stood), its slot-days to that date read from the same kb_slot.
-  ["JP","B0D82F2CXR","2026-10-07",{"beauty":2,"beauty/face":10},"バイオヒールボ(BOH)プロバイオダーム 3Dリフティング クリーム 50mL タンタンクリーム | 高保湿,ハリ,弾力,リフトアップ,エイジングケア,ペプチド,フェイスクリーム"],
   ["JP","B0DCGDL4LZ","2026-10-07",{"beauty":10,"beauty/face":10},"ANUA(アヌア) アゼライン酸15 インテンスカーミングセラム 30ml 美容液 スキンケア【公式・正規品】 | アゼライン酸高濃度美容液 毛穴 皮脂トラブルケア シカセラム 角質ケア テカり 油分 油水分バランス オイリー肌 混合肌 ゆらぎ肌 azelaic acid serum cica"],
   ["JP","B0DHL3169M","2026-10-07",{"beauty/face":10,"beauty":3},"ANUA(アヌア) PDRNヒアルロン酸カプセル100セラム30ml 美容液 スキンケア【公式・正規品】 | スマートカプセル処方 水光セラム 導入美容液 うるおい 保湿 ハリ 水光肌 キメ 水分 ツヤ肌 コラーゲン インナードライ肌 乾燥肌 混合肌 pdrn hyaluronic acid serum"],
   ["JP","B0DJG4L23Z","2026-10-06",{"beauty/makeup":5},"fwee(フィー) 3Dボリューミング グロス 1個 70% ヌード バニラ"],

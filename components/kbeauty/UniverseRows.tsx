@@ -73,7 +73,7 @@ export const MATERIALITY: Record<ChannelMateriality, { label: string; cls: strin
   minor: {
     label: "shelf minor",
     cls: "border-border text-text-dim",
-    title: "Amazon is real but small for this company — a shelf move is not a P&L move.",
+    title: "Amazon is a real but small channel for this company; its slots are places in Amazon's ranking, not a read of its results.",
   },
   not_applicable: {
     label: "not this channel",

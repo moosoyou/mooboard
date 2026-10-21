@@ -2,6 +2,7 @@ import { andList, stop, type ConcentrationRows } from "./companiesView";
 import type { CompanyKind } from "./companyDrivers";
 import { COMPANY_SHELF_NODES, largestLane, nodeShortLabel, type CompanyShelfRead, type LaneRead } from "./companyShelf";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
+import { atLeast } from "./amazonTerms";
 import { INCUMBENCY_DAYS, type LaneConcentration } from "./shelfConcentration";
 import { formatPct, formatPp, formatTonnes, formatUsd } from "./tradeFormat";
 import { markText } from "./tradeNotes";
@@ -80,9 +81,11 @@ export const COMPANY_SHELF_NOTES: Record<string, string> = {
     "Innisfree and Etude belong to Amorepacific Holdings (002790.KS) and are not counted here, although some of their overseas sales run through Amorepacific's subsidiaries and sit in its revenue lines.",
 };
 
+/** "≥29 medicube listings", "≥3 listings of 2 brands": a count of attributed listings, so a floor (≥), as the lane's table prints it. */
 function listingsPhrase(l: LaneRead): string {
   const n = l.listings;
-  return l.brands.length === 1 ? `${plural(n, `${l.brands[0]} listing`)}` : `${plural(n, "listing")} of ${l.brands.length} brands`;
+  const listings = n === 1 ? "listing" : "listings";
+  return l.brands.length === 1 ? `${atLeast(n)} ${l.brands[0]} ${listings}` : `${atLeast(n)} ${listings} of ${l.brands.length} brands`;
 }
 
 function topListingClause(l: LaneRead): string {
@@ -90,8 +93,8 @@ function topListingClause(l: LaneRead): string {
   if (!t) return "";
   if (t.single) return "; all of it was one listing";
   return t.bound
-    ? `; its top listing was ≤${pct0(t.share)} of its rank-weighted presence`
-    : `; its top listing was ${pct0(t.share)} of its rank-weighted presence among titled listings`;
+    ? `; its top listing was ≤${pct0(t.share)} of its rank-weighted slot-days`
+    : `; its top listing was ${pct0(t.share)} of its rank-weighted slot-days among titled listings`;
 }
 
 /** "the last 30 days", or a shorter lane's own span: "20 Sep – 5 Oct". */
@@ -262,15 +265,18 @@ export function laneConcentrationText(l: LaneConcentration): SignalText {
   const limit = SHELF_CONCENTRATION_LIMIT;
   const where = `On Amazon ${l.marketLabel} · ${l.nodeLabel}`;
   if (l.state === "held") return { text: `${where}: ${plural(l.observed, "banked day")} — shown from ${MIN_HISTORY_DAYS}.`, limit };
-  if (!l.top || l.counts.brands == null) return { text: `${where}: no K-brand charted in the 7 days to ${l.latest ? dayMonthLabel(l.latest) : "the newest read"}.`, limit };
-  // Every K count is a floor (amazonTerms), whether or not a slot was untitled.
-  const ge = "at least ";
+  if (l.counts.brands == null || (!l.top && !l.topUnnamed)) return { text: `${where}: no K-brand charted in the 7 days to ${l.latest ? dayMonthLabel(l.latest) : "the newest read"}.`, limit };
+  // Every K count is a floor (amazonTerms), whether or not a slot was untitled — marked ≥ as the visible cells are; a zero prints bare.
+  const ge = (x: number) => (x > 0 ? `≥${median1(x)}` : median1(x));
+  const counts = `${where}, ${ge(l.counts.brands)} K-brands from ${ge(l.counts.owners ?? 0)} owners charted on the median read day of the 7 days to ${dayMonthLabel(l.window.to)}`;
+  // Fewer than 4 days read: no owner named (shelfConcentration's TOP OWNER), so the sentence stops at the counts.
+  if (!l.top) return { text: `${counts}.`, limit };
   let text =
-    `${where}, ${ge}${median1(l.counts.brands)} K-brands from ${ge}${median1(l.counts.owners ?? 0)} owners charted on the median read day of the 7 days to ${dayMonthLabel(l.window.to)}; ` +
+    `${counts}; ` +
     (l.tiedWith.length
-      ? `${andList([l.top.name, ...l.tiedWith.map((o) => o.name)])} tied for the most K-brand slots, ${l.top.meanSlots.toFixed(1)} of ${l.top.meanK.toFixed(1)} a day each (${pct0(l.top.share ?? 0)} each).`
-      : `${l.top.name} held the most K-brand slots, ${l.top.meanSlots.toFixed(1)} of ${l.top.meanK.toFixed(1)} a day (${pct0(l.top.share ?? 0)}).`);
-  if (l.incumbency.state === "ok") text += ` ${l.incumbency.charted} of ${l.incumbency.of} listings on the latest read first charted ${INCUMBENCY_DAYS} or more days earlier.`;
+      ? `${andList([l.top.name, ...l.tiedWith.map((o) => o.name)])} tied for the most K-brand slots, ${atLeast(l.top.meanSlots, 1)} of ${atLeast(l.top.meanK, 1)} a day each (${pct0(l.top.share ?? 0)} each).`
+      : `${l.top.name} held the most K-brand slots, ${atLeast(l.top.meanSlots, 1)} of ${atLeast(l.top.meanK, 1)} a day (${pct0(l.top.share ?? 0)}).`);
+  if (l.incumbency.state === "ok") text += ` ${l.incumbency.charted} of ${atLeast(l.incumbency.of)} listings on the latest read first charted ${INCUMBENCY_DAYS} or more days earlier.`;
   return { text, limit };
 }
 

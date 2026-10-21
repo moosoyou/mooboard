@@ -81,7 +81,7 @@ export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
   // and the one reference.test.ts pins, to the merge day.
   {
     on: "2026-10-21",
-    what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), the only name its Amazon.co.jp listing is titled by, and reworded the Cosmax, Genic, Hugel and Dongkook Pharmaceutical notes so that no Amazon slot reads as demand or revenue",
+    what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), by which its Amazon.co.jp listing is titled (in Latin only as 'BOH', too short to match), and reworded CJ Olive Young's note, which said the Amazon shelf cannot see it, and the notes of Amorepacific, LG H&H, Hugel, Dongkook Pharmaceutical and six ODMs, so that no Amazon slot reads as demand, sales or revenue",
   },
 ];
 
@@ -294,7 +294,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // group's": on the opco's profile "the group" read as the holdco.
     channelNote:
       "About half of its revenue is booked in Korea (domestic 39%; duty-free and cross-border 13%), through " +
-      "channels this shelf cannot see: its Amazon slots read one part of the business, not the whole of it.",
+      "channels this shelf cannot see: its Amazon slots show one channel of the business, and are places in Amazon's ranking, not sales.",
     reviewBy: "2026-12-31",
     brands: [
       { brand: "Laneige", brandJa: "ラネージュ", brandKo: "라네즈", confidence: "verified", note: "Cosmetics division" },
@@ -467,8 +467,8 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelNote:
       "The Beauty segment (from FY2026 also holding Dr.Groot, Euthymol and Physiogel) is about half of its " +
       "revenue, beside household goods and beverages, and about two-thirds of its revenue is sold in Korea, " +
-      "duty-free included: its Amazon slots read a small part of the business, and the shelf is the wrong " +
-      "lens for this ticker.",
+      "duty-free included: its Amazon slots show a small part of the business, and are places in Amazon's " +
+      "ranking, not sales; the shelf is the wrong lens for this ticker.",
     brands: [
       {
         brand: "The History of Whoo",
@@ -1135,7 +1135,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelMateriality: "material",
     channelNote:
       "The cosmetics arm (Centellian 24) is about 30% of consolidated revenue (1Q26) and is expanding " +
-      "offline in Japan and the US; Amazon is one of its shelves, so the shelf is a real read here, unlike " +
+      "offline in Japan and the US; Amazon is one of its shelves, so the shelf is a relevant channel here, unlike " +
       "for most pharma issuers.",
     source: "https://www.dkpharm.co.kr/m/esg/esg_result3.php",
     revenueNote:
@@ -1438,7 +1438,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "odm_oem",
     confidence: "verified",
     channelMateriality: "not_applicable",
-    channelNote: "ODM — a customer's shelf move is not this company's revenue.",
+    channelNote: "ODM — a customer's Amazon slots are places in Amazon's ranking, not sales, and never this company's revenue.",
     parent: {
       companyId: "cosmecca",
       stakePct: 66.67,
@@ -1738,10 +1738,15 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "retailer",
     confidence: "verified",
     channelMateriality: "not_applicable",
+    // Until 2026-10-21 the note said "which is exactly why the Amazon shelf cannot see it": true while no slot was
+    // attributed, false once BIOHEAL BOH's Japanese name (below) put its house brand on Amazon Japan's lists. The
+    // label stays 'not this channel' — the retailer does not meaningfully sell on Amazon — and the note says why,
+    // with no shelf fact by hand: the profile reads where its brands held a slot live (shelfPresence.ts).
     channelNote:
       "Korea's dominant beauty retailer and the channel most private brands on this board sell " +
-      "through — which is exactly why the Amazon shelf cannot see it. Here so the board can say that " +
-      "out loud rather than leaving the retail tier empty.",
+      "through. Its business is its own stores, not Amazon: its house brands can hold Amazon slots, " +
+      "but those are places in Amazon's ranking, not sales, and a small side of the retailer. Here so " +
+      "the board can say that out loud rather than leaving the retail tier empty.",
     source: "https://corp.oliveyoung.com/ko/business/brand",
     revenueNote:
       "Unlisted; ~51% held by CJ Corp (001040.KS), which is the only listed door to it. Its private " +
@@ -2820,7 +2825,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "not_applicable",
     channelNote:
-      "Same as every ODM: a customer's shelf move is not this company's revenue.",
+      "Same as every ODM: a customer's Amazon slots are places in Amazon's ranking, not sales, and never this company's revenue.",
     brands: [],
   },
   {
@@ -2853,7 +2858,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "not_applicable",
     channelNote:
-      "ODM — a customer's shelf move is not this company's revenue.",
+      "ODM — a customer's Amazon slots are places in Amazon's ranking, not sales, and never this company's revenue.",
     brands: [],
   },
   {
@@ -2932,7 +2937,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "not_applicable",
     channelNote:
-      "ODM — a customer's shelf move is not this company's revenue.",
+      "ODM — a customer's Amazon slots are places in Amazon's ranking, not sales, and never this company's revenue.",
     brands: [],
   },
 

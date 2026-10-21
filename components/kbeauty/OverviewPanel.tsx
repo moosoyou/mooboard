@@ -820,7 +820,8 @@ function ShelfChangeCell({ m }: { m: Pick<ShelfMarketRead, "change" | "label" | 
   const dir = shelfDirection(c.delta)!;
   const turnover = turnoverText([{ who: m.label, ...m.turnovers }], 1, THIS_CHANGE);
   return (
-    <span className={MOVEMENT_TONE[dir].text} title={`${atLeast(c.now.k!, 1)} a day over ${daySpan(c.now)}, against ${atLeast(c.then.k!, 1)} over ${daySpan(c.then)}${turnover ? `; ${turnover}` : ""}`}>
+    // nowrap: at 320 "flat" and "(+0.1)" broke onto two lines.
+    <span className={`whitespace-nowrap ${MOVEMENT_TONE[dir].text}`} title={`${atLeast(c.now.k!, 1)} a day over ${daySpan(c.now)}, against ${atLeast(c.then.k!, 1)} over ${daySpan(c.then)}${turnover ? `; ${turnover}` : ""}`}>
       {slotChange(c.delta)}
     </span>
   );

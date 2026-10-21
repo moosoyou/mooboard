@@ -115,7 +115,7 @@ describe("a tie at the top", () => {
     expect(l.tiedWith).toEqual([{ id: "apr", name: "APR Corp" }]);
     expect(l.change.previousTop).toBeUndefined();
     expect(l.change.delta).toBe(0);
-    expect(laneConcentrationText(l).text).toMatch(/; The Founders and APR Corp tied for the most K-brand slots, 2\.0 of 6\.0 a day each \(33% each\)\./);
+    expect(laneConcentrationText(l).text).toMatch(/; The Founders and APR Corp tied for the most K-brand slots, ≥2\.0 of ≥6\.0 a day each \(33% each\)\./);
   });
 });
 

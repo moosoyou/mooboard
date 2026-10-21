@@ -158,7 +158,7 @@ function Lanes({ lanes }: { lanes: LaneRead[] }) {
             </th>
             <th scope="col" className="py-1 pr-2 font-semibold">
               Top listing
-              <span className="block font-normal normal-case tracking-normal">of rank-weighted presence</span>
+              <span className="block font-normal normal-case tracking-normal">of rank-weighted slot-days</span>
             </th>
             <th scope="col" className="py-1 pr-2 font-semibold">Top brand</th>
             <th scope="col" className="py-1 font-semibold">
@@ -209,7 +209,7 @@ function Lanes({ lanes }: { lanes: LaneRead[] }) {
               <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
                 <dt className="text-text-faint">Share of K-brand slots</dt>
                 <dd className="num text-text">
-                  {pct0(l.share)} {l.meanSlots != null && <span className="text-text-faint">· {atLeast(l.meanSlots, 1)} a day</span>}
+                  {pct0(l.share)} {l.meanSlots != null && <span className="whitespace-nowrap text-text-faint">· {atLeast(l.meanSlots, 1)} a day</span>}
                 </dd>
                 {l.change.delta != null && (
                   <>

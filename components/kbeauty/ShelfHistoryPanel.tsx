@@ -266,7 +266,7 @@ function Backdrop({ data }: { data: HistoryPayload }) {
           </span>
         )}
         <span>Top-30: K-brand slots in ranks 1–30, a floor too.</span>
-        <span>Prior 7 · last 7: K-brand slots a read, the mean over the 7 reads before the last 7 and over the last 7 reads, dated under each market — a count of reads, so the dates differ by market.</span>
+        <span>Prior 7 · last 7: K-brand slots a day, the mean over the 7 reads before the last 7 and over the last 7 reads, dated under each market — a count of reads, so the dates differ by market.</span>
         {/* Framing point 5: what "K-brand" means, once, where the counts are drawn. */}
         <span>K-brand: a brand in the board’s universe map, Korean-founded brands now owned abroad included (Erborian, L’Occitane Group).</span>
         {turnover && (
@@ -509,7 +509,7 @@ function Scorecard({ data, onSelect }: { data: HistoryPayload; nodeLabel: string
               <th className="px-2 py-1.5 font-semibold">Where · how much<small className="block font-normal normal-case tracking-normal">days present / days read · slots on latest day (≥ a floor)</small></th>
               <th className="px-2 py-1.5 font-semibold">How durable<small className="block font-normal normal-case tracking-normal">listings {DURABLE_LABEL} / titled listings · top-10 listing-days</small></th>
               <th className="px-2 py-1.5 font-semibold">How concentrated<small className="block font-normal normal-case tracking-normal">top listing’s bounded share of rank-weighted slot-days, main market</small></th>
-              <th className="px-2 py-1.5 font-semibold">Did it move<small className="block font-normal normal-case tracking-normal">slots a read (medians), last 7 reads vs the 7 before, main market</small></th>
+              <th className="px-2 py-1.5 font-semibold">Did it move<small className="block font-normal normal-case tracking-normal">slots a day (medians), last 7 reads vs the 7 before, main market</small></th>
               <th className="px-2 py-1.5 font-semibold">Who owns it</th>
             </tr>
           </thead>
@@ -577,7 +577,9 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
           <>
             {/* A ticker that belongs to a listed ANCESTOR is labelled as such —
                 otherwise the row reads as though this owner were the listed one. */}
+            {/* A space after "via CJ Corp": inline in a block cell, the ticker ran into the parent's name ("via CJ Corp001040.KS"). */}
             {o.viaName && <span className="text-label text-text-faint">via {o.viaName}</span>}
+            {o.viaName && " "}
             <button type="button" onClick={() => onSelect?.(o.ticker!)} className="num text-label text-tradable hover:underline">{o.ticker}</button>
           </>
         )}
@@ -668,7 +670,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
   const c = compareWindows(mk.series, mk.breaks);
   const bound = heroBoundEstablished(mk);
   // The section's header labels the main market's 7 vs 7 (Watch, Best rank); a picked market's stat carries its own clause.
-  const turnover = mk.marketplace !== main.marketplace ? turnoverText([{ who: "", ...sevenSevenTurnovers(data, mk.marketplace) }], 1, ["the 7 vs 7 reads", "the 7 vs 7 reads"]) : null;
+  const turnover = mk.marketplace !== main.marketplace ? turnoverText([{ who: "", ...sevenSevenTurnovers(data, mk.marketplace) }], 1, ["the 7 vs 7 comparison", "the 7 vs 7 comparisons"]) : null;
   const when = readWindowsText(mk.series.map((s) => s.date));
 
   return (
@@ -698,7 +700,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
       {/* Only the stats that pass their gates: a top listing's share only as an established bound, a 7-vs-7 only where comparable. */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Present" value={<>{mk.presenceDays}<small className="text-label font-normal text-text-faint"> / {mk.observed} days read</small></>} sub={`${label(mk.marketplace)}${lastRead ? ` · to ${nice(lastRead)}` : ""}`} />
-        <Stat label="Durable listings" value={<>{mk.durable}<small className="text-label font-normal text-text-faint"> / {mk.listingCount}</small></>} sub={`${DURABLE_LABEL} · ${mk.top10Days} top-10 days`} />
+        <Stat label="Durable listings" value={<>{mk.durable}<small className="text-label font-normal text-text-faint"> / {atLeast(mk.listingCount)}</small></>} sub={`${DURABLE_LABEL} · ${mk.top10Days} top-10 days`} />
         {mk.listingCount < 2 ? (
           <Stat label="Concentration" value={<>single<small className="text-label font-normal text-text-faint"> listing</small></>} sub={label(mk.marketplace)} />
         ) : (
@@ -733,7 +735,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
             market-wide turnover
           </span>
         )}
-        <span>count before title = days present (≥ means on the chart since the first read day)</span>
+        <span>count before title = days present (≥: on the list since the first read day, so possibly longer)</span>
         {mk.listingCount > rows.length && <span className="num">{rows.length} of {mk.listingCount} listings shown, by rank-weighted slot-days</span>}
       </p>
 
@@ -898,7 +900,7 @@ function Stamps({ data, nodeLabel }: { data: HistoryPayload; nodeLabel: string }
         <b className="font-medium text-text-dim">List</b> Amazon Best Sellers · {nodeLabel} · read once a day at {readTimeOf(data.node)} (each read a snapshot of a ranking Amazon recalculates about hourly) · {data.windowDays}-day window
       </span>
       <span><b className="font-medium text-text-dim">Outside the read</b> price, seller of record, coupons</span>
-      <span><b className="font-medium text-text-dim">Every figure</b> is arithmetic on raw ranks, attributed at read time against the live universe map</span>
+      <span><b className="font-medium text-text-dim">Every figure</b> is arithmetic on raw ranks, attributed against the live universe map each time the board is opened, so a map change re-attributes earlier reads (Reference › universe changes)</span>
     </p>
   );
 }

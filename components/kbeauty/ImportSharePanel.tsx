@@ -5,7 +5,7 @@ import { CHART_H, OTHER_DASH, chartLabel, hasImportChart, importChartLayout, oth
 import { AU_MONTHS_FROM, AU_QUARTERS_SHIPPED, AU_THRESHOLD, AU_THRESHOLD_BEFORE, AU_TOTAL_CHECK, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, NFDH_ATTRIBUTION, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_UNIT_VALUE_SHIFT } from "@/lib/kbeauty/importRules";
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { blockRows, hasWeightRow, listSep, type Phrase, type ShelfRead } from "@/lib/kbeauty/importRows";
-import { AMAZON_ROW_LABEL, amazonChange, amazonLevelParts } from "@/lib/kbeauty/importShelf";
+import { AMAZON_ROWS_NOTE, AMAZON_ROW_LABEL, amazonChange, amazonLevelParts } from "@/lib/kbeauty/importShelf";
 import { SHELF_LOOKBACK_DAYS, SHELF_NODE, SHELF_WINDOW_DAYS, shelfMarkets } from "@/lib/kbeauty/overview";
 import { MOVEMENT_TONE, movementText } from "@/lib/kbeauty/signal";
 import { addMonths, monthLabel } from "@/lib/kbeauty/tradePeriods";
@@ -81,7 +81,7 @@ function Board({ data, history }: { data: ImportPayload; history: ReturnType<typ
           Korea’s share of each importer’s make-up and skin-care imports, computed from that importer’s own trade statistics.
         </p>
         <p className="mt-1 max-w-[110ch] text-label text-text-dim">
-          Korean-origin goods: made in Korea, not necessarily a Korean brand; K-brands made abroad are not counted. The Amazon rows count K-brands, wherever made.
+          Korean-origin goods: made in Korea, not necessarily a Korean brand; K-brands made abroad are not counted. {AMAZON_ROWS_NOTE}
         </p>
         <p className="mt-1 max-w-[110ch] text-label text-text-dim">{IMPORT_SCOPE_EXCLUDES}</p>
         <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">
@@ -557,7 +557,7 @@ export function ImportMethod({ weighed, usWeighed, au }: { weighed: boolean; usW
             Japan for Japan; Amazon Germany, France and Spain for the EU-27, one line each, never summed; Amazon US for the US. Each line is the mean over the days read
             in the {SHELF_WINDOW_DAYS} days to the store’s newest read day, with their number when fewer (a floor, ≥: untitled slots, brands outside the map and titles
             the matcher misses are not counted), and its change against the {SHELF_WINDOW_DAYS} days ending {SHELF_LOOKBACK_DAYS} days earlier where the Overview shows
-            one. Slots are listings, not sales: a change can come from K listings climbing or from other listings slowing, and does not show that K-brands sold more.
+            one. Slots are listings, not units, revenue or market share: a change can come from K listings climbing or from other listings slowing, and does not show that K-brands sold more.
           </p>
           <p>
             <b className="font-medium text-text-dim">Code</b> Each importer’s customs assign the code; e.g. some Korean sheet masks sit in 3304 in EU data and in 3307 in
