@@ -262,7 +262,7 @@ describe("the Shelf tile's sentence", () => {
       "K-brands held ≥9 (UK) to ≥20 (Spain) of the Amazon Best Sellers Beauty top 100 on each market's latest read (one day's snapshot). Over 30 days (7-day means) the count rose in Spain, fell in UK and Germany and moved less than 1 slot in France.",
     );
     expect(r.limit).toBe(
-      "A floor (≥): untitled slots (up to 2 on a latest read), brands outside the board's map and titles the matcher misses are not counted. A rank is Amazon's own relative ranking in one category on one marketplace, recalculated about hourly from sales and read here once a day; slots are listings, not units, revenue or market share. A change in K-brand slots can come from K listings climbing or from other listings slowing; it does not show that K-brands sold more.",
+      "A floor (≥): untitled slots (up to 2 on a latest read), brands outside the board's map and titles the matcher misses are not counted. A rank is Amazon's own relative ranking in one category on one marketplace, recalculated about hourly from sales and read here once a day; slots are listings, not units, revenue or market share. A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",
     );
     // The agreed framing (21 Oct 2026): rank, not sales — no unit-sales, velocity or demand reading of a rank.
     expect(r.limit).not.toMatch(/unit sales|velocity|demand|best-selling|node/i);
@@ -449,7 +449,9 @@ describe("the exports-and-shelf rows' words", () => {
   it("says what the two facts are, and joins them with no verdict", () => {
     expect(EXPORTS_SHELF_LEDE).toContain("neither is read against the other");
     // Why neither is sales: shipments, and listings in a ranking; why a change does not show K-brands sold more: other listings can slow.
-    expect(EXPORTS_SHELF_LEDE).toContain("exports are shipments and slots are listings in Amazon's ranking, so neither is K-brand sales; a change in slots can also come from other listings slowing.");
+    expect(EXPORTS_SHELF_LEDE).toContain(
+      "exports are shipments and slots are listings in Amazon's ranking, so neither is K-brand sales. A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",
+    );
     for (const t of [EXPORTS_SHELF_LEDE, ...crossShelfFacts(row({})).map((f) => f.label), crossExportsFact(row({})).label]) {
       expect(t).not.toMatch(/\bagree|diverge|mixed|confirm|consistent|link\b/i);
     }

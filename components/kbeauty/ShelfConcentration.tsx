@@ -197,17 +197,20 @@ function Buyable({ l, onSelect, card = false }: { l: LaneConcentration; onSelect
     <span className="flex flex-wrap items-center gap-1">
       <span className="num text-text">{count(l.counts.tradable)}</span>
       {card && <span className="text-micro text-text-faint">median a day{l.tradableOwners.some((o) => o.ticker) ? " · seen in the 7 days:" : ""}</span>}
+      {/* A ticker that is a listed parent's names the parent first, faint — "via CJ Corp 001040.KS" — as on every shelf row: bare, 001040.KS read as CJ Olive Young's own. */}
       {l.tradableOwners.map((o) =>
         o.ticker ? (
-          <button
-            key={o.id}
-            type="button"
-            onClick={() => onSelect?.(o.ticker!)}
-            title={`${o.name} — open the ${o.ticker} chart`}
-            className={`num rounded border px-1 text-micro font-semibold hover:underline ${TICKER_CHIP}`}
-          >
-            {o.ticker}
-          </button>
+          <span key={o.id} className="inline-flex items-center gap-1 whitespace-nowrap">
+            {o.viaName && <span className="text-micro text-text-faint">via {o.viaName}</span>}
+            <button
+              type="button"
+              onClick={() => onSelect?.(o.ticker!)}
+              title={`${o.name}${o.viaName ? ` (via ${o.viaName})` : ""} — open the ${o.ticker} chart`}
+              className={`num rounded border px-1 text-micro font-semibold hover:underline ${TICKER_CHIP}`}
+            >
+              {o.ticker}
+            </button>
+          </span>
         ) : null,
       )}
     </span>
@@ -235,10 +238,20 @@ function TopOwner({ l, card = false }: { l: LaneConcentration; card?: boolean })
         <span className="num text-label text-text-dim">
           {pct(t.share)}
           {/* On a phone the column caption is not there: the unit rides with the figure. */}
-          {card && <span className="text-text-faint"> of K-brand slot-days</span>} <span className="text-text-faint">· {atLeast(t.meanSlots, 1)} of {atLeast(t.meanK, 1)} a day</span>
+          {card && (
+            <span className="text-text-faint">
+              {" "}
+              of <span className="whitespace-nowrap">K-brand</span> <span className="whitespace-nowrap">slot-days</span>
+            </span>
+          )}{" "}
+          <span className="text-text-faint">· {atLeast(t.meanSlots, 1)} of {atLeast(t.meanK, 1)} a day</span>
         </span>
       </div>
-      {card && <span className="block text-micro text-text-faint">a share of K-brand slot-days, not of sales</span>}
+      {card && (
+        <span className="block text-micro text-text-faint">
+          a share of <span className="whitespace-nowrap">K-brand</span> <span className="whitespace-nowrap">slot-days</span>, not of sales
+        </span>
+      )}
       <ShareBar share={t.share} prior={prior?.share ?? null} tradable={tone === "tradable"} label={label} className="mt-1 max-w-[16rem]" />
     </div>
   );
@@ -252,8 +265,13 @@ function Change({ l }: { l: LaneConcentration }) {
   return (
     <span className="text-label">
       <span className={`num font-semibold ${TONE_TEXT[tone]}`}>{slotChange(c.delta)}</span>
-      {/* "K-brand" as one unit: at 320 "+8pp of K-" / "brand slots" broke at the hyphen. */}
-      {c.sharePp != null && <span className="num text-text-faint"> · {formatPp(c.sharePp, 0)} of <span className="whitespace-nowrap">K-brand</span> slot-days</span>}
+      {/* "K-brand" and "slot-days" each one unit: at 320 "+8pp of K-" / "brand slots" broke at the hyphen, and at 390 "slot-" / "days". */}
+      {c.sharePp != null && (
+        <span className="num text-text-faint">
+          {" "}
+          · {formatPp(c.sharePp, 0)} of <span className="whitespace-nowrap">K-brand</span> <span className="whitespace-nowrap">slot-days</span>
+        </span>
+      )}
       <span className="num block text-micro text-text-faint">
         vs {spanText(l.priorWindow.from, l.priorWindow.to)}
         {readOf(l.priorWindow)}

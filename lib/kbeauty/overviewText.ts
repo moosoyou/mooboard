@@ -368,7 +368,7 @@ function odmClause(cmp: CompanyGroupEntry[]): string {
 
 /** The section's one line: what the two facts are, and that neither is read against the other. */
 export const EXPORTS_SHELF_LEDE =
-  "Two facts per market, each with its own dates: Korea's cosmetics exports there (Korea Customs, published about 15 days after each month ends) and K-brands' slots in its Amazon Best Sellers Beauty top 100 (read once a day). The two windows differ in length and timing, and neither is read against the other: exports are shipments and slots are listings in Amazon's ranking, so neither is K-brand sales; a change in slots can also come from other listings slowing.";
+  `Two facts per market, each with its own dates: Korea's cosmetics exports there (Korea Customs, published about 15 days after each month ends) and K-brands' slots in its Amazon Best Sellers Beauty top 100 (read once a day). The two windows differ in length and timing, and neither is read against the other: exports are shipments and slots are listings in Amazon's ranking, so neither is K-brand sales. ${SLOT_CHANGE_CAVEAT}`;
 
 /** "Jun–Aug 2026", "Nov 2025–Jan 2026" — three months to `end`. */
 function threeMonths(end: Period): string {

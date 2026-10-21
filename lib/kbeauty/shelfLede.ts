@@ -159,7 +159,7 @@ export function brandMovements(
   //  2. Markets already excluded (failed capture, no usable prior) stay excluded.
   //  3. A prior SKU whose ASIN is STILL in today's ladder has not left; we may
   //     simply be unable to see its brand because it slid into a blind rank
-  //     band (ranks 31-50 / 81-100 arrive untitled). Counting that as a loss
+  //     band (ranks 31-50 / 81-100 arrive without a title). Counting that as a loss
   //     turns an unobservable position into a reported decline.
   if (priors) {
     for (const m of Object.keys(priors)) {

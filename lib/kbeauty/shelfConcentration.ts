@@ -84,7 +84,8 @@ export interface LaneConcentration {
   /** Medians over the window's read days; always floors (≥) on the board — `floor` says only whether a slot was untitled. */
   counts: { brands: number | null; owners: number | null; tradable: number | null; floor: boolean };
   /** Owners that can be bought today and charted in the window — the blue chips. */
-  tradableOwners: { id: string; name: string; ticker?: string }[];
+  /** `viaName` where the ticker is a listed ancestor's (CJ Olive Young's is CJ Corp's 001040.KS). */
+  tradableOwners: { id: string; name: string; ticker?: string; viaName?: string }[];
   top: OwnerShare | null;
   /** An owner held K-brand slots, but the window had fewer than WINDOW_OK_DAYS read: none is named (`top` null). */
   topUnnamed: boolean;
@@ -206,8 +207,8 @@ export function laneConcentration(h: ShelfHistory, market: string): LaneConcentr
 
   const covSpan = coverageSpan(h.window.dates, since).length;
   const read = cal.observed.length;
-  const tradableOwners = new Map<string, { id: string; name: string; ticker?: string }>();
-  for (const o of nowAll) if (o.tradable) tradableOwners.set(o.id, { id: o.id, name: o.name, ...(o.ticker ? { ticker: o.ticker } : {}) });
+  const tradableOwners = new Map<string, { id: string; name: string; ticker?: string; viaName?: string }>();
+  for (const o of nowAll) if (o.tradable) tradableOwners.set(o.id, { id: o.id, name: o.name, ...(o.ticker ? { ticker: o.ticker } : {}), ...(o.viaName ? { viaName: o.viaName } : {}) });
 
   return {
     node: h.node,

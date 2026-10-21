@@ -4,12 +4,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { ShelfGallery } from "@/components/kbeauty/ShelfGallery";
 import { RankArrows } from "@/components/kbeauty/RankArrows";
+import { ShelfConcentration } from "@/components/kbeauty/ShelfConcentration";
+import fs from "node:fs";
+import path from "node:path";
 import { MATERIALITY } from "@/components/kbeauty/UniverseRows";
 import { ABOUT_THE_DATA } from "../aboutData";
 import { buildIndex, exposureOf, resolveBrand } from "../bridge";
 import type { ShelfCapture, ShelfSlot } from "../shelf";
 import { turnoverSentences } from "../historyText";
 import { KBEAUTY_COMPANIES } from "../universe";
+import { L, ledgerOf } from "./shelfFixtures";
 
 /**
  * BIOHEAL BOH is CJ Olive Young's house brand; CJ Olive Young is unlisted, and
@@ -56,6 +60,26 @@ describe("a ticker that belongs to a listed parent names it, on every shelf row 
     expect(out.match(/via CJ Corp 001040\.KS/g)?.length).toBe(out.match(/001040\.KS/g)?.length);
     // The rail's counts are floors, each brand's too, as on Today's rail.
     expect(out).toMatch(/All brands ≥ 1/);
+  });
+});
+
+describe("History › Who holds and the Overview's top owner name a parent's ticker too", () => {
+  it("Who holds prints 'via Amorepacific' before COSRX Inc's 090430.KS chip, and its title says so: never the ticker bare beside the owner", () => {
+    // shelfFixtures: COSRX Inc is credited from 10 Sep; its ticker is its parent's (viaName Amorepacific), as CJ Olive Young's is CJ Corp's.
+    const H = ledgerOf("2026-08-01", "2026-09-29", { US: () => ({ place: { 3: L("AN1", "Anua toner"), 5: L("MC1", "medicube cream"), 8: L("CX1", "COSRX snail") } }) });
+    const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ShelfConcentration, { data: H })));
+    const out = html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+    expect(out).toContain("via Amorepacific 090430.KS");
+    expect(out.match(/090430\.KS/g)?.length).toBe(out.match(/via Amorepacific 090430\.KS/g)?.length);
+    expect(html).toContain('title="COSRX Inc (via Amorepacific) — open the 090430.KS chart"');
+    // APR's own ticker stays bare: it is APR's.
+    expect(out).toMatch(/(?<!via \S+ )278470\.KS/);
+  });
+
+  it("the Overview's top-owner chip names the parent where the ticker is one", () => {
+    const src = fs.readFileSync(path.join(process.cwd(), "components/kbeauty/OverviewPanel.tsx"), "utf8");
+    expect(src).toContain('{n.viaName && <span className="whitespace-nowrap text-micro text-text-faint">via {n.viaName}</span>}');
+    expect(src).toContain('title={`${n.name}${n.viaName ? ` (via ${n.viaName})` : ""} — open the ${n.ticker} chart`}');
   });
 });
 

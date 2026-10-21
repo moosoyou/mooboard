@@ -5,7 +5,7 @@ import type { ImportReporter } from "./importSource";
 import { MARKET_LABEL } from "./marketplaces";
 import { MARKET_NAME, SHELF_LOOKBACK_DAYS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS, shelfDirection, type Direction, type ShelfMarketRead } from "./overview";
 import { slotChange } from "./overviewText";
-import { atLeast } from "./amazonTerms";
+import { SLOT_CHANGE_CAVEAT, atLeast } from "./amazonTerms";
 import { dayMonthLabel } from "./tradePeriods";
 
 /**
@@ -59,8 +59,7 @@ export const AMAZON_ROW_LABEL = "Amazon top 100 · K-brands, wherever made (the 
  * where a slot is likeliest to be read as one, and a coloured slot change as
  * demand behind Korea's import share.
  */
-export const AMAZON_ROWS_NOTE =
-  "The Amazon rows count K-brands, wherever made. A slot there is a listing in Amazon's ranking, not units, revenue or market share, and a change in slots can come from other listings slowing: it does not show that K-brands sold more.";
+export const AMAZON_ROWS_NOTE = `The Amazon rows count K-brands, wherever made. A slot there is a listing in Amazon's ranking, not units, revenue or market share. ${SLOT_CHANGE_CAVEAT}`;
 
 export interface AmazonLine {
   market: string;
@@ -153,7 +152,7 @@ export const AMAZON_LEVEL_SUBJECT: TurnoverSubject = [`the ${SHELF_WINDOW_DAYS}-
  * The row's one turnover sentence, under its lines: the changes first, by
  * their own label, then the levels, by theirs (historyText.turnoverText) —
  * "The 30-day change in Germany spans the market-wide turnover of 8 Oct; the
- * 7-day means include days within 5 weeks after that of 8 Oct." A store is
+ * 7-day means include days within 5 weeks after the 8 Oct turnover." A store is
  * named wherever its reading is not labelled as every line's is, so a change
  * shown on one line of three names its store. Null when nothing is labelled.
  */
@@ -168,7 +167,10 @@ export function amazonTurnoverSentence(lines: readonly AmazonLine[]): string | n
     lines.length,
     AMAZON_LEVEL_SUBJECT,
   );
-  // The second clause points back to the first's term, as turnoverText's own later clauses do ("that of 8 Oct").
-  const t = change && level ? `${change}; ${level.replace(/the market-wide turnover(s?) of/, (_, s: string) => (s ? "those of" : "that of"))}` : (change ?? level);
+  // The second clause names the turnover by its date, as turnoverText's own later clauses do ("the 8 Oct turnover"): the term is the first clause's.
+  const t =
+    change && level
+      ? `${change}; ${level.replace(/the market-wide (turnovers?) of ((?:\d{1,2} [A-Z][a-z]{2}(?:, | and )?)+)/, (_, word: string, dates: string) => `the ${dates} ${word}`)}`
+      : (change ?? level);
   return t && `${t.charAt(0).toUpperCase()}${t.slice(1)}.`;
 }

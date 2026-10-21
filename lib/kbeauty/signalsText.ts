@@ -2,7 +2,7 @@ import { andList, stop, type ConcentrationRows } from "./companiesView";
 import type { CompanyKind } from "./companyDrivers";
 import { COMPANY_SHELF_NODES, largestLane, nodeShortLabel, type CompanyShelfRead, type LaneRead } from "./companyShelf";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
-import { atLeast } from "./amazonTerms";
+import { FLOOR_REASONS, SLOT_CHANGE_CAVEAT, atLeast } from "./amazonTerms";
 import { INCUMBENCY_DAYS, type LaneConcentration } from "./shelfConcentration";
 import { formatPct, formatPp, formatTonnes, formatUsd } from "./tradeFormat";
 import { markText } from "./tradeNotes";
@@ -71,7 +71,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const SHELF_LADDERS = COMPANY_SHELF_NODES.map(nodeShortLabel);
 
 // Framing points 1, 2 and 5 (amazonTerms), clear of BANNED_WORDS. "The markets shown": a lane under MIN_HISTORY_DAYS (Japan's, for now) is left out of the table.
-export const COMPANY_SHELF_LIMIT = `Ranks in the Amazon Best Sellers top 100 on the ${andList(SHELF_LADDERS)} lists in the markets shown, read once a day — Amazon's own relative ranking, not sales; a change in slots can come from other listings slowing. Every count is a floor: untitled slots, brands outside the map and titles the matcher misses are not counted.`;
+export const COMPANY_SHELF_LIMIT = `Ranks in the Amazon Best Sellers top 100 on the ${andList(SHELF_LADDERS)} lists in the markets shown, read once a day — Amazon's own relative ranking, not sales. ${SLOT_CHANGE_CAVEAT} Every count is a floor: ${FLOOR_REASONS}.`;
 
 export const NO_OWN_BRANDS = "No brands of its own; the board credits a listing to its brand's owner, not to its manufacturer or distributor.";
 
@@ -136,7 +136,8 @@ export function companyShelfText(name: string, kind: CompanyKind, read: CompanyS
   if (kind === "odm" || kind === "distributor") return { text: NO_OWN_BRANDS, limit, notes };
   if (!read) return { text: null, limit, notes };
   // "On the days read": a floor over the days each ladder was read, as the Reference says of the same fact.
-  if (read.none) return { text: opts.allRead === false ? null : `${name} held no K-brand slot on the ${SHELF_LADDERS.join(" or ")} lists on the days read in the last 30 days.`, limit, notes };
+  // A zero is a floor too (framing point 5), worded as the Reference words it: "no attributed slot … — a floor, not proof of absence".
+  if (read.none) return { text: opts.allRead === false ? null : `${name} held no attributed K-brand slot on the ${SHELF_LADDERS.join(" or ")} lists on the days read in the last 30 days (a floor, not proof of absence).`, limit, notes };
   const l = largestLane(read);
   if (!l) return { text: null, limit, notes };
   const text =
@@ -245,8 +246,9 @@ export function slotTooltip(s: BreadthMonth["slots"][number], period: string, le
 
 // ─── R2.3 Who holds the K-beauty shelf ──────────────────────────────────────
 
+// Framing points 1, 2 and 5 (amazonTerms): the change caveat in the board's one wording, ending on what it does not show.
 export const SHELF_CONCENTRATION_LIMIT =
-  "Share of attributed K-brand slot-days on one Amazon Best Sellers top-100 list, read once a day — not a share of sales; untitled slots, brands outside the map and titles the matcher misses are not counted; a change can come from other listings slowing, not only from K-brands gaining; the top owner may be private.";
+  `Share of attributed K-brand slot-days on one Amazon Best Sellers top-100 list, read once a day — not a share of sales; ${FLOOR_REASONS}. ${SLOT_CHANGE_CAVEAT} The top owner may be private.`;
 
 /** The top owner's bar and chip: blue only when it can be bought today, grey otherwise. */
 export function ownerTone(o: { tradable: boolean } | null): Tone {

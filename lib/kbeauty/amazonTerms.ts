@@ -27,7 +27,7 @@
 
 /** Point 1, for the Reference: the rank and how the board reads it. */
 export const RANK_DEFINITION =
-  "A rank is Amazon's own relative ranking of a listing within one category on one marketplace, recalculated about hourly from its sales, with recent sales weighted more; Amazon publishes no formula. Because the board reads each list once a day, a listing can enter and leave the top 100 between reads.";
+  "A rank is Amazon's own relative ranking of a listing within one category on one marketplace, recalculated about hourly from its sales, with recent sales weighted more; Amazon publishes no formula. Because each list is read once a day (Cadence and lag, above), a listing can enter and leave the top 100 between reads.";
 
 /** Points 1–3, for the Reference: what a slot is, snapshot against track record, and what a change in slots can come from. */
 export const SLOT_DEFINITION =
@@ -44,10 +44,15 @@ export const MOVE_CAVEAT =
 /** Point 2 for a listing's move, after `snapshotLine` has said what a rank and a read are (Shelf · Today's coloured ▲/▼, new and re-entries). */
 export const MOVE_SHORT = "A climb or an entry can come from the listing gaining or from others slowing, and is not units, revenue or market share.";
 
-/** Point 2 in one sentence, for a limit line beside a coloured slot change. */
-export const SLOT_CHANGE_CAVEAT = "A change in K-brand slots can come from K listings climbing or from other listings slowing; it does not show that K-brands sold more.";
+/**
+ * Point 2 in one sentence, worded as the framing words it ("gaining"): every
+ * line that reads a change in slots — the Overview's Shelf limit, On Amazon,
+ * Who holds, the exports-and-shelf rows, Korea's share and its Reference
+ * limit, the turnover card — ends on "it does not show that K-brands sold more".
+ */
+export const SLOT_CHANGE_CAVEAT = "A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.";
 
-/** Point 5's three reasons, as a clause: "untitled slots, brands outside the board's map and titles the matcher misses are not counted". */
+/** Point 5's three reasons, as a clause, wherever a line spells all three out: "untitled slots, brands outside the board's map and titles the matcher misses are not counted". */
 export const FLOOR_REASONS = "untitled slots, brands outside the board's map and titles the matcher misses are not counted";
 
 /** Point 5, for the Reference: what a K-brand is, and why every count of them is a floor. */

@@ -901,7 +901,8 @@ function Stamps({ data, nodeLabel }: { data: HistoryPayload; nodeLabel: string }
         <b className="font-medium text-text-dim">List</b> Amazon Best Sellers · {nodeLabel} · read once a day at {readTimeOf(data.node)} (each read a snapshot of a ranking Amazon recalculates about hourly) · {data.windowDays}-day window
       </span>
       <span><b className="font-medium text-text-dim">Outside the read</b> price, seller of record, coupons</span>
-      <span><b className="font-medium text-text-dim">Every figure</b> is arithmetic on raw ranks, attributed against the live universe map each time the board is opened, so a map change re-attributes earlier reads (Reference › universe changes)</span>
+      {/* Every banked day is hydrated from the current title cache (shelfStore getHistory), so a later read's title re-attributes an earlier day's slot too (Reference › Amazon, limits). Map changes are dated in the filings entry's cadence. */}
+      <span><b className="font-medium text-text-dim">Every figure</b> is arithmetic on raw ranks, attributed against the live universe map each time the board is opened, so a map change, or a title read later, re-attributes earlier reads (Reference › About the data › Company filings, which dates each map change)</span>
     </p>
   );
 }

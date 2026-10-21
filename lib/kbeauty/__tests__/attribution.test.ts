@@ -177,7 +177,7 @@ describe("katakana — how Japan writes a Korean brand", () => {
 /**
  * BIOHEAL BOH's Japanese name (added 2026-10-21) — the one in-map brand the
  * matcher missed across every banked title. Amazon.co.jp B0D82F2CXR spells the
- * brand only in katakana, with "(BOH)" as its only Latin text, so no key could
+ * brand only in katakana, with "(BOH)" as its only Latin brand text, so no key could
  * fire: 16 JP slot-days uncounted, including all 11 Facial skin care reads to
  * 21 Oct (#7 on the latest). バイオヒールボ is the brand's own Japanese name
  * (CJ OLIVE YOUNG Japan's press releases and official Qoo10 store). Checked

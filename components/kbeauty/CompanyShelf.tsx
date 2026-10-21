@@ -209,9 +209,12 @@ function Lanes({ lanes }: { lanes: LaneRead[] }) {
               <LaneLabel l={l} />
             </div>
               <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-                <dt className="text-text-faint">Share of K-brand slot-days</dt>
-                <dd className="num text-text">
-                  {pct0(l.share)} {l.meanSlots != null && <span className="whitespace-nowrap text-text-faint">· {atLeast(l.meanSlots, 1)} a day</span>}
+                {/* Breaks only at spaces: at 320 "slot-days" split at its hyphen, and "· ≥15.2 a day" started a line of its own. */}
+                <dt className="text-text-faint">
+                  Share of <span className="whitespace-nowrap">K-brand</span> <span className="whitespace-nowrap">slot-days</span>
+                </dt>
+                <dd className="num whitespace-nowrap text-text">
+                  {pct0(l.share)} {l.meanSlots != null && <span className="text-text-faint">· {atLeast(l.meanSlots, 1)} a day</span>}
                 </dd>
                 {l.change.delta != null && (
                   <>
@@ -223,7 +226,7 @@ function Lanes({ lanes }: { lanes: LaneRead[] }) {
                 )}
                 <dt className="text-text-faint">Listings</dt>
                 <dd className="num text-text">
-                  {atLeast(l.listings)} <span className="text-text-faint">({l.durable} durable)</span>
+                  {atLeast(l.listings)} <span className="whitespace-nowrap text-text-faint">({l.durable} durable)</span>
                 </dd>
                 <dt className="text-text-faint">Top listing</dt>
                 <dd>
@@ -239,8 +242,9 @@ function Lanes({ lanes }: { lanes: LaneRead[] }) {
                 )}
                 <dt className="text-text-faint">Best rank</dt>
                 <dd className="num text-text-dim">
-                  {l.best != null ? `#${l.best} ` : ""}
-                  <span className="text-text-faint">· {l.top10Days} top-10 days</span>
+                  {/* The top-10 days on a line of their own, as the change's dates are: at 320 "· 30 top-10 days" wrapped and the "·" began the line. */}
+                  {l.best != null && `#${l.best}`}
+                  <span className="block whitespace-nowrap text-text-faint">{l.top10Days} top-10 days</span>
                 </dd>
               </dl>
           </li>

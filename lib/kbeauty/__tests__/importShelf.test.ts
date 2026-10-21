@@ -142,18 +142,18 @@ describe("the sale label", () => {
     const events = [ev("2026-10-08")];
     // Every store with a change: one clause each, the later pointing back to the first's term.
     expect(amazonTurnoverSentence(amazonLines("EU27", ALL, events))).toBe(
-      "The 30-day changes span the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after that of 8 Oct.",
+      "The 30-day changes span the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after the 8 Oct turnover.",
     );
     // The EU-27 on 16 Oct: Germany's change shown, France's and Spain's withheld. The change names its store, and
     // Germany's own level keeps its label beside France's and Spain's — never "the Amazon reading in Germany spans 8 Oct"
     // under a 9–15 Oct level that falls wholly after it.
     const de16 = [read("DE"), read("FR", { why: "thin" }), read("ES", { why: "thin" })];
     expect(amazonTurnoverSentence(amazonLines("EU27", de16, events))).toBe(
-      "The 30-day change in Germany spans the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after that of 8 Oct.",
+      "The 30-day change in Germany spans the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after the 8 Oct turnover.",
     );
     // One store: no name needed.
     expect(amazonTurnoverSentence(amazonLines("US", [read("US")], events))).toBe(
-      "The 30-day change spans the market-wide turnover of 8 Oct; the 7-day mean includes days within 5 weeks after that of 8 Oct.",
+      "The 30-day change spans the market-wide turnover of 8 Oct; the 7-day mean includes days within 5 weeks after the 8 Oct turnover.",
     );
     expect(amazonTurnoverSentence(amazonLines("US", [read("US", { why: "thin" })], events))).toBe("The 7-day mean includes days within 5 weeks after the market-wide turnover of 8 Oct.");
     expect(amazonTurnoverSentence(amazonLines("US", [read("US", { why: "thin" })], [ev("2026-10-12")]))).toBe("The 7-day mean spans the market-wide turnover of 12 Oct.");
@@ -187,7 +187,7 @@ describe("on the Overview's own read of a real ledger", () => {
       "Amazon France, Beauty top 100: ≥4.0 K-brand slots a day (7-day mean, 10–16 Oct) · flat (0.0) vs 30 days earlier",
       "Amazon Spain, Beauty top 100: ≥4.0 K-brand slots a day (7-day mean, 10–16 Oct) · flat (0.0) vs 30 days earlier",
     ]);
-    expect(amazonTurnoverSentence(eu)).toBe("The 30-day changes span the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after that of 8 Oct.");
+    expect(amazonTurnoverSentence(eu)).toBe("The 30-day changes span the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after the 8 Oct turnover.");
     // Each label is the fold's own: the change's the Overview's, the level's from its own window.
     for (const l of eu) {
       expect(l.changeTurnovers).toEqual(ms.find((x) => x.market === l.market)!.turnovers);

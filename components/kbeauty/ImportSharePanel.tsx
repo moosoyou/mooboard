@@ -6,6 +6,7 @@ import { AU_MONTHS_FROM, AU_QUARTERS_SHIPPED, AU_THRESHOLD, AU_THRESHOLD_BEFORE,
 import { pctText, type ImportMarketView, type ImportPayload } from "@/lib/kbeauty/importShare";
 import { blockRows, hasWeightRow, listSep, type Phrase, type ShelfRead } from "@/lib/kbeauty/importRows";
 import { AMAZON_ROWS_NOTE, AMAZON_ROW_LABEL, amazonChange, amazonLevelParts } from "@/lib/kbeauty/importShelf";
+import { FLOOR_REASONS, SLOT_CHANGE_CAVEAT } from "@/lib/kbeauty/amazonTerms";
 import { SHELF_LOOKBACK_DAYS, SHELF_NODE, SHELF_WINDOW_DAYS, shelfMarkets } from "@/lib/kbeauty/overview";
 import { MOVEMENT_TONE, movementText } from "@/lib/kbeauty/signal";
 import { addMonths, monthLabel } from "@/lib/kbeauty/tradePeriods";
@@ -554,10 +555,10 @@ export function ImportMethod({ weighed, usWeighed, au }: { weighed: boolean; usW
           )}
           <p>
             <b className="font-medium text-text-dim">Amazon top 100</b> K-brand slots in the Amazon Best Sellers Beauty top 100, from the board’s own read once a day: Amazon
-            Japan for Japan; Amazon Germany, France and Spain for the EU-27, one line each, never summed; Amazon US for the US. Each line is the mean over the days read
-            in the {SHELF_WINDOW_DAYS} days to the store’s newest read day, with their number when fewer (a floor, ≥: untitled slots, brands outside the map and titles
-            the matcher misses are not counted), and its change against the {SHELF_WINDOW_DAYS} days ending {SHELF_LOOKBACK_DAYS} days earlier where the Overview shows
-            one. Slots are listings, not units, revenue or market share: a change can come from K listings climbing or from other listings slowing, and does not show that K-brands sold more.
+            Japan for Japan; Amazon Germany, France and Spain for the EU-27, one line each, never summed; Amazon US for the US. Each line, a floor (≥: {FLOOR_REASONS}),
+            is the mean over the days read in the {SHELF_WINDOW_DAYS} days to the store’s newest read day, with their number when fewer, and its change against the{" "}
+            {SHELF_WINDOW_DAYS} days ending {SHELF_LOOKBACK_DAYS} days earlier where the Overview shows one. Slots are listings, not units, revenue or market share.{" "}
+            {SLOT_CHANGE_CAVEAT}
           </p>
           <p>
             <b className="font-medium text-text-dim">Code</b> Each importer’s customs assign the code; e.g. some Korean sheet masks sit in 3304 in EU data and in 3307 in

@@ -270,7 +270,9 @@ export function RankArrows({
       </aside>
 
       {/* ── Movement rows ────────────────────────────────────────────────── */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      {/* Below sm the header scrolls away with the rows, as on Today: fixed, the legend and the rank caveat left 45px of
+          list at 390x844 and none at 390x664. From sm the header stays put and the list scrolls under it. */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto sm:overflow-hidden">
         <header className="shrink-0 border-b border-border px-4 py-2">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <h2 className="text-sm font-semibold text-text">
@@ -319,9 +321,6 @@ export function RankArrows({
             </span>
             <span>· climbing moves leftward, toward #1</span>
           </p>
-          {/* Framing points 1–2 (amazonTerms): what a move between two daily reads is, and is not. */}
-          <p className="mt-0.5 text-label text-text-faint">{MOVE_CAVEAT}</p>
-
           <div className="mt-1.5 flex flex-wrap items-center gap-1">
             {["ALL", ...markets].map((m) => (
               <button
@@ -353,9 +352,11 @@ export function RankArrows({
               : <TurnoverTerm text={ownTurnover} />.
             </p>
           )}
+          {/* Framing points 1–2 (amazonTerms): what a move between two daily reads is, and is not — under the controls, so the market chips come first. */}
+          <p className="mt-1 text-label text-text-faint">{MOVE_CAVEAT}</p>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="sm:min-h-0 sm:flex-1 sm:overflow-y-auto">
           {shown.length === 0 ? (
             <p className="px-4 py-6 text-xs text-text-dim">
               No movement in the visible slots

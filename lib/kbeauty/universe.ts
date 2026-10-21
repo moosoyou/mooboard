@@ -81,7 +81,7 @@ export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
   // and the two reference.test.ts pins (the entry and the dates list), to the merge day.
   {
     on: "2026-10-22",
-    what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), by which its Amazon.co.jp listing is titled (its only Latin text is 'BOH', three letters too common elsewhere to be a key), and reworded CJ Olive Young's note, which said the Amazon shelf cannot see it, and the notes of Amorepacific, Amorepacific Holdings, LG H&H, Hugel, Dongkook Pharmaceutical and six ODMs, so that no Amazon slot reads as demand, sales or revenue",
+    what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), by which its Amazon.co.jp listing is titled (it names the brand in Latin only as 'BOH', three letters too common elsewhere to be a key), and reworded CJ Olive Young's note, which said the Amazon shelf cannot see it, and the notes of Amorepacific, Amorepacific Holdings, LG H&H, Hugel, Dongkook Pharmaceutical and six ODMs, so that no Amazon slot reads as demand, sales or revenue",
   },
 ];
 
@@ -294,7 +294,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // group's": on the opco's profile "the group" read as the holdco.
     channelNote:
       "About half of its revenue is booked in Korea (domestic 39%; duty-free and cross-border 13%), through " +
-      "channels this shelf cannot see: its Amazon slots show one channel of the business, and are places in Amazon's ranking, not sales.",
+      "channels this shelf cannot see. Amazon is one channel of the business; its slots there are places in Amazon's ranking, not sales.",
     reviewBy: "2026-12-31",
     brands: [
       { brand: "Laneige", brandJa: "ラネージュ", brandKo: "라네즈", confidence: "verified", note: "Cosmetics division" },
@@ -467,7 +467,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelNote:
       "The Beauty segment (from FY2026 also holding Dr.Groot, Euthymol and Physiogel) is about half of its " +
       "revenue, beside household goods and beverages, and about two-thirds of its revenue is sold in Korea, " +
-      "duty-free included: its Amazon slots show a small part of the business, and are places in Amazon's " +
+      "duty-free included. Amazon is a small part of the business, and its slots there are places in Amazon's " +
       "ranking, not sales; the shelf is the wrong lens for this ticker.",
     brands: [
       {
@@ -1745,7 +1745,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelNote:
       "Korea's dominant beauty retailer and the channel most private brands on this board sell " +
       "through. Its business is its own stores: its house brands can hold Amazon slots — places in " +
-      "Amazon's ranking, not sales — but Amazon is a small side of the retailer. Here so the board can " +
+      "Amazon's ranking, not sales — but the retailer does not meaningfully sell through Amazon. Here so the board can " +
       "say that out loud rather than leaving the retail tier empty.",
     source: "https://corp.oliveyoung.com/ko/business/brand",
     revenueNote:

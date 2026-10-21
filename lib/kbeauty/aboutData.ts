@@ -9,7 +9,7 @@ import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN } from "./shelfConcentration";
 import { READ_COVERAGE_WARN } from "./signal";
 import { MARKETS, MARKET_LABEL } from "./marketplaces";
 import { normalizeAlias } from "./attribution";
-import { K_BRAND_DEFINITION, LISTING_DEFINITION, RANK_DEFINITION, RATINGS_DEFINITION, SLOT_DEFINITION } from "./amazonTerms";
+import { K_BRAND_DEFINITION, LISTING_DEFINITION, RANK_DEFINITION, RATINGS_DEFINITION, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION } from "./amazonTerms";
 import { BATCH_SCHEDULE, NODES } from "./nodes";
 import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2Ranking";
 import { KBEAUTY_COMPANIES, UNIVERSE_CHANGES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
@@ -371,9 +371,9 @@ export function deniedNamesSentence(): string {
 export const MARKET_WIDE_TURNOVER_RULE =
   `A market-wide turnover is a read on which at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}) each had more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the listings on the same previous read of a list leave its top 100 (the reads show the turnover, not its cause); each is dated on its own card in Shelf · History. ` +
   `A turnover is labelled, never excluded: nothing is adjusted for it, it withholds nothing by itself, moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose two windows' mean untitled slots a day then differ by ${BARE_TOLERANCE} or more is blank). ` +
-  "A figure whose days span a turnover is read in two halves, before the turnover and from it: the strips and tenure ribbons in Shelf · History mark the day with a dashed rule, and its card gives each market's K-brand slots on the read before and on the day. " +
-  "A reading in any Western market is labelled, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one (a reading whose first day is the turnover's says it starts on it, with no day before it, and a comparison that its earlier window opens on it), or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
-  `A reading whose days all fall after the latest turnover says so while they include a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, whether or not the lists have returned to their earlier levels: a change, a pair of days, or a 7- or 30-day level, never one read's snapshot; how long a turnover's effect lasts is not inferred. ` +
+  "A figure whose days span a turnover is read in two halves, before the turnover and from it: the strips and tenure ribbons in Shelf · History mark the day with a dashed rule, and the turnover's card gives each market's K-brand slots on the read before and on the day. " +
+  "A figure in any Western market is labelled, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one (a figure whose first day is the turnover's says it starts on it, with no day before it; a comparison says that its earlier window opens on it), or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
+  `A figure whose days all fall after the latest turnover is labelled too while they include a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, whether or not the lists have returned to their earlier levels: a change, a pair of days, or a 7- or 30-day level, never one read's snapshot; how long a turnover's effect lasts is not inferred. ` +
   // Measured on the banked reads (scratchpad amz-compare, 21 Oct 2026): mean K-brand slots a read, 22 Sep–7 Oct → 8–14 Oct → 15–21 Oct —
   // Beauty US 15.3 → 29.1 → 16.0, UK 11.0 → 26.8 → 13.5, DE 16.5 → 23.4 → 16.5, FR 17.1 → 25.0 → 16.3, ES 21.4 → 35.3 → 23.1;
   // Facial skin care US 31.2 → 43.6 → 34.6, UK 31.3 → 39.8 → 33.3, DE 36.7 → 42.2 → 40.0, ES 33.9 → 43.0 → 37.6. France's Facial skin care list
@@ -531,7 +531,9 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     limits: [
       RANK_DEFINITION,
       SLOT_DEFINITION,
-      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive untitled (rank and ASIN, no title). An untitled slot takes its title from an earlier read of the same ASIN where there is one; a slot never seen with a title stays uncounted.",
+      // "Untitled" is kept for a slot still without a title AFTER this borrowing (the Measures rule, the coverage line). The store hydrates every
+      // banked day from the CURRENT kb_asin cache, keyed (asin, marketplace) (shelfStore.supabase getHistory, getLatestPair), so a later read can title an earlier day's slot.
+      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive without a title (rank and ASIN only). Such a slot takes its title from any read of the same ASIN on the same marketplace, earlier or later: every banked day is attributed with the titles the board holds now, so a past day's count can rise when a later read titles one of its slots. One never seen with a title stays untitled.",
       LISTING_DEFINITION,
       RATINGS_DEFINITION,
       "Only Amazon is read. Olive Young, duty-free and China are not, so a company absent from a list may simply sell elsewhere — each company's channel materiality is a declared judgement, shown on its profile.",
@@ -656,7 +658,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // The Census Bureau's API answers 0 kg, still reading KG, for every month before Jan 2020; why, from CBP (importRules.US_KG_FROM).
       // Census also serves shipping weights (AIR_WGT_MO, VES_WGT_MO) for every month, but only for goods arriving by air or vessel.
       `The US weight is its quantity in kilograms, the tariff schedule's unit of quantity, published from ${monthLabel(US_KG_FROM)}, when the schedule gave HS 3304's lines that unit where they had none (CBP publication 0866-0319); the API reports zero before then. The Census Bureau's shipping weights, recorded only for goods arriving by air or vessel, are not used.`,
-      "Amazon rows count K-brands, wherever their goods are made — not the goods made in Korea that the import rows count; each store is read on its own, and its slots are listings, not sales: a change in them can come from other listings slowing as well as from K listings gaining.",
+      `Amazon rows count K-brands, wherever their goods are made — not the goods made in Korea that the import rows count; each store is read on its own, and its slots are listings, not sales. ${SLOT_CHANGE_CAVEAT}`,
       relatedPartySentence(),
     ],
     leavesOut: [

@@ -794,10 +794,19 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
         {n.name}
       </CompanyName>
       {r.tiedWith.length > 0 && <span className="text-micro text-text-faint">tied with {r.tiedWith.map((o) => o.name).join(", ")}</span>}
+      {/* A parent's ticker names the parent, as the Brands tile's Ticker does: a bare 001040.KS beside CJ Olive Young would read as the retailer's own. */}
       {n.tradable && n.ticker && (
-        <button type="button" onClick={onSelect ? () => onSelect(n.ticker!) : undefined} title={`${n.name} — open the chart`} className={`num rounded-full border px-1 text-micro font-semibold ${TICKER_CHIP}`}>
-          {n.ticker}
-        </button>
+        <>
+          {n.viaName && <span className="whitespace-nowrap text-micro text-text-faint">via {n.viaName}</span>}
+          <button
+            type="button"
+            onClick={onSelect ? () => onSelect(n.ticker!) : undefined}
+            title={`${n.name}${n.viaName ? ` (via ${n.viaName})` : ""} — open the ${n.ticker} chart`}
+            className={`num rounded-full border px-1 text-micro font-semibold ${TICKER_CHIP}`}
+          >
+            {n.ticker}
+          </button>
+        </>
       )}
       {/* The level's basis, as Korea's share prints it: its dates and the days read in them; its own turnover label in the tooltip. */}
       <span className="num text-micro text-text-faint" title={level ? `${level.charAt(0).toUpperCase()}${level.slice(1)}.` : undefined}>

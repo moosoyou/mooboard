@@ -240,7 +240,10 @@ export function ShelfGallery({
       </aside>
 
       {/* ── Products ─────────────────────────────────────────────────────── */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      {/* Below sm the header scrolls away with the listings: the page does not scroll, and a fixed header holding the
+          floors, the snapshot line and a market's turnover line left 46px of list at 390x844 (not one 136px row) and none
+          at 320x800. From sm the header stays put and the list scrolls under it. */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto sm:overflow-hidden">
         <header className="shrink-0 border-b border-border px-4 py-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <h2 className="text-sm font-semibold text-text">
@@ -263,7 +266,7 @@ export function ShelfGallery({
           {selected ? (
             <p className="mt-0.5 text-data text-text-dim">
               <b className="num text-text">≥{selected.total}</b> {selected.total === 1 ? "listing" : "listings"} across{" "}
-              <b className="num text-text">{Object.keys(selected.byMarket).length}</b> markets
+              <b className="num text-text">{Object.keys(selected.byMarket).length}</b> {Object.keys(selected.byMarket).length === 1 ? "market" : "markets"}
               {ownerEstablished(selected.res) && selected.res && (
                 <>
                   {" · "}
@@ -342,7 +345,7 @@ export function ShelfGallery({
           </p>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="sm:min-h-0 sm:flex-1 sm:overflow-y-auto">
           {shown.map((group) => (
             <section key={group.market}>
               {brand && (

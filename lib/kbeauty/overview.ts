@@ -238,6 +238,8 @@ export interface OwnerShare {
   id: string;
   name: string;
   ticker?: string;
+  /** Set when `ticker` belongs to a listed ANCESTOR (OwnerHistory.viaName): the chip names it, "via CJ Corp 001040.KS". */
+  viaName?: string;
   expression: OwnerHistory["expression"];
   /** Can be bought today (direct or diluted) — the only case the board draws it blue. */
   tradable: boolean;
@@ -271,6 +273,7 @@ export function ownerShares(days: BackdropDay[], from: string, to: string, owner
         id,
         name: o?.name ?? id,
         ...(o?.ticker ? { ticker: o.ticker } : {}),
+        ...(o?.ticker && o.viaName ? { viaName: o.viaName } : {}),
         expression: o?.expression ?? "unresolved",
         tradable: isTradable(o?.expression),
         slots: n,

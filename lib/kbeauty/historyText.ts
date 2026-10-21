@@ -133,7 +133,10 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
 
   const clauses = [heroLine(main), moveLine(main)].filter((x): x is string => !!x).map((x) => `${x.charAt(0).toUpperCase()}${x.slice(1)}.`);
   // Every market's listings, as in Shows — so its scope is named: the clauses before it read the main market alone.
-  if (transient) clauses.push(`${ms.length > 1 ? `Across ${plural(ms.length, "market")}` : `In ${where(ms[0])}`}, ${transient} of ${titled} at ≤ ${pct(TRANSIENT_RESIDENCY)} residency.`);
+  // Every titled listing transient: "1 of ≥1 titled listing" read as "one of at least one", so the whole is named instead.
+  const transientPart =
+    transient < listings ? `${transient} of ${titled}` : listings === 1 ? "its only titled listing is" : `all ${titled}`;
+  if (transient) clauses.push(`${ms.length > 1 ? `Across ${plural(ms.length, "market")}` : `In ${where(ms[0])}`}, ${transientPart} at ≤ ${pct(TRANSIENT_RESIDENCY)} residency.`);
   const watch = clauses.length ? clauses.join(" ") : null;
 
   return { shows, cannot: channel + ownership, watch };
@@ -171,8 +174,8 @@ const HORIZON_WORDS = TURNOVER_HORIZON_DAYS % 7 === 0 ? `${TURNOVER_HORIZON_DAYS
  * "the comparisons in US and UK span …". When the readings differ, the names
  * stay with the READINGS, never with a date — a reading spans a date by its
  * own days, whether or not its market turned over then: "the comparisons span
- * the market-wide turnover of 8 Oct; those in US and Spain also span that of
- * 10 Oct". A reading whose one turnover falls on its first day (`starts`)
+ * the market-wide turnover of 8 Oct; those in US and Spain also span the
+ * 10 Oct turnover". A reading whose one turnover falls on its first day (`starts`)
  * "starts on the market-wide turnover of 8 Oct, with no day before it": it
  * spans the date, but has no "before" half to read. A comparison says which
  * of its windows that is — "starts on the market-wide turnover of 8 Oct: its
@@ -217,7 +220,8 @@ export function turnoverText(spans: readonly TurnoverReading[], shown = spans.le
     // A reading named already spans another date too ("also"); a reading after a turnover spans none, so is never named twice.
     const also = g.kind === "span" && who.every((w) => named.has(w)) ? " also" : "";
     for (const w of who) named.add(w);
-    clauses.push(`${many(who) ? "those" : "the one"} in ${andList(who)}${also} ${verb(g)} ${rel(g.kind)}${g.dates.length > 1 ? "those" : "that"} of ${days(g.dates)}${tail(g)}`);
+    // "the 8 Oct turnover", never "that of 8 Oct": the date names the turnover where it is read, with nothing to look back for.
+    clauses.push(`${many(who) ? "those" : "the one"} in ${andList(who)}${also} ${verb(g)} ${rel(g.kind)}the ${days(g.dates)} ${g.dates.length > 1 ? "turnovers" : "turnover"}${tail(g)}`);
   }
   return clauses.join("; ");
 }
@@ -271,7 +275,7 @@ export const TURNOVER_CONTEXT: Readonly<Record<string, string>> = {
  * two halves; nothing is excluded.
  */
 export const TURNOVER_CARD_NOTE =
-  "A rise in K-brand slots on the day can come from other listings leaving the top 100 as well as from K listings climbing; it does not show that K-brands sold more. Read any figure whose days hold this one in two halves, before it and from it; nothing is excluded.";
+  "A rise in K-brand slots on the day can come from other listings leaving the top 100 as well as from K listings gaining; it does not show that K-brands sold more. Read any figure whose days hold this one in two halves, before it and from it; nothing is excluded.";
 
 /** A turnover on the card, rounded down so it never reads as under the rule: "47%", or ">25%" when the whole percent would not clear it. */
 export function churnText(churn: number): string {

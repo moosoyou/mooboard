@@ -989,15 +989,24 @@ describe("channel materiality is declared, never inferred", () => {
     // Cosmax's note called a customer's slots "a demand read", Genic's a Biodance slot "demand for its owner": a slot is a
     // place in Amazon's ranking, never demand, sales or market share.
     // "A real read" (Dongkook), "slots read … the business" (Amorepacific, LG H&H), "its read is indirect" (Amorepacific Holdings)
-    // and "a customer's shelf move" (four ODMs) framed a slot as a reading of the business or a customer's revenue.
-    const SALES_READ = /\bdemand\b|\bbest[- ]selling\b|\bsells? most\b|\bmarket share\b|\bsales growth\b|\breal read\b|\bshelf move\b|\bslots read\b|\bits read\b|\bread is\b/i;
+    // and "a customer's shelf move" (four ODMs) framed a slot as a reading of the business or a customer's revenue; "its Amazon
+    // slots show one channel of the business" (Amorepacific, LG H&H, round 1's swap for "read") said the same with another verb.
+    const SALES_READ = /\bdemand\b|\bbest[- ]selling\b|\bsells? most\b|\bmarket share\b|\bsales growth\b|\breal read\b|\bshelf move\b|\bslots read\b|\bslots show\b|\bits read\b|\bread is\b/i;
     for (const c of KBEAUTY_COMPANIES) {
       if (c.channelNote) expect(c.channelNote, c.nameEn).not.toMatch(SALES_READ);
       for (const b of c.brands) if (b.note) expect(b.note, `${c.nameEn} · ${b.brand}`).not.toMatch(SALES_READ);
     }
     expect(KBEAUTY_COMPANIES.find((c) => c.id === "cosmax")!.channelNote).toBe(
       "An ODM earns manufacturing margin on its customers' products. A customer's Amazon slots are places in Amazon's ranking, not sales, and never revenue for this ticker.",
-    );    for (const c of KBEAUTY_COMPANIES.filter((x) => x.tier === "odm_oem")) expect(c.channelNote, c.nameEn).toMatch(/places? in Amazon's ranking[^.]*not sales/);
+    );
+    for (const c of KBEAUTY_COMPANIES.filter((x) => x.tier === "odm_oem")) expect(c.channelNote, c.nameEn).toMatch(/places? in Amazon's ranking[^.]*not sales/);
+    // The channel is a part of the business; the slots are places in a ranking — said of each, never "its slots show" a part of it.
+    expect(KBEAUTY_COMPANIES.find((c) => c.id === "amorepacific")!.channelNote).toContain(
+      "through channels this shelf cannot see. Amazon is one channel of the business; its slots there are places in Amazon's ranking, not sales.",
+    );
+    expect(KBEAUTY_COMPANIES.find((c) => c.id === "lg-hnh")!.channelNote).toContain(
+      "duty-free included. Amazon is a small part of the business, and its slots there are places in Amazon's ranking, not sales; the shelf is the wrong lens for this ticker.",
+    );
   });
 
   it("CJ Olive Young's note no longer says the shelf cannot see it: its house brand BIOHEAL BOH is attributed (2026-10-21)", () => {
@@ -1005,8 +1014,10 @@ describe("channel materiality is declared, never inferred", () => {
     expect(cj.brands.some((b) => b.brand === "BIOHEAL BOH")).toBe(true);
     expect(cj.channelMateriality).toBe("not_applicable");
     expect(cj.channelNote).toBe(
-      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business is its own stores: its house brands can hold Amazon slots — places in Amazon's ranking, not sales — but Amazon is a small side of the retailer. Here so the board can say that out loud rather than leaving the retail tier empty.",
+      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business is its own stores: its house brands can hold Amazon slots — places in Amazon's ranking, not sales — but the retailer does not meaningfully sell through Amazon. Here so the board can say that out loud rather than leaving the retail tier empty.",
     );
+    // The note agrees with the declared label ('not this channel': does not meaningfully sell here), never with 'shelf minor' ("a small side").
+    expect(cj.channelNote).not.toMatch(/small side|small part/);
     expect(cj.channelNote).not.toMatch(/cannot see/);
     // "Small" is said of Amazon as a channel, never of the slots: a place in a ranking is not a part of the business.
     expect(cj.channelNote).not.toMatch(/those are places/);

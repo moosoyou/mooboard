@@ -489,6 +489,18 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
     // One rule in the card: the listings total is a floor (≥) wherever it prints, its parts bare.
     expect(one.shows).toMatch(/: ≥7 titled listings, \d+ durable \(/);
   });
+
+  it("names the whole when every titled listing is transient: never \"1 of ≥1 titled listing\"", () => {
+    // Mediheal on History (Beauty), 22 Oct: one titled listing in Amazon Japan, transient.
+    const jp1 = { ...market, marketplace: "JP", listingCount: 1, transient: 1, slotDays: 3 };
+    const single = ownerRead(owner({ expression: "direct", markets: { JP: jp1 } }), "Beauty · Top 100");
+    expect(single.watch).toContain("In Amazon Japan, its only titled listing is at ≤ 25% residency.");
+    expect(single.watch).not.toMatch(/1 of ≥1/);
+    const fr = { ...market, marketplace: "FR", listingCount: 3, transient: 3, slotDays: 6 };
+    const es = { ...market, marketplace: "ES", listingCount: 2, transient: 2, slotDays: 4 };
+    const all = ownerRead(owner({ expression: "direct", markets: { FR: fr, ES: es } }), "Beauty · Top 100");
+    expect(all.watch).toContain("Across 2 markets, all ≥5 titled listings at ≤ 25% residency.");
+  });
 });
 
 describe("shownMove — a 7 vs 7 is shown only where it is a reading", () => {
