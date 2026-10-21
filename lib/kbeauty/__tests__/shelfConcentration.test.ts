@@ -205,8 +205,8 @@ describe("the 7-vs-7 change", () => {
   });
 });
 
-describe(`charted ≥${INCUMBENCY_DAYS} days`, () => {
-  it("counts the latest ladder's listings first charted 30 or more days earlier, censored ones flagged", () => {
+describe(`first seen ≥${INCUMBENCY_DAYS} days ago`, () => {
+  it("counts the latest ladder's listings first seen 30 or more days earlier, censored ones flagged", () => {
     const l = laneConcentration(H, "US");
     expect(l.incumbency).toEqual({ state: "ok", charted: 5, of: 6, censored: 5, since: FROM });
   });

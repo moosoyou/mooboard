@@ -85,8 +85,11 @@ describe("History › Who holds and the Overview's top owner name a parent's tic
 
 describe("materiality and its Reference limit say how much of a business runs through Amazon, never that slots read it", () => {
   it("keeps the slot caveat out of the labels: 'shelf minor' no longer implies that a material company's slots are a read of its results", () => {
-    expect(MATERIALITY.minor.title).toBe("Amazon is a real but small channel for this company.");
-    expect(MATERIALITY.material.title).toBe("Amazon is a channel this company's results can move with.");
+    expect(MATERIALITY.minor.title).toBe("Judged a real but small channel for this company (a declared judgement).");
+    expect(MATERIALITY.material.title).toBe("Judged a channel that matters to this company's results (a declared judgement).");
+    // All three judged labels say so, as the Reference does; none states the channel as a fact.
+    for (const k of ["material", "minor", "not_applicable"] as const) expect(MATERIALITY[k].title).toContain("(a declared judgement)");
+    expect(MATERIALITY.material.title).not.toMatch(/move with/);
     for (const m of Object.values(MATERIALITY)) expect(m.title).not.toMatch(/\bread of\b|\bslots?\b/);
     // 'Not this channel' is a declared judgement, never a fact about selling or absence: CJ Olive Young carries it while BIOHEAL BOH holds slots in Japan.
     expect(MATERIALITY.not_applicable.title).toBe(

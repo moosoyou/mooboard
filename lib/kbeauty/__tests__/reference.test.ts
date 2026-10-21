@@ -408,36 +408,45 @@ describe("About the data", () => {
     expect(SHELF_CACHE_CONTROL).toContain("stale-while-revalidate=3600");
     expect(amazon.cadence).toContain("a copy up to an hour older may be shown while it refreshes");
     expect(SHELF_HISTORY_WINDOW_DAYS).toBe(HISTORY_WINDOW_DAYS);
-    expect(amazon.limits.join(" ")).toContain(`${MIN_HISTORY_DAYS} banked days`);
+    // The 14-banked-day rule is stated once, among what the board leaves out; the gaps limit ends at "Those days are gaps."
+    expect(amazon.leavesOut.join(" ")).toContain(`fewer than ${MIN_HISTORY_DAYS} banked days is not offered in History`);
+    expect(amazon.limits.join(" ")).not.toContain(`${MIN_HISTORY_DAYS} banked days`);
+    expect(amazon.limits).toContain("Amazon sometimes answers the collector with its automated-access check, or with a short or empty page — most often in Japan, often in France and Germany too. Those days are gaps.");
   });
 
-  it("states the market-wide turnover rule once, among the Limits: what one is, that it adjusts and withholds nothing by itself while the gates still apply, which readings are labelled, and the limit of a label by date", () => {
+  it("states the market-wide turnover rule once, among the Limits, in four bullets: what one is; that it adjusts and withholds nothing by itself while the gates still apply, read in two halves; which figures are labelled, and the limit of a label by date; Japan", () => {
     const everywhere = ABOUT_THE_DATA.flatMap((x) => [x.name, x.feeds, x.measures, ...(x.readings ?? []), x.cadence, ...x.limits, ...x.leavesOut]);
-    expect(everywhere.filter((t) => t === MARKET_WIDE_TURNOVER_RULE)).toHaveLength(1);
+    expect(MARKET_WIDE_TURNOVER_RULE).toHaveLength(4);
+    for (const b of MARKET_WIDE_TURNOVER_RULE) expect(everywhere.filter((t) => t === b)).toHaveLength(1);
     // Not under "What the board leaves out": the rule leaves nothing out, and its "gates below" are that list.
     const amazon = ABOUT_THE_DATA.find((s) => s.id === "amazon")!;
-    expect(amazon.limits).toContain(MARKET_WIDE_TURNOVER_RULE);
-    expect(amazon.leavesOut).not.toContain(MARKET_WIDE_TURNOVER_RULE);
+    const at = amazon.limits.indexOf(MARKET_WIDE_TURNOVER_RULE[0]);
+    expect(amazon.limits.slice(at, at + 4)).toEqual([...MARKET_WIDE_TURNOVER_RULE]);
+    for (const b of MARKET_WIDE_TURNOVER_RULE) expect(amazon.leavesOut).not.toContain(b);
     expect(amazon.leavesOut[0]).toMatch(/the two windows' mean untitled slots a day differ by less than 2\.5; otherwise the cell is blank/);
-    expect(MARKET_WIDE_TURNOVER_RULE).not.toMatch(/2\.5|In the reads to/);
+    expect(MARKET_WIDE_TURNOVER_RULE.join(" ")).not.toMatch(/2\.5|In the reads to/);
     // The dated finding is a bullet of its own, right after the rule.
-    expect(amazon.limits.indexOf(TURNOVER_8_OCT_FINDING)).toBe(amazon.limits.indexOf(MARKET_WIDE_TURNOVER_RULE) + 1);
-    expect(MARKET_WIDE_TURNOVER_RULE).toBe(
-      "A market-wide turnover is a read on which at least 3 of the 5 Western markets (US, UK, DE, FR and ES) each had more than 25% of the listings on the same previous read of a list leave its top 100 (the reads show the turnover, not its cause); each is dated on its own card in Shelf · History. " +
-        // The gates are stated once, in leaves-out item 1: the rule points to them and does not restate one.
-        "A turnover is labelled, never excluded: nothing is adjusted for it, it withholds nothing by itself, moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled slots). " +
-        // How a figure that holds one is read, beside the rule it follows from, and the aid that shows the halves (the dashed rule).
-        "A figure whose days span a turnover is read in two halves, before the turnover and from it: the strips and tenure ribbons in Shelf · History mark the day with a dashed rule, and the turnover's card gives each market's K-brand slots on the read before and on the day. " +
-        "A figure in any Western market is labelled, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one (when the turnover is a figure's first day, the label says the figure starts on it, with no day before it; for a comparison, that its earlier window opens on it), or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
-        "A figure whose days all fall after the latest turnover is labelled too while they include a day within 35 days (5 weeks) of it, whether or not the lists have returned to their earlier levels: a change, a pair of days, or a 7- or 30-day level, never one read's snapshot; how long a turnover's effect lasts is not inferred. " +
-        "JP, whose Amazon store runs its own event calendar, is never counted toward one or labelled by one; a JP turnover past 25% is a reshuffle (below).",
-    );
+    expect(amazon.limits.indexOf(TURNOVER_8_OCT_FINDING)).toBe(at + 4);
+    expect([...MARKET_WIDE_TURNOVER_RULE]).toEqual([
+      // What one is, in the History card's own terms (each market lost more than a quarter of its top 100 between the same two reads).
+      "A market-wide turnover is a read on which at least 3 of the 5 Western markets (US, UK, DE, FR and ES) each lost more than 25% of a list's top 100 between the same two reads (the reads show the turnover, not its cause); each is dated on its own card in Shelf · History.",
+      // The gates are stated once, in leaves-out item 1: the rule points to them and does not restate one.
+      // How a figure that holds one is read, beside the rule it follows from, and the aid that shows the halves (the dashed rule).
+      "A turnover is labelled, never excluded: nothing is adjusted for it, it withholds nothing by itself, moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled slots). " +
+        "A figure whose days span a turnover is read in two halves, before the turnover and from it: the strips and tenure ribbons in Shelf · History mark the day with a dashed rule, and the turnover's card gives each market's K-brand slots on the read before and on the day.",
+      "A figure in any Western market is labelled, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
+        "When the turnover is a figure's first day, the label says the figure starts on it, with no day before it; for a comparison, that its earlier window opens on it. " +
+        "A figure whose days all fall after the latest turnover is labelled too while they include a day within 35 days (5 weeks) of it, whether or not the lists have returned to their earlier levels: a change, a pair of days, or a 7- or 30-day level, never one read's snapshot. How long a turnover's effect lasts is not inferred.",
+      // Japan is out by the rule's own scope, with no cause named beside "the reads show the turnover, not its cause".
+      "JP is never counted toward a market-wide turnover or labelled by one (the rule reads the 5 Western markets); a JP turnover past 25% is a reshuffle (below).",
+    ]);
+    expect(MARKET_WIDE_TURNOVER_RULE.join(" ")).not.toMatch(/event calendar|\bevents?\b/);
     // The horizon is the one the labels use, and the reshuffle the JP clause points to is the leaves-out list's.
     expect(TURNOVER_HORIZON_DAYS).toBe(35);
     expect(amazon.leavesOut.join(" ")).toMatch(/in one or two markets alone, or in JP \(a reshuffled list, or days not read in between\), the list is shown but its movement \(up, down, new, dropped\) is not compared/);
     // The rule is the only place it is stated: no second wording, and no sale named by its brand.
     const all = everywhere.join(" ");
-    expect(all.split("market-wide").length - 1).toBe(MARKET_WIDE_TURNOVER_RULE.split("market-wide").length - 1);
+    expect(all.split("market-wide").length - 1).toBe(MARKET_WIDE_TURNOVER_RULE.join(" ").split("market-wide").length - 1);
     expect(all).not.toMatch(/Prime|sale day|market-wide event/);
     // "Untitled" qualifies slots, never listings.
     expect(all).not.toMatch(/untitled listings/);
@@ -1030,7 +1039,7 @@ describe("About the data", () => {
     expect(view.markets.find((m) => m.reporter === "EU27")!.text.fellReadsAs).toBe(fellReadsAs("imports from all other non-EU origins combined"));
     expect(fell).not.toMatch(/took share|at the expense|displac|lost to/i);
     expect(imports.limits).toContain(
-      "Amazon rows count K-brands, wherever their goods are made — not the goods made in Korea that the import rows count; each store is read on its own, and its slots are listings, not sales. A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",
+      "Amazon rows count K-brands, wherever their goods are made — not the goods made in Korea that the import rows count; each store is read on its own, and its slots are listings, not units, revenue or market share. A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",
     );
     // The Amazon row's omissions, from the constants that decide them (importShelf.amazonLines): a stale or unread
     // store has no line; a thin week keeps its level, with its days counted, and loses only the change (the
@@ -1444,8 +1453,11 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
   });
 
   it("says the shelf block's 7-vs-7 reads calendar windows, unlike the owner scorecard beside it", () => {
-    expect(all).toContain("Calendar windows — the reads in the 7 days to a date — are read by the Overview, Korea's share and Who holds the K-beauty shelf");
-    expect(all).toContain("Read-count windows — the last 7 reads against the 7 before them — are read by the History strips (means), the owner scorecard and the owner cards (medians)");
+    // "Two kinds of window", not "of 7-day window": a read-count window of 7 reads can cover more than 7 days (the UK's last 7 ran 7–21 Oct).
+    expect(all).toContain("Two kinds of window, each named where it is shown.");
+    expect(all).not.toMatch(/Two kinds of 7-day window/);
+    expect(all).toContain("Calendar windows of 7 days — the reads in the 7 days to a date — are read by the Overview, Korea's share and Who holds the K-beauty shelf");
+    expect(all).toContain("Read-count windows of 7 reads — the last 7 reads against the 7 before them, which can cover more than 7 days where a day was not read — are read by the History strips (means), the owner scorecard and the owner cards (medians)");
     expect(all).toContain("so the two kinds can cover different days, and each prints its dates");
   });
 
@@ -1757,11 +1769,14 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
 
   it("defines a K-brand once, Korean-founded brands owned abroad included, and every K count as a floor for three reasons", () => {
     expect(K_BRAND_DEFINITION).toBe(
-      "A K-brand is a brand in the board's universe map, which follows Korean founding and Korean listed exposure, so it includes Korean-founded brands now owned abroad (Dr.Jart+, owned by The Estée Lauder Companies). K-brand counts are always floors, marked ≥: untitled slots are never counted, brands outside the map are not counted, and the matcher can miss a brand the map holds.",
+      "A K-brand is a brand in the board's universe map, which follows Korean founding and Korean listed exposure, so it includes Korean-founded brands now owned abroad (Dr.Jart+, owned by The Estée Lauder Companies). K-brand counts are always floors, marked ≥: untitled slots are never counted, brands outside the map are not counted, and the matcher can miss a brand the map holds: a name too short or too common to match safely is left unattributed, since a wrong attribution is worse than none.",
     );
     expect(amazon.measures.endsWith(K_BRAND_DEFINITION)).toBe(true);
+    // Why the matcher can miss is said once, in Measures: no separate Limits item repeats it.
+    expect(amazonText.split("worse than none").length - 1).toBe(1);
     // Dr.Jart+ is in the map, under The Estée Lauder Companies, whose note records Have & Be Co. wholly owned: the example is a fact of the map.
-    // Not Erborian: a French company L'Occitane bought into in 2012 ("Korean-inspired French house" in the map), never Korean-owned.
+    // Dr.Jart+ rather than Erborian, which also counts (co-founded by Katalin Berenyi and Hojung Lee, majority-owned by L'Occitane since
+    // Jul 2012, the founders holding the rest: "KOREAN-FOUNDED, FOREIGN-OWNED" in the map) but needs a sentence to explain.
     const el = KBEAUTY_COMPANIES.find((c) => c.brands.some((b) => b.brand === "Dr.Jart+"))!;
     expect(el.id).toBe("estee-lauder");
     expect(el.nameEn).toBe("The Estée Lauder Companies");
@@ -1775,7 +1790,7 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
 
   it("says a listing is one ASIN, and that ratings counts are Amazon's global per-family counts, never a market's sales", () => {
     expect(amazon.limits).toContain(
-      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive without a title (rank and ASIN only). The board banks each slot's rank and ASIN, and gives it the newest title it holds for the same ASIN on the same marketplace: every banked day is attributed with those titles, so a past day's count can change: it rises when a later read titles one of its slots, and when Amazon retitles a listing, one of its slots can fall out of the count or pass to another brand. One never seen with a title stays untitled.",
+      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive without a title (rank and ASIN only). The board banks each slot's rank and ASIN, and gives it the newest title it holds for the same ASIN on the same marketplace: every banked day is attributed with those titles, so a past day's count can change. It rises when a later read titles one of its slots, and when Amazon retitles a listing, one of its slots can fall out of the count or pass to another brand. One never seen with a title stays untitled.",
     );
     // What the store does: kb_slot banks rank and ASIN only, and kb_asin keeps one title per (ASIN, marketplace), the latest written.
     const store = read("lib/kbeauty/shelfStore.supabase.ts");
@@ -1797,7 +1812,7 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
     );
     expect(amazon.limits).toContain(RATINGS_DEFINITION);
     expect(RATINGS_DEFINITION).toBe(
-      "Star ratings and ratings counts beside a listing (Shelf · Today) are Amazon's global counts for its variation family, as each store shows them. They are often close from store to store, but not always: a store can group the variations differently, and a count can jump when Amazon regroups them. They are never a market's sales.",
+      "Star ratings and ratings counts beside a listing (Shelf · Today) are Amazon's global figures for its variation family, as each store shows them. They are often close from store to store, but not always: a store can group the variations differently, and a count can jump when Amazon regroups them. They are never a market's sales.",
     );
     // The board's own reads of 21 Oct differ by store (medicube B0DGPSZVW3: UK 18,059, US 40,980): never "nearly the same on every store".
     expect(`${RATINGS_DEFINITION} ${RATINGS_TITLE}`).not.toMatch(/nearly the same|every Amazon store/);
@@ -1810,7 +1825,7 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
       "In the reads to 21 Oct 2026, K-brand slots ran higher in the week from the turnover of 8 Oct than over 22 Sep–7 Oct in the US, the UK and Germany on both lists and in Spain on Facial skin care, " +
         "and lower in the week after (15–21 Oct) than in the week from 8 Oct in the US and Spain on both lists, each read on all 7 days of both weeks. " +
         // France is left out by the gate (4+ days read in each window): 2 reads from 8 Oct on Beauty, 3 on Facial skin care (11, 12, 14 Oct).
-        "The rest is not compared, by the gates below: France's week from 8 Oct rests on 2 reads on Beauty and 3 on Facial skin care, Spain's Beauty untitled slots went from 3.8 a day to 1.0 between the two, and in the week after the UK, Germany and France were read on 2 or 3 days. " +
+        "The rest is not compared, by the gates below: France's week from 8 Oct rests on 2 reads on Beauty and 3 on Facial skin care, Spain's Beauty untitled slots went from 3.8 a day to 1.0 between 22 Sep–7 Oct and the week from 8 Oct, and in the week after, the UK, Germany and France were read on 2 or 3 days. " +
         "On Facial skin care the 8 Oct turnover counted four markets: France was not read that day.",
     );
     // "Lower" is against the week from 8 Oct only: "again" leaned on Spain's Beauty rise, which the gates leave out.
@@ -1819,15 +1834,17 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
     expect(TURNOVER_8_OCT_FINDING).not.toMatch(/every list and market|fell back|earlier levels/);
     // Said once, and clear of a second wording of the rule.
     expect(TURNOVER_8_OCT_FINDING).not.toMatch(/market-wide/);
-    expect(MARKET_WIDE_TURNOVER_RULE).toContain("A turnover is labelled, never excluded:");
+    expect(MARKET_WIDE_TURNOVER_RULE[1]).toMatch(/^A turnover is labelled, never excluded:/);
     // Two halves sits right after "labelled, never excluded", and names the aid that draws them.
-    const rule = MARKET_WIDE_TURNOVER_RULE;
+    const rule = MARKET_WIDE_TURNOVER_RULE.join(" ");
     expect(rule.indexOf("A figure whose days span a turnover is read in two halves")).toBeGreaterThan(rule.indexOf("A turnover is labelled, never excluded:"));
     expect(rule.indexOf("A figure whose days span a turnover is read in two halves")).toBeLessThan(rule.indexOf("A figure in any Western market is labelled"));
     expect(rule).toContain("mark the day with a dashed rule");
-    expect(MARKET_WIDE_TURNOVER_RULE).toContain("(the reads show the turnover, not its cause)");
+    expect(rule).toContain("(the reads show the turnover, not its cause)");
     // The reads show a turnover, not a sale: no sale length, no sale calendar.
-    expect(MARKET_WIDE_TURNOVER_RULE).not.toMatch(/\bsale\b/);
+    expect(rule).not.toMatch(/\bsale\b/);
+    // "The two" read as the two lists or the two weeks, and "the week after the UK" as a week: each window is named.
+    expect(TURNOVER_8_OCT_FINDING).not.toMatch(/between the two\b|week after the UK/);
   });
 
   it("keeps the old words out of the Amazon entry: no unit sales, velocity, demand or best-seller; no ladder, node, SKU, capture or bare", () => {
@@ -1907,8 +1924,16 @@ describe("the board's face carries the same framing (21 Oct 2026)", () => {
     expect(backdrop).toContain("so the dates differ by market. {SLOT_CHANGE_CAVEAT}</span>");
     const score = h.slice(h.indexOf("function Scorecard("), h.indexOf("function RowGroup("));
     expect(score).toContain("{SLOT_CHANGE_CAVEAT}");
-    expect(score).toContain("Where, how durable and how concentrated count every day read from {nice(firstRead)}, so they span <TurnoverTerm text={whole} />.");
-    expect(score).toContain("turnoversWithin(data.marketEvents, firstRead, data.window.last)");
+    // Western markets only, from their first read: no turnover labels Japan, and the latest day's slots (one read's snapshot) are not in the clause.
+    expect(score).toContain("In the Western markets, days present, how durable and how concentrated count every day read from {nice(whole.from)}, so they span <TurnoverTerm text={whole.spans} />");
+    expect(score).toContain("{jpUnlabelled(whole)}.");
+    expect(h).toContain("const western = data.markets.filter((m) => (SALE_QUORUM_MARKETS as readonly string[]).includes(m));");
+    expect(h).toContain("turnoversWithin(data.marketEvents, from, data.window.last)");
+    expect(h).toContain('w.jpFrom === w.from ? "; Japan’s are not labelled" : `; Japan’s, read from ${nice(w.jpFrom)}, are not labelled`');
+    expect(score).not.toMatch(/Where, how durable and how concentrated count/);
+    // The owner cards print the same kind of whole-window figures, and say so in their section's header.
+    const cards = h.slice(h.indexOf("function CardsTurnover("), h.indexOf("function Backdrop("));
+    expect(cards).toContain("In the Western markets, days present, durable listings, the top listing’s share and the count before each title are counted over every day read from {nice(whole.from)}, so they span <TurnoverTerm text={whole.spans} />");
     // The Reference's share of banked slot-days counts every day read too.
     const cov = read("components/kbeauty/ReferenceDrawer.tsx");
     expect(cov).toContain("const spanned = turnoversWithin(h.marketEvents, from, to);");

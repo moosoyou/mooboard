@@ -224,14 +224,50 @@ const sevenSevenShown = (owners: OwnerHistory[]) =>
     .filter((m) => shownMove(m))
     .map((m) => m.marketplace);
 
-/** The owner cards' one clause, in their section's header: the cards' 7 vs 7 readings (Watch, Best rank) that span a turnover, so no card repeats it. */
+/**
+ * The whole-window figures' scope (framing point 4): a figure counted over
+ * every day read — the scorecard's days present, durable and concentrated, the
+ * cards' Present, Durable listings, Top listing and the count before each
+ * title — spans the market-wide turnovers from the Western markets' first read
+ * to the window's last day. Western only: no turnover counts or labels Japan
+ * (aboutData.MARKET_WIDE_TURNOVER_RULE), whose own first read is named so its
+ * figures are not read under the Western dates. Null when no turnover falls in.
+ */
+function wholeWindow(data: HistoryPayload): { from: string; spans: string; jpFrom: string | null } | null {
+  const western = data.markets.filter((m) => (SALE_QUORUM_MARKETS as readonly string[]).includes(m));
+  const from = western.map((m) => data.calendar[m]?.observed[0]).filter((d): d is string => !!d).sort()[0];
+  const spans = from ? turnoversWithin(data.marketEvents, from, data.window.last) : null;
+  if (!from || !spans) return null;
+  return { from, spans, jpFrom: data.markets.includes("JP") ? (data.calendar.JP?.observed[0] ?? null) : null };
+}
+
+/** "; Japan's, read from 20 Sep, are not labelled" — after a whole-window clause, where Japan is on the list; its date only where it differs from the clause's own. */
+const jpUnlabelled = (w: { from: string; jpFrom: string | null }) =>
+  !w.jpFrom ? "" : w.jpFrom === w.from ? "; Japan’s are not labelled" : `; Japan’s, read from ${nice(w.jpFrom)}, are not labelled`;
+
+/**
+ * The owner cards' clauses, in their section's header, so no card repeats them:
+ * the whole-window stats that span a turnover (Western markets), then the
+ * cards' 7 vs 7 readings (Watch, Best rank) that span one.
+ */
 function CardsTurnover({ data }: { data: HistoryPayload }) {
   const t = useMemo(() => sevenSevenText(data, sevenSevenShown(data.owners.filter((o) => o.expression !== "unresolved"))), [data]);
-  return t ? (
-    <span className="text-text-dim">
-      {" "}On the cards, <TurnoverTerm text={t} />.
-    </span>
-  ) : null;
+  const whole = useMemo(() => wholeWindow(data), [data]);
+  return (
+    <>
+      {whole && (
+        <span className="text-text-dim">
+          {" "}In the Western markets, days present, durable listings, the top listing’s share and the count before each title are counted over every day read from {nice(whole.from)}, so they span <TurnoverTerm text={whole.spans} />
+          {jpUnlabelled(whole)}.
+        </span>
+      )}
+      {t && (
+        <span className="text-text-dim">
+          {" "}On the cards, <TurnoverTerm text={t} />.
+        </span>
+      )}
+    </>
+  );
 }
 
 function Backdrop({ data }: { data: HistoryPayload }) {
@@ -482,9 +518,10 @@ function TurnoverCards({ data }: { data: HistoryPayload }) {
 function Scorecard({ data, onSelect }: { data: HistoryPayload; nodeLabel: string; onSelect?: (symbol: string) => void }) {
   // One clause for the "Did it move" cells shown (each owner's main market), the date named once.
   const turnover = useMemo(() => sevenSevenText(data, sevenSevenShown(data.owners.filter((o) => LANES.some((l) => l.key === o.expression)))), [data]);
-  // Where, How durable and How concentrated count every day read in the window: a turnover in it is spanned, and said so.
-  const firstRead = data.markets.map((m) => data.calendar[m]?.observed[0]).filter((d): d is string => !!d).sort()[0];
-  const whole = firstRead ? turnoversWithin(data.marketEvents, firstRead, data.window.last) : null;
+  // Days present, How durable and How concentrated count every day read in the window: a turnover in it is spanned, and said so —
+  // in the Western markets, from their first read; Japan's figures, read from its own first day, carry no label (wholeWindow).
+  // The latest day's slots, one read's snapshot, are never labelled, so the clause leaves them out.
+  const whole = useMemo(() => wholeWindow(data), [data]);
   const s2 = useMemo(() => {
     const latest = SILICON2_PERIODS[SILICON2_PERIODS.length - 1];
     return new Map(SILICON2_TOP10[latest].map((b, i) => [b, i + 1]));
@@ -496,9 +533,10 @@ function Scorecard({ data, onSelect }: { data: HistoryPayload; nodeLabel: string
         <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Owner scorecard</h3>
         <p className="text-label text-text-faint">
           One row per owner with at least one attributed slot-day. Grouped by how the brand reaches a ticker. No composite score, no cross-market pooling of ranks.
-          {whole && firstRead && (
+          {whole && (
             <span className="text-text-dim">
-              {" "}Where, how durable and how concentrated count every day read from {nice(firstRead)}, so they span <TurnoverTerm text={whole} />.
+              {" "}In the Western markets, days present, how durable and how concentrated count every day read from {nice(whole.from)}, so they span <TurnoverTerm text={whole.spans} />
+              {jpUnlabelled(whole)}.
             </span>
           )}
           {turnover && (
@@ -559,7 +597,8 @@ function MoveCell({ m }: { m: MarketPresence }) {
   const when = readWindowsText(m.series.map((s) => s.date));
   return (
     <>
-      <b className="num font-semibold text-text">{atLeast(c.slotsPrior ?? 0)} → {atLeast(c.slotsLast ?? 0)}</b> slots
+      {/* The pair kept whole: at 320 a "≥" figure after the arrow could start a line of its own. */}
+      <b className="num whitespace-nowrap font-semibold text-text">{atLeast(c.slotsPrior ?? 0)} → {atLeast(c.slotsLast ?? 0)}</b> slots
       {c.bestPrior != null && c.bestLast != null && <span className="num block text-micro text-text-faint">best #{c.bestPrior} → #{c.bestLast}</span>}
       <span className="num block text-micro text-text-faint">{label(m.marketplace)}</span>
       {/* The two read-count windows, each kept whole on its line. */}
@@ -627,7 +666,8 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
       </td>
       <td className="px-2 py-2">
         {/* The titled-listings total is a floor (≥), as on the owner card's stat and its SHOWS line; durable, a part of it, bare — or "all ≥N" when it is all of them, never "1 / ≥1". */}
-        <b className="num font-semibold text-text">{partOfFloor(durable, listings, { sep: " / " })}</b>
+        {/* Kept on one line: in the 81px cell at 320, "50 /" ended a line and "≥100" began the next ("all" / "≥1" too). */}
+        <b className="num whitespace-nowrap font-semibold text-text">{partOfFloor(durable, listings, { sep: " / " })}</b>
         <span className="num block text-micro text-text-faint">{top10} top-10 listing-days</span>
       </td>
       <td className="px-2 py-2">
@@ -732,7 +772,11 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
             value={<>#{c.bestPrior} → #{c.bestLast}</>}
             sub={
               <>
-                medians · slots {atLeast(c.slotsPrior ?? 0)} → {atLeast(c.slotsLast ?? 0)}
+                {/* The pair kept whole: at 320 "slots ≥17 →" ended a line and "≥10" began the next. */}
+                medians · slots{" "}
+                <span className="whitespace-nowrap">
+                  {atLeast(c.slotsPrior ?? 0)} → {atLeast(c.slotsLast ?? 0)}
+                </span>
                 {when && <Windows text={when} />}
                 {turnover && <span className="text-text-dim">; <TurnoverTerm text={turnover} /></span>}
               </>

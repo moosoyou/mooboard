@@ -267,7 +267,7 @@ export const UNWEIGHED_MAX = 0.005;
  * read). Declared here so the words live beside the numbers they qualify.
  */
 export const EXPORT_GUARDRAILS: string[] = [
-  "Korea-reported FOB shipments, not K-brand sales: they include ODM output made in Korea for foreign brands and exclude Korean brands made abroad.",
+  "Korea-reported FOB shipments, not K-brand sales: they include ODM output made in Korea for foreign brands and exclude K-brands made abroad.",
   "Hong Kong is largely a re-export hub, and the Netherlands, Poland, the UAE and Singapore take goods bound elsewhere: a country's figure is not its demand; read the blocs.",
   "Shipments are not sell-through: they reach shelves after an unmeasured lag, so a month's exports are not that month's demand.",
   "Korea's trade ministry (MOTIE) publishes preliminary export figures on the 1st of each month; the board reads Korea Customs' figures, released around the 15th, which can differ.",

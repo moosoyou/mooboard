@@ -276,7 +276,7 @@ describe("R2.3 Who holds the K-beauty shelf", () => {
     expect(laneConcentrationText(lanes[0]).text).toBe(
       // 23–29 Sep: APR 15 slots (MC1 7, MC2 6, AG1 2) of 36 K slots; on 29 Sep AN1, MC1, CX1 and EQ1, all there since 1 Aug.
       // "At least 30 days" is a floor the Reference states once — no censoring clause on the face.
-      "On Amazon US · Beauty, ≥4 K-brands from ≥4 owners charted on the median read day of the 7 days to 29 Sep; APR Corp held the most K-brand slots, ≥2.1 of ≥5.1 a day (42%). All ≥4 listings on the latest read first charted 30 or more days earlier.",
+      "On Amazon US · Beauty, ≥4 K-brands from ≥4 owners charted on the median read day of the 7 days to 29 Sep; APR Corp held the most K-brand slots, ≥2.1 of ≥5.1 a day (42%). All ≥4 listings on the latest read were first seen 30 or more days earlier.",
     );
     expect(lanes[1].state).toBe("held");
     expect(laneConcentrationText(lanes[0]).limit).toBe(SHELF_CONCENTRATION_LIMIT);

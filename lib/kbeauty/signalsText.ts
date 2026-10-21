@@ -279,10 +279,10 @@ export function laneConcentrationText(l: LaneConcentration): SignalText {
     (l.tiedWith.length
       ? `${andList([l.top.name, ...l.tiedWith.map((o) => o.name)])} tied for the most K-brand slots, ${atLeast(l.top.meanSlots, 1)} of ${atLeast(l.top.meanK, 1)} a day each (${pct0(l.top.share ?? 0)} each).`
       : `${l.top.name} held the most K-brand slots, ${atLeast(l.top.meanSlots, 1)} of ${atLeast(l.top.meanK, 1)} a day (${pct0(l.top.share ?? 0)}).`);
-  // Charted listings are a floor like every count here ("≥12 of ≥18"), and all of them are the whole ("All ≥4"), never "4 of ≥4".
+  // Listings first seen 30+ days earlier are a floor like every count here ("≥12 of ≥18"), and all of them are the whole ("All ≥4"), never "4 of ≥4".
   if (l.incumbency.state === "ok") {
     const charted = partOfFloor(l.incumbency.charted, l.incumbency.of, { floorPart: true });
-    text += ` ${charted.charAt(0).toUpperCase()}${charted.slice(1)} listings on the latest read first charted ${INCUMBENCY_DAYS} or more days earlier.`;
+    text += ` ${charted.charAt(0).toUpperCase()}${charted.slice(1)} listings on the latest read were first seen ${INCUMBENCY_DAYS} or more days earlier.`;
   }
   return { text, limit };
 }

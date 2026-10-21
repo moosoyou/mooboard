@@ -1014,7 +1014,7 @@ describe("channel materiality is declared, never inferred", () => {
     expect(cj.brands.some((b) => b.brand === "BIOHEAL BOH")).toBe(true);
     expect(cj.channelMateriality).toBe("not_applicable");
     expect(cj.channelNote).toBe(
-      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business is its own stores and online mall. Amazon is not judged a channel the retailer relies on (a declared judgement): its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the retail tier is not left empty.",
+      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business runs mainly through its own stores and online mall. Amazon is not judged a channel the retailer relies on (a declared judgement): its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the retail tier is not left empty.",
     );
     // Its last sentence says why the row is here, with no "that" left pointing back at the slots.
     expect(cj.channelNote).not.toMatch(/say that out loud/);
@@ -1023,6 +1023,8 @@ describe("channel materiality is declared, never inferred", () => {
     expect(cj.channelNote).not.toMatch(/does not meaningfully sell/);
     expect(cj.channelNote).not.toMatch(/small side|small part/);
     expect(cj.channelNote).not.toMatch(/cannot see/);
+    // "Mainly": its house brands also sell through third-party marketplaces (BIOHEAL BOH's official Qoo10 store; Amazon.co.jp B0D82F2CXR).
+    expect(cj.channelNote).not.toMatch(/Its business is its own stores/);
     // "Small" is said of Amazon as a channel, never of the slots: a place in a ranking is not a part of the business.
     expect(cj.channelNote).not.toMatch(/those are places/);
   });

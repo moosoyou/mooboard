@@ -20,8 +20,8 @@ import { nodeShortLabel } from "./companyShelf";
 /**
  * "Who holds the K-beauty shelf" — per market on one ladder: how many
  * attributed K-brands, owners and buyable owners chart on a day, who holds the
- * most K-brand slots and how much, and how much of today's K-shelf has charted
- * for a month or more. Pure and client-safe; ShelfHistory in, a read model
+ * most K-brand slots and how much, and how many of today's listings were
+ * first seen 30 or more days earlier. Pure and client-safe; ShelfHistory in, a read model
  * out, no new read.
  *
  * WINDOWS. The SHELF_WINDOW_DAYS calendar days to the market's newest read
@@ -42,7 +42,7 @@ import { nodeShortLabel } from "./companyShelf";
  * it is drawn blue only when it can be bought today (`isTradable`).
  */
 
-/** "Charted ≥30 days": a listing first seen at least this many days before the latest read day. */
+/** "First seen ≥30 days ago": a listing first seen at least this many days before the latest read day — its first read, not how many reads it was on the list (a listing first seen 20 Sep and on 17 reads since counts). */
 export const INCUMBENCY_DAYS = 30;
 /** The ≥30-day count opens once the lane has been collected this many days (30 plus a 7-day window). */
 export const INCUMBENCY_MIN_SPAN = 37;
@@ -114,7 +114,7 @@ export interface LaneConcentration {
   incumbency: {
     /** `too_new` until the lane has INCUMBENCY_MIN_SPAN days since collection began. */
     state: "ok" | "too_new";
-    /** Listings on the latest day first charted INCUMBENCY_DAYS or more before it. */
+    /** Listings on the latest day first seen INCUMBENCY_DAYS or more before it, however few days they were on the list since. */
     charted: number;
     /** Listings attributed on the latest day. */
     of: number;

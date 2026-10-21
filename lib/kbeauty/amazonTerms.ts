@@ -16,9 +16,12 @@
  *  4. A window that holds a market-wide turnover is read in two halves
  *     (aboutData.MARKET_WIDE_TURNOVER_RULE).
  *  5. K-brand counts are floors, marked ≥, for three reasons; "K-brand" is a
- *     brand in the universe map, Korean-founded brands owned abroad included
- *     (Dr.Jart+: Have & Be Co., Seoul, wholly owned by Estée Lauder — not
- *     Erborian, a French company L'Occitane bought into, never Korean-owned).
+ *     brand in the universe map, Korean-founded brands owned abroad included.
+ *     Dr.Jart+ (Have & Be Co., Seoul; wholly owned by The Estée Lauder
+ *     Companies, which took a minority stake first and bought the rest) is the
+ *     plainest case. Erborian, co-founded by Katalin Berenyi and Hojung Lee and
+ *     majority-owned by L'Occitane since Jul 2012 (the founders retained the
+ *     rest), also counts, but needs a sentence to explain (universe.ts).
  *  6. Ratings counts are Amazon's global per-variation-family counts.
  *
  * Terms, one per concept across the tabs: "listing" (one ASIN on one
@@ -62,7 +65,7 @@ export const FLOOR_REASONS = "untitled slots, brands outside the board's map and
 
 /** Point 5, for the Reference: what a K-brand is, and why every count of them is a floor. */
 export const K_BRAND_DEFINITION =
-  "A K-brand is a brand in the board's universe map, which follows Korean founding and Korean listed exposure, so it includes Korean-founded brands now owned abroad (Dr.Jart+, owned by The Estée Lauder Companies). K-brand counts are always floors, marked ≥: untitled slots are never counted, brands outside the map are not counted, and the matcher can miss a brand the map holds.";
+  "A K-brand is a brand in the board's universe map, which follows Korean founding and Korean listed exposure, so it includes Korean-founded brands now owned abroad (Dr.Jart+, owned by The Estée Lauder Companies). K-brand counts are always floors, marked ≥: untitled slots are never counted, brands outside the map are not counted, and the matcher can miss a brand the map holds: a name too short or too common to match safely is left unattributed, since a wrong attribution is worse than none.";
 
 /** A listing, for the Reference: tenure and "first seen" are per ASIN. */
 export const LISTING_DEFINITION =
@@ -75,7 +78,7 @@ export const LISTING_DEFINITION =
  * 40,980; Beauty of Joseon's Relief Sun B09JVNZVH3: DE 16,565, UK 13,063).
  */
 export const RATINGS_DEFINITION =
-  "Star ratings and ratings counts beside a listing (Shelf · Today) are Amazon's global counts for its variation family, as each store shows them. They are often close from store to store, but not always: a store can group the variations differently, and a count can jump when Amazon regroups them. They are never a market's sales.";
+  "Star ratings and ratings counts beside a listing (Shelf · Today) are Amazon's global figures for its variation family, as each store shows them. They are often close from store to store, but not always: a store can group the variations differently, and a count can jump when Amazon regroups them. They are never a market's sales.";
 
 /** Point 6, for the tooltip on a listing's rating. */
 export const RATINGS_TITLE = "Amazon's star rating and global ratings count for this listing's variation family, as this store shows them; they can differ by store — never this market's sales";

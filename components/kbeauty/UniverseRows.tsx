@@ -68,12 +68,14 @@ export const MATERIALITY: Record<ChannelMateriality, { label: string; cls: strin
   material: {
     label: "shelf material",
     cls: "border-text-dim/50 text-text",
-    title: "Amazon is a channel this company's results can move with.",
+    // Every label is worded as the declared judgement it is (the Reference: channel materiality "is a declared judgement, not a
+    // measurement"); "results can move with" (to 2026-10-22) stated it as fact and, beside slot counts, read as slots tracking results.
+    title: "Judged a channel that matters to this company's results (a declared judgement).",
   },
   minor: {
     label: "shelf minor",
     cls: "border-border text-text-dim",
-    title: "Amazon is a real but small channel for this company.",
+    title: "Judged a real but small channel for this company (a declared judgement).",
   },
   not_applicable: {
     label: "not this channel",

@@ -17,8 +17,9 @@ import { ShareBar, TONE_TEXT } from "./SignalBits";
  * Who holds the K-beauty shelf (Release 2, R2.3) — per market on the selected
  * ladder: how many attributed K-brands, owners and owners you can buy chart on
  * the median day of the last 7, who holds the most K-brand slots and how much,
- * its change against the 7 days before, and how much of today's K-shelf has
- * charted for a month or more. lib/kbeauty/shelfConcentration.ts reads it from
+ * its change against the 7 days before, and how many of today's listings were
+ * first seen 30 or more days earlier (a listing's first read, not how many
+ * reads it was on the list). lib/kbeauty/shelfConcentration.ts reads it from
  * the history the view already loaded; nothing new is fetched.
  *
  * HUE: the top owner's share bar is blue only when that owner can be bought
@@ -34,7 +35,7 @@ import { ShareBar, TONE_TEXT } from "./SignalBits";
 export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onSelect?: (symbol: string) => void }) {
   const lanes = useMemo(() => shelfConcentration(data), [data]);
   const shown = lanes.filter((l) => l.state === "shown");
-  // "Charted ≥30 days" only where some market has been collected long enough.
+  // "First seen ≥30 days ago" only where some market has been collected long enough.
   const incumbency = shown.some((l) => l.incumbency.state === "ok");
   // One sentence for every change shown that spans a market-wide turnover, the date named once.
   const changed = shown.filter((l) => !l.change.why && l.change.delta != null);
@@ -48,14 +49,14 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
         <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Who holds the K-beauty shelf</h3>
         <p className="max-w-[110ch] text-label text-text-faint">
           Per market on this list, over the reads in the 7 days to its newest read (dated, with the days read): the median K-brands, owners and owners you can buy on a read day, the
-          owner with the most attributed K-brand slots, and how many of today’s listings first charted {INCUMBENCY_DAYS} or more days earlier. Every count is a floor (≥).
+          owner with the most attributed K-brand slots, and how many of today’s listings were first seen {INCUMBENCY_DAYS} or more days earlier. Every count is a floor (≥).
         </p>
       </header>
         <>
           {/* lg and up: a table. At md its eight columns need ~750px and overflow the panel by a few pixels, so md keeps the cards. */}
           <div className="hidden lg:block">
             <table className="w-full border-collapse text-left text-data">
-              <caption className="sr-only">Who holds the K-beauty shelf, per market: counts, top owner and its share, change, and listings charted for a month or more</caption>
+              <caption className="sr-only">Who holds the K-beauty shelf, per market: counts, top owner and its share, change, and how many of today’s listings were first seen {INCUMBENCY_DAYS} or more days earlier</caption>
               <thead>
                 <tr className="border-b border-border-strong align-bottom text-micro uppercase tracking-wider text-text-faint">
                   <th scope="col" className="py-1.5 pr-3 font-semibold">Market</th>
@@ -78,7 +79,7 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
                   </th>
                   {incumbency && (
                     <th scope="col" className="py-1.5 font-semibold">
-                      Charted ≥{INCUMBENCY_DAYS} days
+                      First seen ≥{INCUMBENCY_DAYS} days ago
                       <small className="block font-normal normal-case tracking-normal">of today’s listings</small>
                     </th>
                   )}
@@ -146,7 +147,7 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
                   </dd>
                   {l.incumbency.state === "ok" && (
                     <>
-                      <dt className="text-micro uppercase tracking-wider text-text-faint">Charted ≥{INCUMBENCY_DAYS} days</dt>
+                      <dt className="text-micro uppercase tracking-wider text-text-faint">First seen ≥{INCUMBENCY_DAYS} days ago</dt>
                       <dd>
                         <Incumbency l={l} />
                       </dd>
@@ -284,7 +285,7 @@ function Change({ l }: { l: LaneConcentration }) {
   );
 }
 
-/** "≥12 of ≥18" of today's listings first charted 30 or more days earlier — both floors, as every count in Who holds is (its header), and "all ≥17" when every one has; blank while the market is too newly collected. */
+/** "≥12 of ≥18" of today's listings first seen 30 or more days earlier (the first read, however few reads since) — both floors, as every count in Who holds is (its header), and "all ≥17" when every one has; blank while the market is too newly collected. */
 function Incumbency({ l }: { l: LaneConcentration }) {
   const i = l.incumbency;
   if (i.state !== "ok") return null;

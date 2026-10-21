@@ -308,7 +308,8 @@ export function RankArrows({
           <p className="mt-0.5 text-data text-text-dim">
             Each row is one listing on a <b className="text-text">#1 → #100</b> track. Sorted by size of
             move.{" "}
-            {/* Each count kept with its word: at 320 "6" ended a line and "dropped" began the next. */}
+            {/* Each count kept with its word: at 320 "6" ended a line and "dropped" began the next. Each "·" is held to the item
+                before it by a no-break space, so a line can end on "·" but never start with one ("· 6 dropped" did at 320). */}
             {moveTotal > 0 && (
               <>
                 <span className="whitespace-nowrap">
@@ -316,14 +317,14 @@ export function RankArrows({
                 </span>{" "}
               </>
             )}
-            <span className="whitespace-nowrap text-up">{counts.up} climbing</span> ·{" "}
-            <span className="whitespace-nowrap text-down">{counts.down} falling</span> ·{" "}
+            <span className="whitespace-nowrap text-up">{counts.up} climbing</span>{"\u00a0·"}{" "}
+            <span className="whitespace-nowrap text-down">{counts.down} falling</span>{"\u00a0·"}{" "}
             <span className="whitespace-nowrap text-up">{counts.new} new</span>
             {counts.exit > 0 && (
-              <span className="text-down">
-                {" "}
-                · <span className="whitespace-nowrap">{counts.exit} dropped</span>
-              </span>
+              <>
+                {"\u00a0·"}{" "}
+                <span className="whitespace-nowrap text-down">{counts.exit} dropped</span>
+              </>
             )}
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-label text-text-faint">

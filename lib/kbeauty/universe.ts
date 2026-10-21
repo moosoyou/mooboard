@@ -1746,10 +1746,12 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // attributed, false once BIOHEAL BOH's Japanese name (below) put its house brand on Amazon Japan's lists. The
     // label stays 'not this channel', and the note words it as the declared judgement it is (the Reference: channel
     // materiality "is a declared judgement, not a measurement"), with no shelf fact by hand: the profile reads where its
-    // brands held a slot live (shelfPresence.ts). "Stores and online mall": its own app and site sell too.
+    // brands held a slot live (shelfPresence.ts). "Mainly through its own stores and online mall": its own app and site sell
+    // too, and its house brands also reach third-party marketplaces (BIOHEAL BOH's official Qoo10 store, below; 16 JP
+    // slot-days on Amazon.co.jp to 21 Oct), so "Its business is its own stores and online mall" (to 2026-10-22) overstated it.
     channelNote:
       "Korea's dominant beauty retailer and the channel most private brands on this board sell " +
-      "through. Its business is its own stores and online mall. Amazon is not judged a channel the retailer relies on " +
+      "through. Its business runs mainly through its own stores and online mall. Amazon is not judged a channel the retailer relies on " +
       "(a declared judgement): its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the " +
       "retail tier is not left empty.",
     source: "https://corp.oliveyoung.com/ko/business/brand",
