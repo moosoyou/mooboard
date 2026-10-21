@@ -78,8 +78,8 @@ export const MATERIALITY: Record<ChannelMateriality, { label: string; cls: strin
   not_applicable: {
     label: "not this channel",
     cls: "border-border text-text-faint",
-    title:
-      "This company does not meaningfully sell here, so absence from the list says nothing about how it is trading.",
+    // A judgement, worded as one: CJ Olive Young carries this label while BIOHEAL BOH holds slots in Japan, so "does not sell here" and "absence" were not facts.
+    title: "Judged not a channel this company relies on (a declared judgement): what Amazon's lists show of it, or do not, says little about how it is trading.",
   },
   unassessed: {
     label: "shelf unassessed",

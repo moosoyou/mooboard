@@ -244,7 +244,10 @@ function TopOwner({ l, card = false }: { l: LaneConcentration; card?: boolean })
               of <span className="whitespace-nowrap">K-brand</span> <span className="whitespace-nowrap">slot-days</span>
             </span>
           )}{" "}
-          <span className="text-text-faint">· {atLeast(t.meanSlots, 1)} of {atLeast(t.meanK, 1)} a day</span>
+          {/* "≥23.1 a day" kept whole: at 390 "day" sat alone on the next line. */}
+          <span className="text-text-faint">
+            · {atLeast(t.meanSlots, 1)} of <span className="whitespace-nowrap">{atLeast(t.meanK, 1)} a day</span>
+          </span>
         </span>
       </div>
       {card && (

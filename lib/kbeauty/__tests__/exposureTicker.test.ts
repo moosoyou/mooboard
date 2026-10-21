@@ -88,6 +88,11 @@ describe("materiality and its Reference limit say how much of a business runs th
     expect(MATERIALITY.minor.title).toBe("Amazon is a real but small channel for this company.");
     expect(MATERIALITY.material.title).toBe("Amazon is a channel this company's results can move with.");
     for (const m of Object.values(MATERIALITY)) expect(m.title).not.toMatch(/\bread of\b|\bslots?\b/);
+    // 'Not this channel' is a declared judgement, never a fact about selling or absence: CJ Olive Young carries it while BIOHEAL BOH holds slots in Japan.
+    expect(MATERIALITY.not_applicable.title).toBe(
+      "Judged not a channel this company relies on (a declared judgement): what Amazon's lists show of it, or do not, says little about how it is trading.",
+    );
+    expect(MATERIALITY.not_applicable.title).not.toMatch(/does not meaningfully sell|absence from the list says nothing/);
   });
 
   it("words the filings limit as what runs through Amazon, not what the shelf can see of a company", () => {

@@ -405,11 +405,12 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "minor",
     // Not "indirect": beside the scorecard's DIRECT chip (consolidated) that read as the ticker not carrying the slot.
-    // The board credits each company with its OWN brands: the opco's are on the opco's row and profile, Innisfree and the rest here.
+    // Not "not the holding company's own" either: the scorecard credits Innisfree to 002790.KS as DIRECT, and the
+    // presence line under this note says "Its own brands only". The board credits each company with its OWN brands:
+    // the opco's are on the opco's row and profile (that line says so), Innisfree and the rest here.
     channelNote:
-      "A holding company: the opco it consolidates (090430.KS) carries its brands on its own profile, and the brands here, " +
-      "such as Innisfree, are held through subsidiaries it consolidates, so their slots are those subsidiaries', not the " +
-      "holding company's own.",
+      "A holding company: its brands here, such as Innisfree, sit in subsidiaries it consolidates, so their slots " +
+      "count for 002790.KS.",
     brands: [
       { brand: "Innisfree", brandJa: "イニスフリー", brandKo: "이니스프리", stakePct: 90.4, consolidated: true, confidence: "verified" },
       {
@@ -1750,7 +1751,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "Korea's dominant beauty retailer and the channel most private brands on this board sell " +
       "through. Its business is its own stores and online mall. Amazon is not judged a channel the retailer relies on " +
       "(a declared judgement): its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the " +
-      "board can say that out loud rather than leaving the retail tier empty.",
+      "retail tier is not left empty.",
     source: "https://corp.oliveyoung.com/ko/business/brand",
     revenueNote:
       "Unlisted; ~51% held by CJ Corp (001040.KS), which is the only listed door to it. Its private " +

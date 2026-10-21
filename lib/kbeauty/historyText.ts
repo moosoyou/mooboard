@@ -114,7 +114,9 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
   // The agreed framing (amazonTerms): a rank is Amazon's relative ranking, read once a day; a read is a snapshot, many reads a track record — neither is sales.
   const channel =
     `Revenue, units or growth. A rank is Amazon's own relative ranking in one category on one marketplace (Amazon ${nodeLabel}), recalculated about hourly from sales and read here once a day at ${readTime}: ` +
-    `each read is a snapshot, and days present and top-10 days are a track record, still not sales. Every count is a floor (≥): untitled slots and titles the matcher misses are not counted.`;
+    `each read is a snapshot, and days present and top-10 days are a track record, still not sales. Every count is a floor (≥): untitled slots and titles the matcher misses are not counted. ` +
+    // Point 2: the Watch line reads a change in slots (the 7 vs 7), so the card says what one can come from.
+    SLOT_CHANGE_CAVEAT;
   // `via` is named wherever a ticker or a filing belongs to an ANCESTOR rather
   // than to this owner. Without it the sentence asserts something the owner's
   // own record denies: Craver reads "listing reported" on the map while its
@@ -262,15 +264,33 @@ export function turnoverSentences(
   return [a, b].filter(Boolean).join(" ") || null;
 }
 
-/** The History card's one clause on the rule (history.ts rule 2): churn is the share of a market's previous top 100 gone from the next read — the same read for every market counted. The reads show the turnover, never its cause. */
+/**
+ * The market-wide turnovers a whole-window figure spans (framing point 4): the
+ * dates of `events` from `from` to `to`, both counted, as "the market-wide
+ * turnover of 8 Oct" (several: "the market-wide turnovers of 8 Oct and 10
+ * Oct"); null when none falls in it. For a figure counted over every day read
+ * — the scorecard's where, durable and concentrated, the Reference's share of
+ * banked slot-days — which `spansTurnover` (a reading's windows) does not see.
+ */
+export function turnoversWithin(events: readonly Pick<MarketEvent, "date">[] | null | undefined, from: string, to: string): string | null {
+  const dates = [...new Set((events ?? []).map((e) => e.date))].filter((d) => d >= from && d <= to).sort();
+  if (!dates.length) return null;
+  return `the market-wide ${dates.length > 1 ? "turnovers" : "turnover"} of ${andList(dates.map(dayMonthLabel))}`;
+}
+
+/**
+ * The History card's one clause on the rule (history.ts rule 2): churn is the
+ * share of a market's previous top 100 gone from the next read — the same read
+ * for every market counted. The reads show the turnover, never its cause, so
+ * the card names no sale or event beside it: the 8 Oct 2026 card once said the
+ * day "fell in Amazon's October Prime event", but Prime Big Deal Days ran 6–7
+ * Oct 2026 (local time), and the read dated 8 Oct (07:00 KST, 22:00 UTC on
+ * 7 Oct) was taken while it still ran in the US and the UK, and as it ended in
+ * Germany, France and Spain.
+ */
 export const TURNOVER_RULE = `${SALE_QUORUM} or more of the ${SALE_QUORUM_MARKETS.length} Western markets (${andList(SALE_QUORUM_MARKETS.map((m) => MARKET_NAME[m] ?? m))}) each had more than ${
   TAXONOMY_BREAK_CHURN === 0.25 ? "a quarter" : pct(TAXONOMY_BREAK_CHURN)
 } of the listings on the same previous read leave the top 100. The reads show the turnover, not its cause.`;
-
-/** Context for a dated turnover, named as context only — never as its cause. */
-export const TURNOVER_CONTEXT: Readonly<Record<string, string>> = {
-  "2026-10-08": "8 Oct 2026 fell in Amazon's October Prime event.",
-};
 
 /**
  * The card's reading of its own table (framing points 2 and 4): the change on

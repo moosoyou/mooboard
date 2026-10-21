@@ -91,7 +91,8 @@ function listingsPhrase(l: LaneRead): string {
 function topListingClause(l: LaneRead): string {
   const t = l.topListing;
   if (!t) return "";
-  if (t.single) return "; all of it was one listing";
+  // One listing: worded from the floored count before it ("≥1 … listing"), as On Amazon's cell is — never "one listing" beside a floor.
+  if (t.single) return "; all of it was the one titled listing seen";
   return t.bound
     ? `; its top listing was ≤${pct0(t.share)} of its rank-weighted slot-days`
     : `; its top listing was ${pct0(t.share)} of its rank-weighted slot-days among titled listings`;

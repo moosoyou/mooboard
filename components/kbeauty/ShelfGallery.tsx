@@ -481,7 +481,7 @@ export function ShelfGallery({
                           title={row.rating != null || row.reviews != null ? RATINGS_TITLE : undefined}
                           aria-label={
                             row.rating != null || row.reviews != null
-                              ? `${row.rating != null ? `Rating ${row.rating.toFixed(1)} of 5` : "No rating"}${row.reviews != null ? `, ${row.reviews.toLocaleString()} ratings` : ""}, counted across Amazon's stores`
+                              ? `${row.rating != null ? `Rating ${row.rating.toFixed(1)} of 5` : "No rating"}${row.reviews != null ? `, ${row.reviews.toLocaleString()} global ratings` : ""}, Amazon's count for its variation family as this store shows it`
                               : undefined
                           }
                         >
@@ -491,7 +491,7 @@ export function ShelfGallery({
                           {row.reviews != null && (
                             <>
                               <div className="num text-label text-text-faint">{row.reviews.toLocaleString()}</div>
-                              <div className="text-micro text-text-faint">ratings · all stores</div>
+                              <div className="text-micro text-text-faint">global ratings</div>
                             </>
                           )}
                         </div>

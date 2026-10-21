@@ -30,9 +30,13 @@ import type { Expression } from "./types";
  *     EXCEPT ON A SALE DAY. When at least SALE_QUORUM of the Western markets
  *     (SALE_QUORUM_MARKETS, shelf.ts) turn over past the threshold between the
  *     SAME two reads of the same ladder, the day is a market-wide event, not a
- *     reshuffle: on 8 Oct 2026 Amazon's October Prime event turned over 28–47%
- *     of every Western Beauty top 100 overnight (the normal day is 5–12%, and
- *     no Western Beauty ladder had crossed 25% on any day banked since 26 Jul).
+ *     reshuffle: on the read of 8 Oct 2026 28–47% of every Western Beauty top
+ *     100 turned over from 7 Oct (the normal day is 5–12%, and no Western
+ *     Beauty ladder had crossed 25% on any day banked since 26 Jul). That read,
+ *     at 07:00 KST (22:00 UTC on 7 Oct), was taken while Amazon's Prime Big
+ *     Deal Days (6–7 Oct 2026, local time) still ran in the US and the UK, and
+ *     as they ended in Germany, France and Spain. The board names no cause for
+ *     a turnover.
  *     Such a day cuts no run and by itself withholds no comparison (the other
  *     gates still apply); it is recorded once in `marketEvents` instead, and
  *     every reading that spans its date, or includes days within 5 weeks

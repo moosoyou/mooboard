@@ -17,7 +17,6 @@ import {
 import {
   DURABLE_LABEL,
   TURNOVER_CARD_NOTE,
-  TURNOVER_CONTEXT,
   TURNOVER_RULE,
   churnText,
   heroBoundEstablished,
@@ -28,9 +27,10 @@ import {
   turnoverCards,
   turnoverSentence,
   turnoverText,
+  turnoversWithin,
 } from "@/lib/kbeauty/historyText";
 import { SALE_QUORUM_MARKETS } from "@/lib/kbeauty/shelf";
-import { atLeast, partOfFloor } from "@/lib/kbeauty/amazonTerms";
+import { SLOT_CHANGE_CAVEAT, atLeast, partOfFloor } from "@/lib/kbeauty/amazonTerms";
 import { MARKET_LABEL, MARKETS, productUrl } from "@/lib/kbeauty/marketplaces";
 import { collectedSince, NODES, readTimeOf } from "@/lib/kbeauty/nodes";
 import { MARKET_NAME } from "@/lib/kbeauty/overview";
@@ -266,9 +266,9 @@ function Backdrop({ data }: { data: HistoryPayload }) {
           </span>
         )}
         <span>Top-30: K-brand slots in ranks 1–30, a floor too.</span>
-        <span>Prior 7 · last 7: K-brand slots a day, the mean over the 7 reads before the last 7 and over the last 7 reads, dated under each market — a count of reads, so the dates differ by market.</span>
+        <span>Prior 7 · last 7: K-brand slots a day, the mean over the 7 reads before the last 7 and over the last 7 reads, dated under each market — a count of reads, so the dates differ by market. {SLOT_CHANGE_CAVEAT}</span>
         {/* Framing point 5: what "K-brand" means, once, where the counts are drawn. */}
-        <span>K-brand: a brand in the board’s universe map, Korean-founded brands now owned abroad included (Erborian, L’Occitane Group).</span>
+        <span>K-brand: a brand in the board’s universe map, Korean-founded brands now owned abroad included (Dr.Jart+, The Estée Lauder Companies).</span>
         {turnover && (
           <span className="text-text-dim">
             <TurnoverTerm text={turnover} />
@@ -435,8 +435,7 @@ function TurnoverCards({ data }: { data: HistoryPayload }) {
           <article key={c.date} className="min-w-0 rounded-lg border border-border bg-panel p-3">
             <h3 className="text-data font-semibold text-text">{c.title}</h3>
             <p className="mt-0.5 max-w-[80ch] text-label leading-snug text-text-dim">
-              {TURNOVER_RULE}
-              {TURNOVER_CONTEXT[c.date] ? ` ${TURNOVER_CONTEXT[c.date]}` : ""} <AboutLink entry="amazon" />
+              {TURNOVER_RULE} <AboutLink entry="amazon" />
             </p>
             <table className="mt-2 w-full border-collapse text-left text-data">
               <caption className="sr-only">Each market that turned over: the share of the listings on its previous read gone from the top 100, and its attributed K-brand slots on the read before and on the day</caption>
@@ -483,6 +482,9 @@ function TurnoverCards({ data }: { data: HistoryPayload }) {
 function Scorecard({ data, onSelect }: { data: HistoryPayload; nodeLabel: string; onSelect?: (symbol: string) => void }) {
   // One clause for the "Did it move" cells shown (each owner's main market), the date named once.
   const turnover = useMemo(() => sevenSevenText(data, sevenSevenShown(data.owners.filter((o) => LANES.some((l) => l.key === o.expression)))), [data]);
+  // Where, How durable and How concentrated count every day read in the window: a turnover in it is spanned, and said so.
+  const firstRead = data.markets.map((m) => data.calendar[m]?.observed[0]).filter((d): d is string => !!d).sort()[0];
+  const whole = firstRead ? turnoversWithin(data.marketEvents, firstRead, data.window.last) : null;
   const s2 = useMemo(() => {
     const latest = SILICON2_PERIODS[SILICON2_PERIODS.length - 1];
     return new Map(SILICON2_TOP10[latest].map((b, i) => [b, i + 1]));
@@ -494,11 +496,17 @@ function Scorecard({ data, onSelect }: { data: HistoryPayload; nodeLabel: string
         <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Owner scorecard</h3>
         <p className="text-label text-text-faint">
           One row per owner with at least one attributed slot-day. Grouped by how the brand reaches a ticker. No composite score, no cross-market pooling of ranks.
+          {whole && firstRead && (
+            <span className="text-text-dim">
+              {" "}Where, how durable and how concentrated count every day read from {nice(firstRead)}, so they span <TurnoverTerm text={whole} />.
+            </span>
+          )}
           {turnover && (
             <span className="text-text-dim">
               {" "}Did it move: <TurnoverTerm text={turnover} />.
             </span>
-          )}
+          )}{" "}
+          {SLOT_CHANGE_CAVEAT}
         </p>
       </header>
       <div className="overflow-x-auto">

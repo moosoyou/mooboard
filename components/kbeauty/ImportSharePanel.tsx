@@ -82,7 +82,7 @@ function Board({ data, history }: { data: ImportPayload; history: ReturnType<typ
           Korea’s share of each importer’s make-up and skin-care imports, computed from that importer’s own trade statistics.
         </p>
         <p className="mt-1 max-w-[110ch] text-label text-text-dim">
-          Korean-origin goods: made in Korea, not necessarily a Korean brand; K-brands made abroad are not counted. {AMAZON_ROWS_NOTE}
+          Korean-origin goods: made in Korea, not necessarily a K-brand's; K-brands made abroad are not counted. {AMAZON_ROWS_NOTE}
         </p>
         <p className="mt-1 max-w-[110ch] text-label text-text-dim">{IMPORT_SCOPE_EXCLUDES}</p>
         <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">

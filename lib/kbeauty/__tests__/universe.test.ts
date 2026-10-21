@@ -1014,8 +1014,10 @@ describe("channel materiality is declared, never inferred", () => {
     expect(cj.brands.some((b) => b.brand === "BIOHEAL BOH")).toBe(true);
     expect(cj.channelMateriality).toBe("not_applicable");
     expect(cj.channelNote).toBe(
-      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business is its own stores and online mall. Amazon is not judged a channel the retailer relies on (a declared judgement): its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the board can say that out loud rather than leaving the retail tier empty.",
+      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business is its own stores and online mall. Amazon is not judged a channel the retailer relies on (a declared judgement): its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the retail tier is not left empty.",
     );
+    // Its last sentence says why the row is here, with no "that" left pointing back at the slots.
+    expect(cj.channelNote).not.toMatch(/say that out loud/);
     // The note agrees with the declared label ('not this channel'), never with 'shelf minor' ("a small side"), and says the label is a judgement, as the Reference does.
     expect(cj.channelNote).toContain("(a declared judgement)");
     expect(cj.channelNote).not.toMatch(/does not meaningfully sell/);
@@ -1029,9 +1031,12 @@ describe("channel materiality is declared, never inferred", () => {
     const h = KBEAUTY_COMPANIES.find((c) => c.id === "amorepacific-holdings")!;
     expect(h.channelMateriality).toBe("minor");
     expect(h.channelNote).toBe(
-      "A holding company: the opco it consolidates (090430.KS) carries its brands on its own profile, and the brands here, such as Innisfree, are held through subsidiaries it consolidates, so their slots are those subsidiaries', not the holding company's own.",
+      "A holding company: its brands here, such as Innisfree, sit in subsidiaries it consolidates, so their slots count for 002790.KS.",
     );
     expect(h.channelNote).not.toMatch(/indirect/);
+    // Credited as the scorecard credits them (DIRECT · listed, consolidated) and as the presence line under the note says ("Its own brands only"):
+    // never "not the holding company's own". The opco's brands are named by that presence line, so the note does not repeat it.
+    expect(h.channelNote).not.toMatch(/not the holding company's own|those subsidiaries'|090430/);
     // The board credits each company with its own brands: Innisfree is Holdings', and the opco is a consolidated child of it.
     expect(h.brands.some((b) => b.brand === "Innisfree" && b.consolidated)).toBe(true);
     expect(KBEAUTY_COMPANIES.find((c) => c.ticker === "090430.KS")!.parent).toMatchObject({ companyId: "amorepacific-holdings", consolidated: true });

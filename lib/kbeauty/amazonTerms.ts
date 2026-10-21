@@ -16,7 +16,9 @@
  *  4. A window that holds a market-wide turnover is read in two halves
  *     (aboutData.MARKET_WIDE_TURNOVER_RULE).
  *  5. K-brand counts are floors, marked ≥, for three reasons; "K-brand" is a
- *     brand in the universe map, Korean-founded brands owned abroad included.
+ *     brand in the universe map, Korean-founded brands owned abroad included
+ *     (Dr.Jart+: Have & Be Co., Seoul, wholly owned by Estée Lauder — not
+ *     Erborian, a French company L'Occitane bought into, never Korean-owned).
  *  6. Ratings counts are Amazon's global per-variation-family counts.
  *
  * Terms, one per concept across the tabs: "listing" (one ASIN on one
@@ -48,7 +50,10 @@ export const MOVE_SHORT = "A climb or an entry can come from the listing gaining
  * Point 2 in one sentence, worded as the framing words it ("gaining"): every
  * line that reads a change in slots — the Overview's Shelf limit, On Amazon,
  * Who holds, the exports-and-shelf rows, Korea's share and its Reference
- * limit, the turnover card — ends on "it does not show that K-brands sold more".
+ * limit, and in Shelf · History the strips' legend (prior 7 · last 7), the
+ * turnover card, the scorecard's header (Did it move) and each owner card's
+ * Cannot say (its Watch line) — ends on "it does not show that K-brands sold
+ * more".
  */
 export const SLOT_CHANGE_CAVEAT = "A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.";
 
@@ -57,18 +62,23 @@ export const FLOOR_REASONS = "untitled slots, brands outside the board's map and
 
 /** Point 5, for the Reference: what a K-brand is, and why every count of them is a floor. */
 export const K_BRAND_DEFINITION =
-  "A K-brand is a brand in the board's universe map, which follows Korean founding and Korean listed exposure, so it includes Korean-founded brands now owned abroad (Erborian, majority-owned by L'Occitane Group since 2012). K-brand counts are always floors, marked ≥: untitled slots are never counted, brands outside the map are not counted, and the matcher can miss a brand the map holds.";
+  "A K-brand is a brand in the board's universe map, which follows Korean founding and Korean listed exposure, so it includes Korean-founded brands now owned abroad (Dr.Jart+, owned by The Estée Lauder Companies). K-brand counts are always floors, marked ≥: untitled slots are never counted, brands outside the map are not counted, and the matcher can miss a brand the map holds.";
 
 /** A listing, for the Reference: tenure and "first seen" are per ASIN. */
 export const LISTING_DEFINITION =
   "A listing is one ASIN on one marketplace: a new size or a renewal is a new listing with its own history, so a listing first seen this week can be a product that held a place before under another ASIN.";
 
-/** Point 6, for the Reference. */
+/**
+ * Point 6, for the Reference. Not "nearly the same on every store": on the
+ * board's own reads of 21 Oct, 8 of the 41 ASINs held on two or more stores
+ * differed by more than 15% (medicube's Jelly Cream B0DGPSZVW3: UK 18,059, US
+ * 40,980; Beauty of Joseon's Relief Sun B09JVNZVH3: DE 16,565, UK 13,063).
+ */
 export const RATINGS_DEFINITION =
-  "Star ratings and ratings counts beside a listing (Shelf · Today) are Amazon's global counts for its variation family: nearly the same on every Amazon store, and liable to jump when Amazon regroups variations. They are never a market's sales.";
+  "Star ratings and ratings counts beside a listing (Shelf · Today) are Amazon's global counts for its variation family, as each store shows them. They are often close from store to store, but not always: a store can group the variations differently, and a count can jump when Amazon regroups them. They are never a market's sales.";
 
 /** Point 6, for the tooltip on a listing's rating. */
-export const RATINGS_TITLE = "Amazon's star rating and ratings count for this listing's variation family, nearly the same on every Amazon store — not this market's sales";
+export const RATINGS_TITLE = "Amazon's star rating and global ratings count for this listing's variation family, as this store shows them; they can differ by store — never this market's sales";
 
 /** Point 3, for a view of one read (Shelf · Today, the Overview's Shelf tile): `time` is the read time, "07:00 KST". */
 export function snapshotLine(time: string): string {

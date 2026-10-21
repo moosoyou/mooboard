@@ -17,6 +17,7 @@ import { MIN_HISTORY_DAYS } from "@/lib/kbeauty/historyNodes";
 import { NODES } from "@/lib/kbeauty/nodes";
 import { absentListedOwners, heldLaddersLine, laddersFrom, presenceLine, readFrom, readTo, shelfDay, type LadderHistory } from "@/lib/kbeauty/shelfPresence";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
+import { turnoversWithin } from "@/lib/kbeauty/historyText";
 import {
   byTier,
   companySources,
@@ -683,12 +684,14 @@ function ShelfCoverage() {
   const beauty = [{ label: "Beauty", history: h }];
   const [from, to] = [readFrom(beauty), readTo(beauty)];
   if (!from) return null;
+  // Both figures count every day read: a market-wide turnover among them is spanned, and said so (framing point 4), as the scorecard says it.
+  const spanned = turnoversWithin(h.marketEvents, from, to);
   return (
     <ul className="mt-1 list-disc space-y-0.5 pl-4 text-text-dim">
       <li>
         On the Beauty list, {shelfDay(from, to)} to {dayMonthLabel(to)}: K-brands hold <span className="num">≥{share}%</span> of banked slot-days; untitled slots by rank band 1–30{" "}
         <span className="num">{h.blindByBand["1-30"]}%</span> · 31–50 <span className="num">{h.blindByBand["31-50"]}%</span> · 51–80 <span className="num">{h.blindByBand["51-80"]}%</span> · 81–100{" "}
-        <span className="num">{h.blindByBand["81-100"]}%</span>.
+        <span className="num">{h.blindByBand["81-100"]}%</span>.{spanned && ` Both count every day read, so they span ${spanned}.`}
       </li>
       {/* The list says what it is itself; no static sentence above points at it, so nothing points at a list not shown. */}
       {ladders && absent.length > 0 && (

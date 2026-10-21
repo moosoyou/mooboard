@@ -13,7 +13,8 @@ import {
   type SeriesDay,
 } from "../history";
 import { marketWideTurnover, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "../shelf";
-import { moveLine, ownerRead, shownMove, turnoverCards } from "../historyText";
+import { moveLine, ownerRead, shownMove, turnoverCards, turnoversWithin } from "../historyText";
+import { SLOT_CHANGE_CAVEAT } from "../amazonTerms";
 
 /** A full 100-slot ladder. `titled(rank)` supplies titles; undefined = bare.
  *  `shift` slides the ASIN sequence, so a shift of N replaces N ASINs with
@@ -470,6 +471,13 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
     expect(r.cannot).not.toContain("not this owner");
   });
 
+  it("says on every card what a change in slots can come from (framing point 2): its Watch line reads the 7 vs 7", () => {
+    const r = ownerRead(owner({ expression: "direct", ticker: "001040.KS", viaName: "CJ Corp" }), "Beauty · Top 100");
+    // After the rank and floor sentences, before the ownership clause.
+    expect(r.cannot).toContain(`titles the matcher misses are not counted. ${SLOT_CHANGE_CAVEAT} Consolidated into 001040.KS via CJ Corp;`);
+    expect(r.cannot.split("it does not show that K-brands sold more").length - 1).toBe(1);
+  });
+
   it("names the ancestor a consolidating ticker belongs to", () => {
     const r = ownerRead(
       owner({ expression: "direct", ticker: "001040.KS", viaName: "CJ Corp" }),
@@ -506,6 +514,17 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
     // "≥" and "≤" never end a line apart from their figure: a no-break space after each in the card's prose.
     expect(all.shows).toContain("(≥\u00a075% residency and on the latest read day)");
     expect(`${all.shows} ${all.watch}`).not.toMatch(/[≥≤] /);
+  });
+});
+
+describe("turnoversWithin — a whole-window figure names the turnovers its days span", () => {
+  const ev = (date: string) => ({ date });
+  it("names each turnover from the first day to the last, both counted, and nothing outside them", () => {
+    expect(turnoversWithin([ev("2026-10-08")], "2026-07-26", "2026-10-21")).toBe("the market-wide turnover of 8 Oct");
+    expect(turnoversWithin([ev("2026-10-10"), ev("2026-10-08"), ev("2026-10-08")], "2026-10-08", "2026-10-10")).toBe("the market-wide turnovers of 8 Oct and 10 Oct");
+    expect(turnoversWithin([ev("2026-10-08")], "2026-10-09", "2026-10-21")).toBeNull();
+    expect(turnoversWithin([ev("2026-10-08")], "2026-09-01", "2026-10-07")).toBeNull();
+    expect(turnoversWithin(null, "2026-09-01", "2026-10-21")).toBeNull();
   });
 });
 
@@ -627,8 +646,9 @@ describe("territory — the fold passes each slot's marketplace to both gates", 
 
 /**
  * A market-wide sale day is not a reshuffle (history.ts rule 2). The shapes
- * below are the banked ones: on 8 Oct 2026 (Amazon's October Prime event)
- * the Beauty top 100 turned over US 47%, UK 42%, DE 35%, FR 28%, ES 38% from
+ * below are the banked ones: on the read of 8 Oct 2026 (07:00 KST, 22:00 UTC
+ * on 7 Oct, at the end of Amazon's 6–7 Oct Prime Big Deal Days) the
+ * Beauty top 100 turned over US 47%, UK 42%, DE 35%, FR 28%, ES 38% from
  * 7 Oct, and no Western Beauty ladder had crossed 25% on any earlier banked
  * day; Facial skin care US 35%, UK 33%, DE 26%, ES 29%, with France not read
  * on 7 or 8 Oct; Japan was read on 6 and 7 Oct (6%) and not on 8 Oct.

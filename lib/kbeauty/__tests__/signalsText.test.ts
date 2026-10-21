@@ -106,6 +106,14 @@ describe("R2.1 On Amazon · last 30 days", () => {
     expect(text).not.toMatch(/among titled listings of its/);
   });
 
+  it("words a lane whose slots were one titled listing from the floored count before it: the one seen, never \"one listing\" beside \"≥1\"", () => {
+    const lane = apr.lanes.find((l) => l.node === "beauty" && l.market === "US")!;
+    const one = { ...apr, lanes: [{ ...lane, listings: 1, durable: 1, brands: [lane.brands[0]], topListing: { ...lane.topListing!, single: true, bound: false } }] };
+    const text = companyShelfText("APR Corp", "brand", one).text!;
+    expect(text).toMatch(/across ≥1 \S+ listing \(1 durable\); all of it was the one titled listing seen\.$/);
+    expect(text).not.toMatch(/all of it was one listing/);
+  });
+
   it("gives ODMs and the distributor one neutral sentence, an absent company one sentence, never a row of zeros", () => {
     expect(companyShelfText("Cosmax", "odm", null).text).toBe(NO_OWN_BRANDS);
     expect(companyShelfText("Silicon2", "distributor", null).text).toBe(NO_OWN_BRANDS);

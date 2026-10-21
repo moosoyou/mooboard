@@ -261,8 +261,11 @@ function Change({ l }: { l: LaneRead }) {
   if (c.why || c.delta == null) return null;
   return (
     <span>
-      <span className={`num font-semibold ${TONE_TEXT[tone]}`}>{slotChange(c.delta)}</span>
-      {c.sharePp != null && <span className="num text-text-faint"> · {formatPp(c.sharePp, 0)}</span>}
+      {/* The pair on one line: at 320 "flat (−0.2) ·" ended a line and "−1pp" began the next. */}
+      <span className="whitespace-nowrap">
+        <span className={`num font-semibold ${TONE_TEXT[tone]}`}>{slotChange(c.delta)}</span>
+        {c.sharePp != null && <span className="num text-text-faint"> · {formatPp(c.sharePp, 0)}</span>}
+      </span>
       {l.prior && <span className="num block text-micro text-text-faint">vs {spanText(l.prior.from, l.prior.to)}</span>}
     </span>
   );
@@ -274,7 +277,16 @@ function TopListing({ l }: { l: LaneRead }) {
   const url = productUrl(l.market, t.asin);
   const title = `${t.title ?? t.asin} · ${t.brand} · on ${t.days} of ${l.days} days read${t.censored ? " · on the list since the first banked day" : ""}`;
   // One listing: worded from the floored count beside it ("≥1"), never "the only listing".
-  const value = t.single ? "the one titled listing seen" : t.bound ? `≤${pct0(t.share)}` : `${pct0(t.share)}`;
+  // "listing seen" kept whole: at 390 "seen" sat alone on the last line.
+  const value = t.single ? (
+    <>
+      the one titled <span className="whitespace-nowrap">listing seen</span>
+    </>
+  ) : t.bound ? (
+    `≤${pct0(t.share)}`
+  ) : (
+    `${pct0(t.share)}`
+  );
   const qual = t.single || t.bound ? "" : "among titled";
   const body = (
     <>

@@ -308,15 +308,23 @@ export function RankArrows({
           <p className="mt-0.5 text-data text-text-dim">
             Each row is one listing on a <b className="text-text">#1 → #100</b> track. Sorted by size of
             move.{" "}
+            {/* Each count kept with its word: at 320 "6" ended a line and "dropped" began the next. */}
             {moveTotal > 0 && (
               <>
-                {atLeast(moveTotal)} {moveTotal === 1 ? "move" : "moves"}:{" "}
+                <span className="whitespace-nowrap">
+                  {atLeast(moveTotal)} {moveTotal === 1 ? "move" : "moves"}:
+                </span>{" "}
               </>
             )}
-            <span className="text-up">{counts.up} climbing</span> ·{" "}
-            <span className="text-down">{counts.down} falling</span> ·{" "}
-            <span className="text-up">{counts.new} new</span>
-            {counts.exit > 0 && <span className="text-down"> · {counts.exit} dropped</span>}
+            <span className="whitespace-nowrap text-up">{counts.up} climbing</span> ·{" "}
+            <span className="whitespace-nowrap text-down">{counts.down} falling</span> ·{" "}
+            <span className="whitespace-nowrap text-up">{counts.new} new</span>
+            {counts.exit > 0 && (
+              <span className="text-down">
+                {" "}
+                · <span className="whitespace-nowrap">{counts.exit} dropped</span>
+              </span>
+            )}
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-label text-text-faint">
             <span className="flex items-center gap-1">

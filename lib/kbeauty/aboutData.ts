@@ -370,9 +370,9 @@ export function deniedNamesSentence(): string {
  */
 export const MARKET_WIDE_TURNOVER_RULE =
   `A market-wide turnover is a read on which at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}) each had more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the listings on the same previous read of a list leave its top 100 (the reads show the turnover, not its cause); each is dated on its own card in Shelf · History. ` +
-  `A turnover is labelled, never excluded: nothing is adjusted for it, it withholds nothing by itself, moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings). ` +
+  `A turnover is labelled, never excluded: nothing is adjusted for it, it withholds nothing by itself, moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled slots). ` +
   "A figure whose days span a turnover is read in two halves, before the turnover and from it: the strips and tenure ribbons in Shelf · History mark the day with a dashed rule, and the turnover's card gives each market's K-brand slots on the read before and on the day. " +
-  "A figure in any Western market is labelled, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one (a figure whose first day is the turnover's says it starts on it, with no day before it; a comparison says that its earlier window opens on it), or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
+  "A figure in any Western market is labelled, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one (when the turnover is a figure's first day, the label says the figure starts on it, with no day before it; for a comparison, that its earlier window opens on it), or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
   `A figure whose days all fall after the latest turnover is labelled too while they include a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, whether or not the lists have returned to their earlier levels: a change, a pair of days, or a 7- or 30-day level, never one read's snapshot; how long a turnover's effect lasts is not inferred. ` +
   `JP, whose Amazon store runs its own event calendar, is never counted toward one or labelled by one; a JP turnover past ${pctOf(TAXONOMY_BREAK_CHURN)} is a reshuffle (below).`;
 
@@ -394,17 +394,21 @@ export const MARKET_WIDE_TURNOVER_RULE =
  *                     UK 31.3 → 39.8 → 33.3 [16/5/3] (5.3/4.8/6.0)
  *                     DE 36.7 → 42.2 → 40.0 [14/5/2] (5.1/6.0/5.0)
  *                     ES 33.9 → 43.0 → 37.6 [15/7/7] (6.5/5.0/3.1)
- * France's Facial skin care list was read on 6 Oct and then 11 Oct, so the
- * turnover did not count it. "Lower again" compares the week after with the
- * week from 8 Oct only: Spain's Facial skin care untitled slots differ by 3.4
- * a day between 22 Sep–7 Oct and 15–21 Oct, so no return to an earlier level
- * is claimed.
+ * France was not compared on either list for the gate's reason, its days
+ * read: 2 in the week from 8 Oct on Beauty (8 and 12 Oct), 3 on Facial skin
+ * care (11, 12 and 14 Oct); France's Facial skin care list was read on 6 Oct
+ * and then 11 Oct, so the 8 Oct turnover counted four markets on that list.
+ * "Lower" compares the week after with the week from 8 Oct only, never with
+ * a level before it ("again" read as one): Spain's Beauty rise is not
+ * compared, and Spain's Facial skin care untitled slots differ by 3.4 a day
+ * between 22 Sep–7 Oct and 15–21 Oct, so no return to an earlier level is
+ * claimed.
  */
 export const TURNOVER_8_OCT_FINDING =
   "In the reads to 21 Oct 2026, K-brand slots ran higher in the week from the turnover of 8 Oct than over 22 Sep–7 Oct in the US, the UK and Germany on both lists and in Spain on Facial skin care, " +
-  "and lower again in the week after (15–21 Oct) in the US and Spain on both lists, each read on all 7 days of both weeks. " +
-  "The rest is not compared, by the gates below: France's Beauty week from 8 Oct rests on 2 reads, Spain's Beauty untitled slots went from 3.8 a day to 1.0 between the two, and in the week after the UK, Germany and France were read on 2 or 3 days. " +
-  "France was not read on 8 Oct on Facial skin care, so the turnover did not count it there.";
+  "and lower in the week after (15–21 Oct) than in the week from 8 Oct in the US and Spain on both lists, each read on all 7 days of both weeks. " +
+  "The rest is not compared, by the gates below: France's week from 8 Oct rests on 2 reads on Beauty and 3 on Facial skin care, Spain's Beauty untitled slots went from 3.8 a day to 1.0 between the two, and in the week after the UK, Germany and France were read on 2 or 3 days. " +
+  "On Facial skin care the 8 Oct turnover counted four markets: France was not read that day.";
 
 /** The Amazon and Shelf omissions, from the constants that decide them. */
 const AMAZON_LEAVES_OUT: string[] = [
@@ -544,7 +548,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     id: "amazon",
     name: "Amazon Best Sellers lists",
     feeds:
-      "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its exports-and-shelf rows; Exports — Korea's share (its Amazon top 100 rows); " +
+      `Shelf — Today, Movement and History; Companies — On Amazon · last ${COMPANY_SHELF_WINDOW_DAYS} days; the Overview's Shelf and Brands tiles and its exports-and-shelf rows; Exports — Korea's share (its Amazon top 100 rows); ` +
       "Reference profiles (the lists and markets where a company's own brands held an attributed slot, over the days read)",
     measures:
       `The order of Amazon's Best Sellers top 100 on ${NODES.length} lists, read in ${SHELF_LANES} lanes (a lane is one market on one list): ${ladderSentence()}. ` +
@@ -560,7 +564,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // ASIN only, and every banked day is hydrated from the CURRENT kb_asin cache, keyed (asin, marketplace), which putCapture upserts with the
       // latest title read (shelfStore.supabase putCapture, getHistory, getLatestPair): a later read can title an earlier day's slot, and a
       // retitled listing re-attributes every day it held a slot (kb_asin_obs keeps the earlier titles; the board does not read them back).
-      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive without a title (rank and ASIN only). The board banks each slot's rank and ASIN, and gives it the newest title it holds for the same ASIN on the same marketplace: every banked day is attributed with those titles, so a past day's count can change — rise when a later read titles one of its slots, or fall or move to another brand when Amazon retitles a listing. One never seen with a title stays untitled.",
+      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive without a title (rank and ASIN only). The board banks each slot's rank and ASIN, and gives it the newest title it holds for the same ASIN on the same marketplace: every banked day is attributed with those titles, so a past day's count can change: it rises when a later read titles one of its slots, and when Amazon retitles a listing, one of its slots can fall out of the count or pass to another brand. One never seen with a title stays untitled.",
       LISTING_DEFINITION,
       RATINGS_DEFINITION,
       "Only Amazon is read. Olive Young, duty-free and China are not, so a company absent from a list may simply sell elsewhere — each company's channel materiality is a declared judgement, shown on its profile.",

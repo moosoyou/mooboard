@@ -150,9 +150,10 @@ export interface ShelfRejection {
 export const TAXONOMY_BREAK_CHURN = 0.25;
 /**
  * A turnover above TAXONOMY_BREAK_CHURN on at least SALE_QUORUM of these
- * marketplaces between the same two reads is a MARKET-WIDE event (a sale: on
- * 8 Oct 2026 Amazon's October Prime event turned over 28–47% of every Western
- * Beauty top 100), not a reshuffled node: Amazon reshuffles one market's node, never
+ * marketplaces between the same two reads is a MARKET-WIDE event (on the read
+ * of 8 Oct 2026, 22:00 UTC on 7 Oct, at the end of Amazon's 6–7 Oct Prime Big
+ * Deal Days, 28–47% of every Western Beauty top 100 turned over), not a
+ * reshuffled node: Amazon reshuffles one market's node, never
  * five at once. On such a day the prior still vouches for each listing — the
  * moves are real, if large — so the Shelf reads movement as recorded and
  * History neither cuts runs nor withholds comparisons (history.ts rule 2).
@@ -305,7 +306,7 @@ export function diffShelf(
   // the turnover market-wide (opts.marketEvent, from marketWideTurnover). When
   // it is not used, today's complete ladder is still shown — a true fact — with every row's
   // movement "unknown" and no exits, exactly as with no prior. It used to be
-  // rejected outright, which on 8 Oct 2026 (October Prime) hid all five
+  // rejected outright, which on 8 Oct 2026 (the market-wide turnover) hid all five
   // Western ladders and left Japan's as the only shelf on the board.
   let churn: number | null = null;
   if (validPrior) {
