@@ -6,6 +6,7 @@ import { formatPctUnits } from "@/lib/kbeauty/tradeFormat";
 import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
 import { clickSelectsRow, ROW_NOTE } from "@/lib/kbeauty/rowSelect";
 import type { BrandOwnership, ChannelMateriality, Company, Confidence, IpoState } from "@/lib/kbeauty/types";
+import { keepTogether, keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 import { CompanyName } from "./ReferenceLinks";
 
 /**
@@ -190,7 +191,8 @@ export function OwnerRow({
   const chip = listingChip(company);
   const dotKey: Confidence = stale ? "uncertain" : company.confidence;
 
-  return (
+  // The row's prose with its breaks held (keepTogether): "via X 090430.KS — what · window", a date, a "—" or "·".
+  return keepTogetherIn(
     // `relative` contains the row's sr-only label. It is absolutely
     // positioned, and with no positioned ancestor it escaped the scroll
     // container: 68 of them stretched the DOCUMENT to ~12,500px on a phone,
@@ -437,10 +439,11 @@ export function RevenueNote({ text }: { text: string }) {
     return () => ro.disconnect();
   }, [open, text]);
 
+  // The note's breaks held (keepTogether): at 1440 a line began "— yet 100% of opco" (Amorepacific Holdings).
   return (
     <div {...ROW_NOTE} className="mt-0.5">
       <p ref={ref} id={id} className={`cursor-auto text-label leading-snug text-text-faint ${open ? "" : "line-clamp-2"}`}>
-        {text}
+        {keepTogether(text)}
       </p>
       {(overflows || open) && (
         <button

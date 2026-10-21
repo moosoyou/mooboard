@@ -3,6 +3,7 @@
 import { createContext, Fragment, useContext, type ReactNode } from "react";
 import type { DataSourceId } from "@/lib/kbeauty/aboutData";
 import type { ProfileAnchor } from "@/lib/kbeauty/reference";
+import { keepTogether } from "@/lib/kbeauty/keepTogether";
 
 /**
  * Company and brand NAMES that open the Reference drawer.
@@ -143,10 +144,12 @@ export function AboutLink({ entry, className = "", children = "How this is count
  * A label (historyText.turnoverText) whose words "market-wide turnover(s)"
  * open the Amazon entry of About the data, where the rule is stated once: the
  * term is defined where it is read, with no words added. Outside a provider,
- * or with no such words, the text as it is.
+ * or with no such words, the text as it is. Its dates and marks are held
+ * together (keepTogether) wherever it is printed: "of 8" / "Oct" never splits.
  */
-export function TurnoverTerm({ text }: { text: string }) {
+export function TurnoverTerm({ text: label }: { text: string }) {
   const api = useReferenceApi();
+  const text = keepTogether(label);
   const parts = text.split(/(market-wide turnovers?)/);
   if (!api || parts.length < 2) return <>{text}</>;
   return (

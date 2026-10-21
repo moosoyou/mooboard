@@ -10,6 +10,7 @@ import { INCUMBENCY_DAYS, shelfConcentration, type LaneConcentration } from "@/l
 import { SHELF_CONCENTRATION_LIMIT, concentrationChangeTone, laneConcentrationText, ownerTone } from "@/lib/kbeauty/signalsText";
 import { TICKER_CHIP } from "@/lib/kbeauty/signal";
 import { formatPp } from "@/lib/kbeauty/tradeFormat";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 import { AboutLink, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 import { ShareBar, TONE_TEXT } from "./SignalBits";
 
@@ -53,7 +54,8 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
   // The levels themselves, labelled by their own windows (framing point 4): a 7-day level holding a turnover is read in two halves too.
   const levels = turnoverSentence(shown.map((l) => ({ who: l.marketLabel, ...(l.levelTurnovers ?? { dates: [], after: null }) })), shown.length, ["the 7-day level", "the 7-day levels"]);
   if (!shown.length) return null;
-  return (
+  // The view's prose with its breaks held (keepTogether); TopOwner and Change build their own lines and hold their own.
+  return keepTogetherIn(
     <section className="border-b border-border px-4 pb-3 pt-4">
       <header className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Who holds the K-beauty shelf</h3>
@@ -200,7 +202,7 @@ const readOf = (w: { days: number }) => (w.days < SHELF_WINDOW_DAYS ? ` · ${w.d
 
 /** A lane's window, dated — "15–21 Oct", with "· 2 of 7 days read" when fewer were read — on one line. */
 function WindowLine({ l, inline = false }: { l: LaneConcentration; inline?: boolean }) {
-  return (
+  return keepTogetherIn(
     <span className={`num whitespace-nowrap text-micro font-normal text-text-faint ${inline ? "" : "block"}`}>
       {spanText(l.window.from, l.window.to)}
       {readOf(l.window)}
@@ -244,7 +246,7 @@ function TopOwner({ l, card = false }: { l: LaneConcentration; card?: boolean })
   const prior = l.change.delta != null ? l.prior : null;
   const second = l.second ? ` Second: ${l.second.name}, ${pct(l.second.share)} (${atLeast(l.second.meanSlots, 1)} a day).` : "";
   const label = `${t.name}: ${pct(t.share)} of attributed K-brand slot-days (not a share of sales), ${atLeast(t.meanSlots, 1)} of ${atLeast(t.meanK, 1)} a day over ${spanText(l.window.from, l.window.to)}${prior ? `; ${pct(prior.share)} over ${spanText(l.priorWindow.from, l.priorWindow.to)}` : ""}.${second}`;
-  return (
+  return keepTogetherIn(
     <div title={label} className="min-w-0">
       <div className="flex flex-wrap items-baseline gap-x-1.5">
         <CompanyName id={t.id} className="font-semibold text-text">
@@ -282,7 +284,7 @@ function Change({ l }: { l: LaneConcentration }) {
   const c = l.change;
   const tone = concentrationChangeTone(l);
   if (c.why || c.delta == null) return null;
-  return (
+  return keepTogetherIn(
     <span className="text-label">
       <span className={`num font-semibold ${TONE_TEXT[tone]}`}>{slotChange(c.delta)}</span>
       {/* "K-brand" and "slot-days" each one unit: at 320 "+8pp of K-" / "brand slots" broke at the hyphen, and at 390 "slot-" / "days". */}

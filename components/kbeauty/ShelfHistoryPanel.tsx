@@ -41,6 +41,7 @@ import { EXPRESSION_CHIP, markTone } from "@/lib/kbeauty/signal";
 import { AboutLink, BrandList, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 import { ShelfConcentration } from "./ShelfConcentration";
 import { HISTORY_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 
 /**
  * Shelf history — longevity and trend over the banked window (the last 180
@@ -125,7 +126,9 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
   const nodeLabel = NODE_OPTIONS.find((n) => n.key === node)?.label ?? node ?? "";
   const notProvisioned = !!q?.isError && q.error instanceof HistoryError && q.error.kind === "not_provisioned";
 
-  return (
+  // Every section's prose with its breaks held (keepTogether): its dates, marks and "top-10" / "K-brand" never split. Each
+  // section below that builds its own text is a render point of its own, and holds its own.
+  return keepTogetherIn(
     // `relative`: the scroll root must contain its absolutely positioned
     // (sr-only) labels — see lib/kbeauty/__tests__/scrollRoots.test.ts.
     <div className="relative flex h-full flex-col overflow-y-auto">
@@ -258,7 +261,7 @@ const jpUnlabelled = (w: { from: string; jpFrom: string | null }) =>
 function CardsTurnover({ data }: { data: HistoryPayload }) {
   const t = useMemo(() => sevenSevenText(data, sevenSevenShown(data.owners.filter((o) => o.expression !== "unresolved"))), [data]);
   const whole = useMemo(() => wholeWindow(data), [data]);
-  return (
+  return keepTogetherIn(
     <>
       {whole && (
         <span className="text-text-dim">
@@ -285,7 +288,7 @@ function Backdrop({ data }: { data: HistoryPayload }) {
     data.markets.filter((m) => stripPair(data.backdrop[m], data.calendar[m]).comparable),
     true,
   );
-  return (
+  return keepTogetherIn(
     <section className="border-b border-border px-4 pb-3 pt-4">
       <header className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">K-beauty backdrop · K-brand slots per market</h3>
@@ -374,7 +377,7 @@ function Strip({
   });
   const ownDate = last && last.date !== allDates[allDates.length - 1] ? nice(last.date) : null;
 
-  return (
+  return keepTogetherIn(
     <div className="rounded-lg border border-border bg-panel p-2.5">
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2">
         <b className="shrink-0 text-data font-semibold text-text">{label(market)}</b>
@@ -469,7 +472,7 @@ const floorCount = (c: { k: number; floor: boolean } | null) => (c ? atLeast(c.k
 function TurnoverCards({ data }: { data: HistoryPayload }) {
   const cards = useMemo(() => turnoverCards(data), [data]);
   if (!cards.length) return null;
-  return (
+  return keepTogetherIn(
     <section className="border-b border-border px-4 pb-3 pt-4">
       <div className="grid gap-3 lg:grid-cols-2">
         {cards.map((c) => (
@@ -532,7 +535,7 @@ function Scorecard({ data, onSelect }: { data: HistoryPayload; nodeLabel: string
     return new Map(SILICON2_TOP10[latest].map((b, i) => [b, i + 1]));
   }, []);
 
-  return (
+  return keepTogetherIn(
     <section className="border-b border-border px-4 pb-3 pt-4">
       <header className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Owner scorecard</h3>
@@ -600,7 +603,7 @@ function MoveCell({ m }: { m: MarketPresence }) {
   const c = shownMove(m);
   if (!c) return null;
   const when = readWindowsText(m.series.map((s) => s.date));
-  return (
+  return keepTogetherIn(
     <>
       {/* The pair kept whole: at 320 a "≥" figure after the arrow could start a line of its own. */}
       <b className="num whitespace-nowrap font-semibold text-text">{atLeast(c.slotsPrior ?? 0)} → {atLeast(c.slotsLast ?? 0)}</b> slots
@@ -619,7 +622,7 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
   const top10 = Object.values(o.markets).reduce((a, m) => a + m.top10Days, 0);
   const chip = EXPRESSION_CHIP[o.expression];
   const heroUrl = main.heroAsin ? productUrl(main.marketplace, main.heroAsin) : null;
-  return (
+  return keepTogetherIn(
     <tr className="border-b border-border align-top">
       <td className="px-2 py-2">
         <CompanyName id={o.id} className="block font-semibold text-text">
@@ -629,10 +632,14 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
           <>
             {/* A ticker that belongs to a listed ANCESTOR is labelled as such —
                 otherwise the row reads as though this owner were the listed one. */}
-            {/* A space after "via CJ Corp": inline in a block cell, the ticker ran into the parent's name ("via CJ Corp001040.KS"). */}
-            {o.viaName && <span className="text-label text-text-faint">via {o.viaName}</span>}
-            {o.viaName && " "}
-            <button type="button" onClick={() => onSelect?.(o.ticker!)} className="num text-label text-tradable hover:underline">{o.ticker}</button>
+            {/* A space after "via CJ Corp": inline in a block cell, the ticker ran into the parent's name ("via CJ Corp001040.KS").
+                The ticker held to the words before it (keepTogether's rule), in one no-wrap span: a no-break space does not hold a
+                button, and "001040.KS" sat alone on the cell's last line at 320 and 1440. */}
+            <span className="whitespace-nowrap">
+              {o.viaName && <span className="text-label text-text-faint">via {o.viaName}</span>}
+              {o.viaName && " "}
+              <button type="button" onClick={() => onSelect?.(o.ticker!)} className="num text-label text-tradable hover:underline">{o.ticker}</button>
+            </span>
           </>
         )}
         <BrandList brands={o.brands} asOf={data.window.last} className="block text-label text-text-faint" />
@@ -727,7 +734,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
   const turnover = mk.marketplace !== main.marketplace ? turnoverText([{ who: "", ...sevenSevenTurnovers(data, mk.marketplace) }], 1, SEVEN_SEVEN) : null;
   const when = readWindowsText(mk.series.map((s) => s.date));
 
-  return (
+  return keepTogetherIn(
     <article className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-panel p-3">
       <header className="flex flex-wrap items-center gap-2">
         <h4 className="text-sm font-semibold text-text">
@@ -833,7 +840,7 @@ function Windows({ text, className = "" }: { text: string; className?: string })
 }
 
 function Stat({ label: l, value, sub }: { label: string; value: React.ReactNode; sub: React.ReactNode }) {
-  return (
+  return keepTogetherIn(
     <div className="min-w-0 rounded border border-border px-2 py-1.5">
       <span className="block text-micro uppercase tracking-wider text-text-faint">{l}</span>
       <span className="num block text-base font-semibold leading-tight text-text">{value}</span>
@@ -964,7 +971,7 @@ function Ribbon({
 /* ── stamps ───────────────────────────────────────────────────────── */
 
 function Stamps({ data, nodeLabel }: { data: HistoryPayload; nodeLabel: string }) {
-  return (
+  return keepTogetherIn(
     <p className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-3 text-micro text-text-faint">
       <span>
         <b className="font-medium text-text-dim">List</b> Amazon Best Sellers · {nodeLabel} · read once a day at {readTimeOf(data.node)} (each read a snapshot of a ranking Amazon recalculates about hourly) · {data.windowDays}-day window

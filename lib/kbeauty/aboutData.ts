@@ -579,9 +579,13 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       RATINGS_DEFINITION,
       "Only Amazon is read. Olive Young, duty-free and China are not, so a company absent from a list may simply sell elsewhere — each company's channel materiality is a declared judgement, shown on its profile.",
       // Cadence says what a failed day is ("a gap — never filled in"): pointed to, not said twice.
-      // The UK clause is dated, as the 8 Oct finding beside it is: "lately" had nothing to be read against. Beauty, the
-      // 30 days 22 Sep–21 Oct 2026: the UK read on 22 (all 16 to 7 Oct, then 6 of 14), Germany 22, France 20, Japan 13.
-      "Amazon sometimes answers the collector with its automated-access check, or with a short or empty page — most often in Japan, often in France and Germany, and in the UK too, read on 22 of the 30 days to 21 Oct 2026 (the gaps under Cadence and lag).",
+      // The UK clause is dated, as the 8 Oct finding beside it is: "lately" had nothing to be read against; and it names its list, as
+      // the two lists' counts differ. The 30 days 22 Sep–21 Oct 2026, read on (History's own read days, 22 Oct 2026):
+      //   Beauty:            the UK 22 (all 16 to 7 Oct, then 6 of 14), Germany 22, France 20, Japan 13, the US and Spain 30;
+      //   Facial skin care:  the UK 24 (all 16 to 7 Oct, then 8 of 14), Germany 21, France 20, Japan 10, the US 30, Spain 29.
+      // Germany stays among the "often": it was refused at least as often as the UK on both lists (8 days and 9, against 8 and 6).
+      // The pointer to Cadence is its own clause: two parentheses side by side read as one aside.
+      "Amazon sometimes answers the collector with its automated-access check, or with a short or empty page — most often in Japan, often in France and Germany, and in the UK too, read on 22 of the 30 days to 21 Oct 2026 on Beauty (24 on Facial skin care); the gaps are under Cadence and lag.",
       ...MARKET_WIDE_TURNOVER_RULE,
       TURNOVER_8_OCT_FINDING,
     ],

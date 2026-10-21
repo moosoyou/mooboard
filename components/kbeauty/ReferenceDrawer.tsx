@@ -18,7 +18,7 @@ import { NODES } from "@/lib/kbeauty/nodes";
 import { absentListedOwners, heldLaddersLine, laddersFrom, presenceLine, readFrom, readTo, shelfDay, type LadderHistory } from "@/lib/kbeauty/shelfPresence";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import { turnoversWithin } from "@/lib/kbeauty/historyText";
-import { floorTo } from "@/lib/kbeauty/amazonTerms";
+import { atLeast } from "@/lib/kbeauty/amazonTerms";
 import {
   byTier,
   companySources,
@@ -43,6 +43,7 @@ import { CompanyName } from "./ReferenceLinks";
 import { LISTING_LABEL, MATERIALITY, MATERIALITY_JUDGEMENT, OwnerRow, TickerButton } from "./UniverseRows";
 import { LongRunDisclosure, PROFILE_ANCHOR_ID, scrollBodyTo } from "./LongRunDisclosure";
 import type { LinkProps } from "./links";
+import { keepTogether, keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 
 /**
  * The Reference drawer — the universe map as a lookup that opens over the
@@ -291,7 +292,8 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
   // brand is still in this company's current set.
   const highlight = state.brand && g.brands.some((b) => b.brand === state.brand) ? [state.brand] : [];
 
-  return (
+  // The profile's prose with its breaks held (keepTogether): a ticker to the word before it, a "—" or "·" never starting a line.
+  return keepTogetherIn(
     <section aria-labelledby={headingId} className="px-4 py-3">
       {state.brand && (
         <p className="mb-1 text-label text-text-faint">
@@ -535,7 +537,8 @@ function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTML
 /* ── About the data ───────────────────────────────────────────────── */
 
 function About({ entry }: { entry: ReferenceState["aboutEntry"] }) {
-  return (
+  // Every entry's text with its breaks held (keepTogether): "21 Oct 2026", "top-10", "K-brand", a ticker, a "—" or "·".
+  return keepTogetherIn(
     <section aria-label="About the data" className="px-4 py-3">
       <p className="max-w-[70ch] text-data text-text-dim">
         One entry per source the board reads: what it measures, how often and how late it arrives, and what it cannot tell you. Where a source is missing or a figure is incomplete, it is left out — never estimated; each entry says what the board leaves out, and why.
@@ -546,8 +549,8 @@ function About({ entry }: { entry: ReferenceState["aboutEntry"] }) {
           // place in the drawer, not a signal.
           <article key={s.id} id={`about-${s.id}`} aria-current={entry === s.id ? "true" : undefined} className={`rounded border p-3 ${entry === s.id ? "border-accent-2/60" : "border-border"}`}>
             <h3 className="text-sm font-semibold text-text">{s.name}</h3>
-            {/* A "—" or "·" never begins a line: at 390 the Amazon entry's "…; Companies" / "— On Amazon · last 30 days" did. */}
-            <p className="mt-0.5 text-label text-text-faint">Read on: {holdSeparators(s.feeds)}</p>
+            {/* A "—" or "·" never begins a line (keepTogether, over the section): at 390 the Amazon entry's "…; Companies" / "— On Amazon · last 30 days" did. */}
+            <p className="mt-0.5 text-label text-text-faint">Read on: {s.feeds}</p>
             <dl className="mt-2 space-y-2 text-data">
               <div>
                 <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Measures</dt>
@@ -635,14 +638,6 @@ const LADDER_KEYS = NODES.map((n) => n.key);
 const BLIND_BANDS = ["1-30", "31-50", "51-80", "81-100"] as const;
 
 /**
- * A "Read on:" line with a no-break space before each " — " and " · ", so
- * neither begins a line: the break falls after the mark, never before it.
- */
-function holdSeparators(text: string): string {
-  return text.replace(/ (—|·) /g, "\u00a0$1 ");
-}
-
-/**
  * Every ladder's history — the Shelf tab's own queries — named by its short
  * label, once ALL of them are loaded: null before, and null if any read
  * failed, so a line built from them never names an owner absent while
@@ -664,7 +659,7 @@ function ShelfPresence({ companyId }: { companyId: string }) {
   const children = useMemo(() => KBEAUTY_COMPANIES.filter((x) => x.parent?.companyId === companyId && x.brands.length > 0).map((x) => x.nameEn), [companyId]);
   const line = ladders ? presenceLine(companyId, ladders, children) : null;
   if (!line) return null;
-  return <span className="mt-0.5 block text-label text-text-dim">{line}</span>;
+  return <span className="mt-0.5 block text-label text-text-dim">{keepTogether(line)}</span>;
 }
 
 /**
@@ -695,19 +690,20 @@ function ShelfCoverage() {
           .filter((e) => onAmazonLeftOut(companyShelf({ [COMPANY_SHELF_NODES[0]]: root, [COMPANY_SHELF_NODES[1]]: face }, { companyId: e.companyId, ticker: e.record.ticker })))
           .map((e) => e.fold.name)
       : [];
-  // Rounded down, as every floor is (atLeast): 6,398 of 38,195 is 16.75%, so "≥16.8%" claimed more than the reads hold.
-  const share = h.totalSlotDays ? floorTo((100 * h.attributedSlotDays) / h.totalSlotDays, 1).toFixed(1) : "0.0";
+  // A floor, printed by atLeast as every floor is: rounded down (6,398 of 38,195 is 16.75%, so "≥16.8%" claimed more than the reads
+  // hold), to its first non-zero decimal under 0.1, and a zero bare. No slot-day banked reads as zero, never a division by it.
+  const share = `${atLeast(h.totalSlotDays ? (100 * h.attributedSlotDays) / h.totalSlotDays : 0, 1)}%`;
   // Its days are the days READ, as the absent-owner line's below: a window end can be a day every lane failed on.
   const beauty = [{ label: "Beauty", history: h }];
   const [from, to] = [readFrom(beauty), readTo(beauty)];
   if (!from) return null;
   // Both figures count every day read: a market-wide turnover among them is spanned, and said so (framing point 4), as the scorecard says it.
   const spanned = turnoversWithin(h.marketEvents, from, to);
-  return (
+  return keepTogetherIn(
     <ul className="mt-1 list-disc space-y-0.5 pl-4 text-text-dim">
       <li>
         {/* Each band held to its figure, and a no-break space before each "·": at 320 a line began "· 31–50 1.4%", and "K-" / "brands" and "slot-" / "days" split at the hyphen. */}
-        On the Beauty list, {shelfDay(from, to)} to {dayMonthLabel(to)}: <span className="whitespace-nowrap">K-brands</span> hold <span className="num">≥{share}%</span> of banked <span className="whitespace-nowrap">slot-days</span>; untitled slots by rank band{" "}
+        On the Beauty list, {shelfDay(from, to)} to {dayMonthLabel(to)}: <span className="whitespace-nowrap">K-brands</span> hold <span className="num">{share}</span> of banked <span className="whitespace-nowrap">slot-days</span>; untitled slots by rank band{" "}
         {BLIND_BANDS.map((b, i) => (
           <Fragment key={b}>
             {i > 0 && " "}

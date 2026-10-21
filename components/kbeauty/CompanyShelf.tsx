@@ -10,6 +10,7 @@ import { atLeast } from "@/lib/kbeauty/amazonTerms";
 import { companyShelfText, laneChangeTone } from "@/lib/kbeauty/signalsText";
 import { formatPp } from "@/lib/kbeauty/tradeFormat";
 import { useShelfHistories } from "@/lib/kbeauty/useShelfHistory";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 import { AboutLink, TurnoverTerm } from "./ReferenceLinks";
 import { Fold, TONE_TEXT, useDisplayed } from "./SignalBits";
 
@@ -41,7 +42,7 @@ export function CompanyShelf({ e, wide }: { e: CompanyEntry; wide: boolean }) {
   const kind = e.record.kind;
   if (kind === "odm" || kind === "distributor") {
     const t = companyShelfText(e.fold.name, kind, null);
-    return (
+    return keepTogetherIn(
       <Fold title={FOLD_TITLE} defaultOpen={wide}>
         <p className="max-w-[110ch] text-label leading-snug text-text-dim">{t.text}</p>
         <Notes notes={t.notes} />
@@ -89,7 +90,8 @@ function Loaded({ e, wide }: { e: CompanyEntry; wide: boolean }) {
     ],
     [`does the change vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`, `do the changes vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`],
   );
-  return (
+  // The fold's prose with its breaks held (keepTogether); the lanes, their labels and changes, and the notes hold their own.
+  return keepTogetherIn(
     <Fold title={FOLD_TITLE} defaultOpen={wide}>
       <div className="space-y-2">
         {t.text && <p className="max-w-[110ch] text-data leading-snug text-text">{t.text}</p>}
@@ -110,7 +112,7 @@ function Loaded({ e, wide }: { e: CompanyEntry; wide: boolean }) {
 
 function Notes({ notes }: { notes: string[] }) {
   if (!notes.length) return null;
-  return (
+  return keepTogetherIn(
     <ul className="space-y-0.5">
       {notes.map((n) => (
         <li key={n} className="max-w-[110ch] text-micro leading-snug text-text-faint">
@@ -126,7 +128,7 @@ const pct0 = (x: number | null | undefined) => (x == null ? "" : x > 0 && x < 0.
 
 /** The lane's label with its window — or its own span where it was collected for less — and the days read in it. */
 function LaneLabel({ l }: { l: LaneRead }) {
-  return (
+  return keepTogetherIn(
     <>
       {l.marketLabel} <span className="text-text-faint">· {l.nodeLabel}</span>
       <span className="num block text-micro text-text-faint">
@@ -138,7 +140,7 @@ function LaneLabel({ l }: { l: LaneRead }) {
 }
 
 function Lanes({ lanes }: { lanes: LaneRead[] }) {
-  return (
+  return keepTogetherIn(
     <>
       {/* lg and up: a table. */}
       <table className="hidden w-full border-collapse text-left text-label lg:table">
@@ -259,7 +261,7 @@ function Change({ l }: { l: LaneRead }) {
   const c = l.change;
   const tone = laneChangeTone(l);
   if (c.why || c.delta == null) return null;
-  return (
+  return keepTogetherIn(
     <span>
       {/* The pair on one line: at 320 "flat (−0.2) ·" ended a line and "−1pp" began the next. */}
       <span className="whitespace-nowrap">

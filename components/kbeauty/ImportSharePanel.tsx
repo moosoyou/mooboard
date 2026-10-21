@@ -12,6 +12,7 @@ import { MOVEMENT_TONE, movementText } from "@/lib/kbeauty/signal";
 import { addMonths, monthLabel } from "@/lib/kbeauty/tradePeriods";
 import { ImportsError, useImports } from "@/lib/kbeauty/useImports";
 import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 import { useWidth } from "./ExportsBits";
 import { AboutLink, TurnoverTerm } from "./ReferenceLinks";
 
@@ -81,9 +82,12 @@ function Board({ data, history }: { data: ImportPayload; history: ReturnType<typ
         <p className="mt-1 max-w-[110ch] text-label text-text-dim">
           Korea’s share of each importer’s make-up and skin-care imports, computed from that importer’s own trade statistics.
         </p>
-        <p className="mt-1 max-w-[110ch] text-label text-text-dim">
-          Korean-origin goods: made in Korea, not necessarily a K-brand's; K-brands made abroad are not counted. {AMAZON_ROWS_NOTE}
-        </p>
+        {/* The Amazon rows' note, its breaks held as row D's are (keepTogether). */}
+        {keepTogetherIn(
+          <p className="mt-1 max-w-[110ch] text-label text-text-dim">
+            Korean-origin goods: made in Korea, not necessarily a K-brand's; K-brands made abroad are not counted. {AMAZON_ROWS_NOTE}
+          </p>,
+        )}
         <p className="mt-1 max-w-[110ch] text-label text-text-dim">{IMPORT_SCOPE_EXCLUDES}</p>
         <p className="mt-1.5 max-w-[110ch] text-label text-text-dim">
           <b className="mr-1 font-semibold uppercase tracking-wider text-text-dim">Limit</b>
@@ -275,7 +279,8 @@ function BlockRows({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
           </p>
         </div>
       )}
-      {amazon && (
+      {/* Row D, Amazon prose: its dates, marks and "K-brand" held together (keepTogether). */}
+      {amazon && keepTogetherIn(
         <div>
           <p className="text-micro font-semibold uppercase tracking-wider text-text-faint">{AMAZON_ROW_LABEL}</p>
           {amazon.lines.map((l) => {
@@ -553,13 +558,14 @@ export function ImportMethod({ weighed, usWeighed, au }: { weighed: boolean; usW
               total.
             </p>
           )}
-          <p>
+          {/* Row D's method, Amazon prose: its breaks held as the row's are (keepTogether). */}
+          {keepTogetherIn(<p>
             <b className="font-medium text-text-dim">Amazon top 100</b> K-brand slots in the Amazon Best Sellers Beauty top 100, from the board’s own read once a day: Amazon
             Japan for Japan; Amazon Germany, France and Spain for the EU-27, one line each, never summed; Amazon US for the US. Each line, a floor (≥: {FLOOR_REASONS}),
             is the mean over the days read in the {SHELF_WINDOW_DAYS} days to the store’s newest read day, with their number when fewer, and its change against the{" "}
             {SHELF_WINDOW_DAYS} days ending {SHELF_LOOKBACK_DAYS} days earlier where the Overview shows one. Slots are listings, not units, revenue or market share.{" "}
             {SLOT_CHANGE_CAVEAT}
-          </p>
+          </p>)}
           <p>
             <b className="font-medium text-text-dim">Code</b> Each importer’s customs assign the code; e.g. some Korean sheet masks sit in 3304 in EU data and in 3307 in
             Korea’s, so this is not the Korean exports HS 3304 basis.

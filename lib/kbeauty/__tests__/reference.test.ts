@@ -42,6 +42,7 @@ import { CYCLE_REREAD_MONTHS } from "../tradeCycle";
 import { BASES, LONG_RUN_FROM } from "../tradeCodes";
 import { exportsViews } from "../boardTabs";
 import { HISTORY_WINDOW_DAYS } from "../shelfStore.supabase";
+import { keepTogether } from "../keepTogether";
 import { addMonths, monthLabel } from "../tradePeriods";
 import { IMPORTS_CACHE_CONTROL, SHELF_CACHE_CONTROL, equityIndexCacheControl } from "../cachePolicy";
 import { ABS_TOTAL_BAND, AU_QUARTERS_CHECKED, AU_QUARTERS_OUTSIDE, AU_QUARTERS_OUTSIDE_RATIO, AU_QUARTERS_SHIPPED, AU_TABLE92_CHECKED_THROUGH, AU_THRESHOLD, AU_THRESHOLD_BEFORE, AU_TOTAL_CHECK, AU_WITHHELD_ITEM, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, IMPORT_WITHHELD_MONTHS, NFDH_ATTRIBUTION, UNIT_VALUE_LIMIT, UNIT_VALUE_NOT_PRICE, US_KG_FROM, US_UNIT_VALUE_SHIFT, WEIGHT_ROW_LABEL, fellReadsAs } from "../importRules";
@@ -413,7 +414,7 @@ describe("About the data", () => {
     // The 14-banked-day rule is stated once, among what the board leaves out; the gaps limit points to Cadence for what a gap is, not said twice.
     expect(amazon.leavesOut.join(" ")).toContain(`fewer than ${MIN_HISTORY_DAYS} banked days is not offered in History`);
     expect(amazon.limits.join(" ")).not.toContain(`${MIN_HISTORY_DAYS} banked days`);
-    expect(amazon.limits).toContain("Amazon sometimes answers the collector with its automated-access check, or with a short or empty page — most often in Japan, often in France and Germany, and in the UK too, read on 22 of the 30 days to 21 Oct 2026 (the gaps under Cadence and lag).");
+    expect(amazon.limits).toContain("Amazon sometimes answers the collector with its automated-access check, or with a short or empty page — most often in Japan, often in France and Germany, and in the UK too, read on 22 of the 30 days to 21 Oct 2026 on Beauty (24 on Facial skin care); the gaps are under Cadence and lag.");
     expect(amazon.cadence).toContain("A day that failed to read is a gap — never filled in.");
     expect([amazon.cadence, ...amazon.limits].join(" ")).not.toMatch(/Those days are gaps/);
     // No market as a bare code in the entry's prose: "US, UK, DE", "JP is never", "in JP".
@@ -1177,7 +1178,7 @@ describe("About the data", () => {
     expect(panel).not.toMatch(/the US’s from the Census Bureau’s figures by ten-digit line/);
     expect(UNIT_VALUE_NOT_PRICE).toBe("Value per kg is a unit value, not a price.");
     // Row C in the row text's own tone, no hue: neither movementText nor a tone class in its block.
-    const rowC = panel.slice(panel.indexOf("{weight && ("), panel.indexOf("{amazon && ("));
+    const rowC = panel.slice(panel.indexOf("{weight && ("), panel.indexOf("{amazon && keepTogetherIn("));
     expect(rowC).not.toMatch(/movementText|MOVEMENT_TONE|text-up|text-down|caution|tradable/);
   });
 
@@ -1648,9 +1649,12 @@ describe("About the data — the audit's wording", () => {
 
   it("names every market Amazon refuses often, not Japan alone", () => {
     const limit = entry("amazon").limits.find((l) => l.includes("automated-access check"))!;
-    // The UK too: in the 30 days to 21 Oct it was read on 22 of 30 days on Beauty, as Germany was (France 20, Japan 13, the US and Spain 30).
+    // The UK too: in the 30 days to 21 Oct it was read on 22 of 30 days on Beauty, as Germany was (France 20, Japan 13, the US and Spain 30),
+    // and on 24 on Facial skin care (Germany 21, France 20, Japan 10, the US 30, Spain 29): Germany, refused at least as often on both lists, stays "often".
     // Dated, as the 8 Oct finding beside it is: "lately" had nothing to be read against and would go stale unseen.
-    expect(limit).toContain("most often in Japan, often in France and Germany, and in the UK too, read on 22 of the 30 days to 21 Oct 2026");
+    // It names its list: the two lists' counts differ, and a bare "22 of the 30 days" read as every list's.
+    expect(limit).toContain("most often in Japan, often in France and Germany, and in the UK too, read on 22 of the 30 days to 21 Oct 2026 on Beauty (24 on Facial skin care)");
+    expect(limit).not.toMatch(/21 Oct 2026 \(the gaps/);
     expect(limit).not.toMatch(/\blately\b/);
     expect(limit).not.toMatch(/^Amazon Japan often/);
   });
@@ -1707,15 +1711,24 @@ describe("About the data — the audit's wording", () => {
     const cov = drawer.slice(drawer.indexOf("function ShelfCoverage()"));
     expect(cov).toContain("const [from, to] = [readFrom(beauty), readTo(beauty)];");
     expect(cov).toContain("if (!from) return null;");
-    expect(cov).toMatch(/On the Beauty list, \{shelfDay\(from, to\)\} to \{dayMonthLabel\(to\)\}: <span className="whitespace-nowrap">K-brands<\/span> hold <span className="num">≥\{share\}%<\/span>/);
-    // The banked share is a floor rounded down, as atLeast rounds: 6,398 of 38,195 (16.75%) prints "≥16.7%", never "≥16.8%".
-    expect(cov).toContain("const share = h.totalSlotDays ? floorTo((100 * h.attributedSlotDays) / h.totalSlotDays, 1).toFixed(1) : \"0.0\";");
-    expect(floorTo((100 * 6398) / 38195, 1).toFixed(1)).toBe("16.7");
+    expect(cov).toMatch(/On the Beauty list, \{shelfDay\(from, to\)\} to \{dayMonthLabel\(to\)\}: <span className="whitespace-nowrap">K-brands<\/span> hold <span className="num">\{share\}<\/span>/);
+    // The banked share is a floor printed by atLeast, as every floor is: 6,398 of 38,195 (16.75%) prints "≥16.7%", never "≥16.8%";
+    // a share under 0.1% prints to its first non-zero decimal, never "≥0.0%"; no slot-day banked is a bare zero, not a division by it.
+    expect(cov).toContain("const share = `${atLeast(h.totalSlotDays ? (100 * h.attributedSlotDays) / h.totalSlotDays : 0, 1)}%`;");
+    expect(cov).not.toMatch(/floorTo|toFixed/);
+    expect(`${atLeast((100 * 6398) / 38195, 1)}%`).toBe("≥16.7%");
+    expect(`${atLeast((100 * 1) / 2000, 1)}%`).toBe("≥0.05%");
+    expect(`${atLeast(0, 1)}%`).toBe("0.0%");
     // Each rank band held to its figure, a no-break space before each "·": no line begins "· 31–50".
     expect(cov).toContain('{i < BLIND_BANDS.length - 1 && "\\u00a0·"}');
     // The "Read on" line holds " — " and " · " to the word before them: at 390 a line began "— On Amazon · last 30 days".
-    expect(drawer).toContain("Read on: {holdSeparators(s.feeds)}");
-    expect(drawer).toContain('return text.replace(/ (—|·) /g, "\\u00a0$1 ");');
+    // Held by keepTogether over the whole About section, not by a helper of its own.
+    expect(drawer).toContain("Read on: {s.feeds}");
+    expect(drawer).toMatch(/function About\([^)]*\) \{\n(?:\s*\/\/.*\n)*\s*return keepTogetherIn\(/);
+    expect(drawer).not.toContain("holdSeparators");
+    const amazonFeeds = ABOUT_THE_DATA.find((s) => s.id === "amazon")!.feeds;
+    expect(keepTogether(amazonFeeds)).toContain("Shelf\u00a0— Today, Movement and History; Companies\u00a0— On Amazon\u00a0· last 30 days");
+    expect(keepTogether(amazonFeeds)).not.toMatch(/ [—·]/);
     expect(cov).not.toMatch(/h\.window\.(first|last)/);
     // The On Amazon rule reads Beauty and Facial skin care only (companyShelf.COMPANY_SHELF_NODES), not all of a company's slots.
     expect(cov).toMatch(/their only slots on the \{andList\(COMPANY_SHELF_NODES\.map\(nodeShortLabel\)\)\} lists in\s+that window are on lanes read on fewer than \{MIN_HISTORY_DAYS\} of its days\./);
@@ -1766,7 +1779,7 @@ describe("the Amazon entry's live lines read every ladder", () => {
 
 // ─── The agreed Amazon framing (owner, 21 Oct 2026) ─────────────────────────
 
-import { FLOOR_REASONS, FLOOR_ROUNDING, K_BRAND_DEFINITION, K_BRAND_SHORT, LISTING_DEFINITION, MOVE_CAVEAT, MOVE_SHORT, RANK_DEFINITION, RANK_SHORT, RATINGS_DEFINITION, RATINGS_TITLE, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, atLeast, floorChange, floorDigits, floorSentence, floorTo, floorValue, partOfFloor, snapshotLine } from "../amazonTerms";
+import { FLOOR_REASONS, FLOOR_ROUNDING, K_BRAND_DEFINITION, K_BRAND_SHORT, LISTING_DEFINITION, MOVE_CAVEAT, MOVE_SHORT, RANK_DEFINITION, RANK_SHORT, RATINGS_DEFINITION, RATINGS_TITLE, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, atLeast, floorChange, floorDigits, floorSentence, floorValue, partOfFloor, snapshotLine } from "../amazonTerms";
 import { OWNER_CARD_FLOORS, TURNOVER_CARD_NOTE, TURNOVER_RULE, TURNOVER_RULE_CLAUSE, turnoversWithin } from "../historyText";
 import { shelfDirection } from "../overview";
 import { slotChange } from "../overviewText";

@@ -97,6 +97,7 @@ import { lastShown, type TradePayload } from "@/lib/kbeauty/trade";
 import { countryTable, ytdAddedMost, ytdTable, ytdWorldReads } from "@/lib/kbeauty/tradeCountries";
 import { marketMap } from "@/lib/kbeauty/tradeMarketMap";
 import { COUNTRY_MARKETS } from "@/lib/kbeauty/tradeRegions";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 
 /**
  * Overview — the board's default tab: one screen across every source the
@@ -412,7 +413,8 @@ function Tile({
   openLabel?: string;
   children: ReactNode;
 }) {
-  return (
+  // The heading's "·" never starts a line, nor "→" ends one alone (keepTogether): "Shelf · Amazon Best Sellers · Beauty · top 100".
+  return keepTogetherIn(
     <section className="flex min-w-0 flex-col rounded-lg border border-border bg-panel p-3">
       <header className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
         <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">
@@ -467,7 +469,8 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
 
 /** A tile's sentence and its limit; `entries` draws a lettered entry's marks in the sentence (Marked). */
 function ReadsAsBlock({ r, entries }: { r: ReadsAs; entries?: readonly EntryMark[] }) {
-  return (
+  // Its limit's dates and marks held together (keepTogether); the sentence's plain parts hold theirs in TurnoverTerm.
+  return keepTogetherIn(
     <div className="mt-auto pt-2">
       <p className="border-t border-border pt-2 text-xs leading-snug text-text">
         <span className="mr-1.5 text-micro font-semibold uppercase tracking-wider text-text-faint">Reads as</span>
@@ -687,7 +690,8 @@ function ShelfTable({ markets, owners, onSelect }: { markets: ShelfMarketRead[];
   // A container query, not a viewport one: the tile is a third of the screen
   // at xl and half at md, so it is narrow at every viewport. The owner gets a
   // column only where the TILE is wide enough; elsewhere it is a sub-line.
-  return (
+  // "Germany · 21 Oct": the market and its date held together, the "·" never starting a line (keepTogether).
+  return keepTogetherIn(
     <div className="@container">
       <table className="w-full border-collapse text-left">
         <caption className="sr-only">K-brands on each latest read of the Amazon Best Sellers Beauty top 100, the 30-day change, and the owner with the most K-brand slots</caption>
@@ -787,7 +791,7 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
         {SHELF_LOOKBACK_DAYS} days earlier: {c.previous?.name}
       </span>
     ) : null;
-  return (
+  return keepTogetherIn(
     <span className={`flex flex-wrap items-baseline gap-x-1.5 ${sub ? "text-label" : "text-data"}`} title={TOP_OWNER_RULE}>
       {sub && <span className="text-micro uppercase tracking-wider text-text-faint">Top owner</span>}
       <CompanyName id={n.id} className="text-text">
@@ -844,7 +848,7 @@ const BRAND_INDEX = buildIndex(KBEAUTY_COMPANIES);
 
 function BrandsFigures({ b, onSelect }: { b: NonNullable<ReturnType<typeof brandsRead>>; onSelect?: (symbol: string) => void }) {
   const asOf = b.latestDate ?? undefined;
-  return (
+  return keepTogetherIn(
     <div className="space-y-1.5 text-data">
       {b.lede ? (
         <div>
@@ -890,8 +894,9 @@ function Ticker({ brand, asOf, onSelect }: { brand: string; asOf?: string; onSel
   if (!res || !ownerEstablished(res)) return null;
   const { ticker, via } = exposureOf(res);
   if (ticker) {
+    // One no-wrap unit, the ticker held to the words before it (keepTogether's rule): a no-break space does not hold a button.
     return (
-      <>
+      <span className="whitespace-nowrap">
         {/* The listed group named, as everywhere a ticker is a parent's ("via CJ Corp"); the title printed "[object Object]". */}
         {via && <span className="whitespace-nowrap text-micro text-text-faint">via {via.nameEn} </span>}
         <button
@@ -902,7 +907,7 @@ function Ticker({ brand, asOf, onSelect }: { brand: string; asOf?: string; onSel
         >
           {ticker}
         </button>
-      </>
+      </span>
     );
   }
   const chip = EXPRESSION_CHIP[res.expression];
@@ -1094,7 +1099,7 @@ function ExportsAndShelf({
 }) {
   // One clause under the rows for every Amazon change that spans a market-wide turnover, the date named once.
   const turnover = crossShelfTurnoverSentence(rows);
-  return (
+  return keepTogetherIn(
     <section className="border-t border-border px-4 pb-5 pt-4">
       <header className="mb-2">
         <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Exports and the Amazon shelf, by market</h3>
@@ -1149,7 +1154,7 @@ function ExportsFact({ r }: { r: CrossRow }) {
 }
 
 function ShelfFacts({ r }: { r: CrossRow }) {
-  return (
+  return keepTogetherIn(
     <>
       {crossShelfFacts(r).map((f) => (
         <p key={f.label} className="text-text-dim">

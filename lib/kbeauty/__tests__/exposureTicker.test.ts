@@ -22,10 +22,12 @@ import { L, ledgerOf } from "./shelfFixtures";
  * as if the retailer were listed under that code. Every place a shelf row or
  * rail prints that ticker now names the group first: "via CJ Corp 001040.KS".
  */
+// Read as the eye reads it: a no-break space (\s) as a space, and the non-breaking hyphen keepTogether gives "K-brand" and "top-10" as "-".
 const text = (el: ReactElement) =>
   renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, el))
     .replace(/<[^>]+>/g, " ")
     .replace(/&amp;/g, "&")
+    .replace(/\u2011/g, "-")
     .replace(/\s+/g, " ");
 
 const ladder = (date: string, place: Record<number, ShelfSlot>): ShelfCapture => ({
@@ -68,7 +70,7 @@ describe("History › Who holds and the Overview's top owner name a parent's tic
     // shelfFixtures: COSRX Inc is credited from 10 Sep; its ticker is its parent's (viaName Amorepacific), as CJ Olive Young's is CJ Corp's.
     const H = ledgerOf("2026-08-01", "2026-09-29", { US: () => ({ place: { 3: L("AN1", "Anua toner"), 5: L("MC1", "medicube cream"), 8: L("CX1", "COSRX snail") } }) });
     const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ShelfConcentration, { data: H })));
-    const out = html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+    const out = html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\u2011/g, "-").replace(/\s+/g, " ");
     expect(out).toContain("via Amorepacific 090430.KS");
     expect(out.match(/090430\.KS/g)?.length).toBe(out.match(/via Amorepacific 090430\.KS/g)?.length);
     expect(html).toContain('title="COSRX Inc (via Amorepacific) — open the 090430.KS chart"');
@@ -85,7 +87,7 @@ describe("History › Who holds and the Overview's top owner name a parent's tic
   it("Who holds promises the first-seen count only where its column is drawn: a list no market has collected 37 days for says nothing of it", () => {
     const short = ledgerOf("2026-09-12", "2026-09-29", { US: () => ({ place: { 3: L("AN1", "Anua toner"), 5: L("MC1", "medicube cream") } }) }, "beauty/face");
     const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ShelfConcentration, { data: short })));
-    const out = html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+    const out = html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\u2011/g, "-").replace(/\s+/g, " ");
     expect(out).toContain("Who holds the K-beauty shelf");
     expect(out).not.toMatch(/first seen|First seen/);
     // Without the incumbency column the view prints no listing count, so its floor sentence names none.

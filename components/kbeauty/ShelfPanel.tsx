@@ -19,6 +19,7 @@ import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { LATEST_PAIR_VIEWS, SHELF_VIEWS, type ShelfView } from "@/lib/kbeauty/boardTabs";
 import type { ShelfCapture } from "@/lib/kbeauty/shelf";
 import { LADDERS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 
 /**
  * Shelf — every shelf view as one tab.
@@ -147,7 +148,8 @@ function ShelfLedeBar({
   const res = resolveBrand(buildIndex(KBEAUTY_COMPANIES), lede.top.brand, anyDate);
   const { ticker, via } = exposureOf(res);
 
-  return (
+  // The lede's dates, marks and tickers held together (keepTogether): "8 Oct → 9 Oct ·" never breaks inside a date or before a mark.
+  return keepTogetherIn(
     <div className="shrink-0 border-b border-border bg-panel-2/40 px-4 py-2">
       <p className="text-xs leading-snug text-text">
         {pair.priorDate && pair.latestDate && (

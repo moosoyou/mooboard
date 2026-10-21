@@ -14,6 +14,7 @@ import { SHELF_NODE } from "@/lib/kbeauty/overview";
 import { ownPairTurnover } from "@/lib/kbeauty/overviewText";
 import { poolablePair } from "@/lib/kbeauty/shelfLede";
 import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 import { ExposureTicker } from "./ExposureTicker";
 import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 
@@ -166,7 +167,7 @@ export function ShelfGallery({
           and clipping them by 61px. Narrower rail on small screens, and
           narrower again under 360px, where a row's brand was cut to two letters. */}
       <aside className="flex w-36 shrink-0 flex-col border-r border-border max-[359px]:w-28 sm:w-56">
-        <div className="shrink-0 border-b border-border px-3 py-2">
+        {keepTogetherIn(<div className="shrink-0 border-b border-border px-3 py-2">
           <h3 className="text-label font-semibold uppercase tracking-wider text-text-dim">
             Brands charting
           </h3>
@@ -174,7 +175,7 @@ export function ShelfGallery({
           <p className="mt-0.5 text-label text-text-faint">
             {atLeast(roster.length)} K-brands · {atLeast(all.length)} listings in {markets.length} {markets.length === 1 ? "market" : "markets"}
           </p>
-        </div>
+        </div>)}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <button
             type="button"
@@ -244,7 +245,8 @@ export function ShelfGallery({
           floors, the snapshot line and a market's turnover line left 46px of list at 390x844 (not one 136px row) and none
           at 320x800. From sm the header stays put and the list scrolls under it. */}
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto sm:overflow-hidden">
-        <header className="shrink-0 border-b border-border px-4 py-3">
+        {/* The header's prose — the floors, dates, the snapshot line, a turnover — with its breaks held (keepTogether). */}
+        {keepTogetherIn(<header className="shrink-0 border-b border-border px-4 py-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <h2 className="text-sm font-semibold text-text">
               {brand ? `${brand} · listings` : "K-brand listings in the Amazon Best Sellers top 100"}
@@ -343,7 +345,7 @@ export function ShelfGallery({
             {snapshotLine(readTimeOf(SHELF_NODE))}
             {priors && Object.keys(priors).length > 0 && ` ${MOVE_SHORT}`}
           </p>
-        </header>
+        </header>)}
 
         <div className="sm:min-h-0 sm:flex-1 sm:overflow-y-auto">
           {shown.map((group) => (
