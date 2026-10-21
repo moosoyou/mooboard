@@ -476,6 +476,9 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
     // After the rank and floor sentences, before the ownership clause.
     expect(r.cannot).toContain(`titles the matcher misses are not counted. ${SLOT_CHANGE_CAVEAT} Consolidated into 001040.KS via CJ Corp;`);
     expect(r.cannot.split("it does not show that K-brands sold more").length - 1).toBe(1);
+    // The floor is the slot and listing counts': the same card prints days read ("84 / 84 days read"), which are exact.
+    expect(r.cannot).toContain("Every slot and listing count is a floor (≥): untitled slots and titles the matcher misses are not counted.");
+    expect(r.cannot).not.toContain("Every count is a floor");
   });
 
   it("names the ancestor a consolidating ticker belongs to", () => {

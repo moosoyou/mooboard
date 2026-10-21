@@ -113,7 +113,7 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
   // The agreed framing (amazonTerms): a rank is Amazon's relative ranking, read once a day; a read is a snapshot, many reads a track record — neither is sales.
   const channel =
     `Revenue, units or growth. A rank is Amazon's own relative ranking in one category on one marketplace (Amazon ${nodeLabel}), recalculated about hourly from sales and read here once a day at ${readTime}: ` +
-    `each read is a snapshot, and days present and top-10 days are a track record, still not sales. Every count is a floor (≥): untitled slots and titles the matcher misses are not counted. ` +
+    `each read is a snapshot, and days present and top-10 days are a track record, still not sales. Every slot and listing count is a floor (≥): untitled slots and titles the matcher misses are not counted. ` +
     // Point 2: the Watch line reads a change in slots (the 7 vs 7), so the card says what one can come from.
     SLOT_CHANGE_CAVEAT;
   // `via` is named wherever a ticker or a filing belongs to an ANCESTOR rather
@@ -285,9 +285,11 @@ export function turnoversWithin(events: readonly Pick<MarketEvent, "date">[] | n
  * (aboutData.MARKET_WIDE_TURNOVER_RULE, "A market-wide turnover is a read on
  * which …"), so the rule is never put two ways. Churn is the share of a
  * market's previous top 100 gone from the next read: "lost more than 25% of
- * a list's top 100", as the card's Turned over column prints it.
+ * a list's top 100", as the card's Turned over column prints it. "Since the
+ * same previous read" (shelf.marketWideGroups: the same pair of reads): "between
+ * the same two reads" (to 2026-10-22) referred to a pair no words had named.
  */
-export const TURNOVER_RULE_CLAUSE = `at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${andList(SALE_QUORUM_MARKETS.map(marketInProse))}) each lost more than ${pct(TAXONOMY_BREAK_CHURN)} of a list's top 100 between the same two reads`;
+export const TURNOVER_RULE_CLAUSE = `at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${andList(SALE_QUORUM_MARKETS.map(marketInProse))}) each lost more than ${pct(TAXONOMY_BREAK_CHURN)} of a list's top 100 since the same previous read`;
 
 /**
  * The History card's one clause on the rule (history.ts rule 2): churn is the

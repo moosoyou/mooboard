@@ -13,6 +13,9 @@ import { formatPp } from "@/lib/kbeauty/tradeFormat";
 import { AboutLink, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 import { ShareBar, TONE_TEXT } from "./SignalBits";
 
+/** "≥30 days ago", no-break spaces inside: the head wraps "First seen" / "≥30 days ago", never apart from its unit. */
+const INCUMBENCY_HEAD = `≥${INCUMBENCY_DAYS}\u00a0days\u00a0ago`;
+
 /**
  * Who holds the K-beauty shelf (Release 2, R2.3) — per market on the selected
  * ladder: how many attributed K-brands, owners and owners you can buy chart on
@@ -51,7 +54,7 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
           {/* The incumbency clause only where its column is drawn: on a list no market has collected long enough for (Facial skin care, Oct 2026), it promised a figure the view leaves out. */}
           Per market on this list, over the reads in the 7 days to its newest read (dated, with the days read): the median K-brands, owners and owners you can buy on a read day
           {incumbency ? ", the " : " and the "}owner with the most attributed K-brand slots
-          {incumbency && <>, and how many of today’s K-brand listings were first seen {INCUMBENCY_DAYS} or more days earlier</>}. Every count is a floor (≥).
+          {incumbency && <>, and how many of today’s K-brand listings were first seen {INCUMBENCY_DAYS} or more days earlier</>}. Every K-brand, owner, slot and listing count is a floor (≥).
         </p>
       </header>
         <>
@@ -84,7 +87,8 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
                   </th>
                   {incumbency && (
                     <th scope="col" className="py-1.5 font-semibold">
-                      First seen ≥{INCUMBENCY_DAYS} days ago
+                      {/* "≥30 days ago" held together: it wrapped "First seen ≥30 days" / "ago" at 1440 and "First seen ≥30" / "days ago" at 1024. */}
+                      First seen {INCUMBENCY_HEAD}
                       <small className="block font-normal normal-case tracking-normal">of today’s K-brand listings</small>
                     </th>
                   )}
@@ -152,7 +156,7 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
                   </dd>
                   {l.incumbency.state === "ok" && (
                     <>
-                      <dt className="text-micro uppercase tracking-wider text-text-faint">First seen ≥{INCUMBENCY_DAYS} days ago</dt>
+                      <dt className="text-micro uppercase tracking-wider text-text-faint">First seen {INCUMBENCY_HEAD}</dt>
                       <dd>
                         <Incumbency l={l} />
                       </dd>
@@ -250,9 +254,9 @@ function TopOwner({ l, card = false }: { l: LaneConcentration; card?: boolean })
               of <span className="whitespace-nowrap">K-brand</span> <span className="whitespace-nowrap">slot-days</span>
             </span>
           )}{" "}
-          {/* "≥23.1 a day" kept whole: at 390 "day" sat alone on the next line. */}
+          {/* The pair kept whole, "≥10.4 of ≥23.1 a day": at 390 "day" sat alone on the next line, and then "≥10.4 of" / "≥23.1 a day" split the pair; the line now breaks after "·". */}
           <span className="text-text-faint">
-            · {atLeast(t.meanSlots, 1)} of <span className="whitespace-nowrap">{atLeast(t.meanK, 1)} a day</span>
+            · <span className="whitespace-nowrap">{atLeast(t.meanSlots, 1)} of {atLeast(t.meanK, 1)} a day</span>
           </span>
         </span>
       </div>

@@ -83,7 +83,7 @@ export function ShelfGallery({
 
   const perMarket = useMemo(
     () => {
-      // A turnover across the Western markets is a sale, not a reshuffle — on a lagging market's own pair too, from the recorded events.
+      // A turnover across the Western markets is a market-wide turnover, not a reshuffle — on a lagging market's own pair too, from the recorded events.
       const saleDay = marketWideTurnover(captures, priors, events);
       return Object.fromEntries(Object.keys(captures).map((m) => [m, diffShelf(captures[m], priors?.[m] ?? null, {}, { marketEvent: saleDay.has(m) }).diff]));
     },

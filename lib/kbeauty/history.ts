@@ -27,7 +27,7 @@ import type { Expression } from "./types";
  *     TAXONOMY_BREAK_CHURN (a reshuffle if adjacent, "continuity unobservable"
  *     if a gap lies between). Presence stays exact on both days.
  *
- *     EXCEPT ON A SALE DAY. When at least SALE_QUORUM of the Western markets
+ *     EXCEPT ON A MARKET-WIDE TURNOVER. When at least SALE_QUORUM of the Western markets
  *     (SALE_QUORUM_MARKETS, shelf.ts) turn over past the threshold between the
  *     SAME two reads of the same ladder, the day is a market-wide event, not a
  *     reshuffle: on the read of 8 Oct 2026 28–47% of every Western Beauty top
@@ -97,9 +97,9 @@ export interface MarketCalendar {
 }
 
 /**
- * A market-wide sale day on one ladder: the day at least SALE_QUORUM of the
- * SALE_QUORUM_MARKETS (shelf.ts — the Western markets; Japan runs its own sale
- * calendar and is never one) all turned over past TAXONOMY_BREAK_CHURN between
+ * A market-wide turnover on one ladder: the day at least SALE_QUORUM of the
+ * SALE_QUORUM_MARKETS (shelf.ts — the Western markets; Japan is outside the
+ * rule and never one) all turned over past TAXONOMY_BREAK_CHURN between
  * the same two reads. Neutral — not a break, so it cuts no run and by itself
  * withholds no comparison. The Shelf reads the day's movement as recorded
  * (diffShelf's `marketEvent`, from `marketWideTurnover`, the same rule). Each
@@ -109,7 +109,7 @@ export interface MarketCalendar {
  */
 export interface MarketEvent {
   kind: "market_event";
-  /** The later read: the sale day. */
+  /** The later read: the turnover's day. */
   date: string;
   /** The read before, shared by every one of `markets`: the calendar day
    *  before `date`, unless all of them went unread in between. */
@@ -129,7 +129,7 @@ export interface DateSpan {
 /**
  * How long after a market-wide turnover a reading whose days all fall after
  * it is still labelled: while it includes a day within this many calendar
- * days (5 weeks) of it. A date, not a sale length.
+ * days (5 weeks) of it. A date, not how long a turnover's effect lasts.
  */
 export const TURNOVER_HORIZON_DAYS = 35;
 
@@ -164,13 +164,13 @@ const isoPlus = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00
  * SPANS. A reading spans a turnover when its date falls anywhere from the
  * first day of its earliest window to the last day of its latest — inside a
  * window, or in the gap between two (the 30-day change compares 7 days before
- * a sale with 7 days after it, with the sale between them). The gap counts
+ * a turnover with 7 days after it, with the turnover between them). The gap counts
  * here, though `shelfWindows`' break gate counts a break only after the
  * earlier window's first day: the label errs toward saying so.
  *
  * AFTER. A reading whose days all fall after the latest turnover before it is
  * still labelled while it includes a calendar day within
- * TURNOVER_HORIZON_DAYS of that date (`after`), because a sale's ladders can
+ * TURNOVER_HORIZON_DAYS of that date (`after`), because ladders can, after one,
  * stay raised for weeks and drift back by no turnover the rule can detect: on
  * 11 Oct 2026, three reads after 8 Oct, US, UK and Spain still held about
  * twice their K-brand slots of the week before. Every reading takes the same
@@ -180,7 +180,7 @@ const isoPlus = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00
  * BY DATE ONLY. A turnover is dated by the read it lands on, and a reading
  * near that date is labelled for any Western market of the ladder
  * (SALE_QUORUM_MARKETS) — whether or not that market turned over with the
- * others, or was read that day at all. How long a sale lasted is never
+ * others, or was read that day at all. How long a turnover's effect lasts is never
  * inferred, and a turnover when the ladders change back, if detected, is
  * simply another date. Japan, outside the quorum, is never labelled. `events`
  * may be missing (a payload cached before it existed): then nothing is
@@ -276,6 +276,7 @@ export interface ListingTenure {
   /** Credited to this owner on the latest observed day. */
   onLatest: boolean;
   latestRank: number | null;
+  /** Days read on which this listing held a top-10 rank. */
   top10Days: number;
   /** Rank per observed day (aligned with MarketCalendar.observed); null = not
    *  credited to this owner that day. */
@@ -320,6 +321,7 @@ export interface MarketPresence {
    *  ladder (or there was none). When this equals `observed` the share is an
    *  upper bound ("≤"); otherwise it is a share among attributed listings. */
   boundDays: number;
+  /** Top-10 LISTING-days: the sum of its listings' days in the top 10, so it can exceed the days read (printed "top-10 listing-days"). */
   top10Days: number;
   /** Continuity breaks in this market — the reasons a run was cut and a
    *  7-vs-7 comparison may be withheld. */
@@ -348,7 +350,7 @@ export interface ShelfHistory {
   window: { first: string; last: string; dates: string[] };
   markets: string[];
   calendar: Record<string, MarketCalendar>;
-  /** Market-wide sale days on this ladder, ascending by date — see rule 2.
+  /** Market-wide turnovers on this ladder, ascending by date — see rule 2.
    *  Readings that span one, or include days within 5 weeks after one, are labelled (`spansTurnover`). */
   marketEvents: MarketEvent[];
   backdrop: Record<string, BackdropDay[]>;
@@ -467,7 +469,7 @@ function buildCalendar(
 }
 
 /**
- * Tell a market-wide sale day from a reshuffle — the fold's one cross-market
+ * Tell a market-wide turnover from a reshuffle — the fold's one cross-market
  * step, run over every market's own calendar (built per market, unchanged).
  *
  * Each Western market's breaks are its turnovers past TAXONOMY_BREAK_CHURN
@@ -556,7 +558,7 @@ export function buildHistory(input: HistoryInput): ShelfHistory {
   const dates = calendarDates(allDates[0], allDates[allDates.length - 1]);
 
   // Each market's calendar on its own, then the one cross-market step: a
-  // turnover the Western markets share on a day is a sale, not a break.
+  // turnover the Western markets share on a day is a market-wide turnover, not a break.
   const own: Record<string, MarketCalendar> = {};
   for (const m of markets) own[m] = buildCalendar(m, dates, input.captures[m], input.runs);
   const { calendar, events: marketEvents } = separateMarketEvents(own);

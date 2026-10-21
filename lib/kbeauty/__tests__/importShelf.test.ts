@@ -130,7 +130,7 @@ describe("the sale label", () => {
     expect(level.changeTurnovers).toBeNull();
     // A turnover inside the level's own window: the level spans it.
     expect(amazonLines("US", [read("US", { why: "thin" })], [ev("2026-10-12")])[0].levelTurnovers).toEqual({ dates: ["2026-10-12"], after: null });
-    // Japan runs its own sale calendar: never labelled.
+    // Japan is outside the market-wide rule: never labelled.
     const [jp] = amazonLines("JP", [read("JP", { why: "not_collected" })], [ev("2026-10-08")]);
     expect(jp.levelTurnovers).toEqual(NO_TURNOVER);
     expect(jp.changeTurnovers).toBeNull();
@@ -158,7 +158,7 @@ describe("the sale label", () => {
     expect(amazonTurnoverSentence(amazonLines("US", [read("US", { why: "thin" })], events))).toBe("The 7-day mean includes days within 5 weeks after the market-wide turnover of 8 Oct.");
     expect(amazonTurnoverSentence(amazonLines("US", [read("US", { why: "thin" })], [ev("2026-10-12")]))).toBe("The 7-day mean spans the market-wide turnover of 12 Oct.");
     expect(amazonTurnoverSentence(amazonLines("JP", [read("JP", { why: "not_collected" })], events))).toBeNull();
-    // Japan with a change: the Overview never labels its change (its own sale calendar), nor is its level labelled.
+    // Japan with a change: the Overview never labels its change (it is outside the market-wide rule), nor is its level labelled.
     expect(amazonTurnoverSentence(amazonLines("JP", [{ ...read("JP"), turnovers: NO_TURNOVER }], events))).toBeNull();
     expect(amazonTurnoverSentence([])).toBeNull();
   });

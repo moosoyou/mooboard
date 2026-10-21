@@ -31,7 +31,7 @@ import {
   type TurnoverSubject,
 } from "@/lib/kbeauty/historyText";
 import { SALE_QUORUM_MARKETS } from "@/lib/kbeauty/shelf";
-import { SLOT_CHANGE_CAVEAT, atLeast, partOfFloor } from "@/lib/kbeauty/amazonTerms";
+import { K_BRAND_SHORT, SLOT_CHANGE_CAVEAT, atLeast, partOfFloor } from "@/lib/kbeauty/amazonTerms";
 import { MARKET_LABEL, MARKETS, productUrl } from "@/lib/kbeauty/marketplaces";
 import { collectedSince, NODES, readTimeOf } from "@/lib/kbeauty/nodes";
 import { MARKET_NAME } from "@/lib/kbeauty/overview";
@@ -262,7 +262,7 @@ function CardsTurnover({ data }: { data: HistoryPayload }) {
     <>
       {whole && (
         <span className="text-text-dim">
-          {" "}In the Western markets, every figure on the cards but the 7 vs 7 readings (the Best rank stat and the Watch line’s slots a day) is counted over every day read from {nice(whole.from)}, so it spans <TurnoverTerm text={whole.spans} />
+          {" "}In the Western markets, every figure on the cards but the 7 vs 7 readings (the Best rank stat, and the Watch line’s slots a day and median best rank) is counted over every day read from {nice(whole.from)}, so it spans <TurnoverTerm text={whole.spans} />
           {jpUnlabelled(whole)}.
         </span>
       )}
@@ -308,8 +308,8 @@ function Backdrop({ data }: { data: HistoryPayload }) {
         )}
         <span>Top-30: K-brand slots in ranks 1–30, a floor too.</span>
         <span>Prior 7 · last 7: K-brand slots a day, the mean over the 7 reads before the last 7 and over the last 7 reads, dated under each market — a count of reads, so the dates differ by market. {SLOT_CHANGE_CAVEAT}</span>
-        {/* Framing point 5: what "K-brand" means, once, where the counts are drawn. */}
-        <span>K-brand: a brand in the board’s universe map, Korean-founded brands now owned abroad included (Dr.Jart+, The Estée Lauder Companies).</span>
+        {/* Framing point 5: what "K-brand" means, where the counts are drawn — the Reference definition's own first sentence (amazonTerms.K_BRAND_SHORT), so the two cannot drift. */}
+        <span>{K_BRAND_SHORT}</span>
         {turnover && (
           <span className="text-text-dim">
             <TurnoverTerm text={turnover} />
@@ -764,7 +764,8 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
               <>{mk.durable}<small className="text-label font-normal text-text-faint"> / {atLeast(mk.listingCount)}</small></>
             )
           }
-          sub={`${DURABLE_LABEL} · ${mk.top10Days} top-10 days`}
+          // Listing-days, the scorecard's term: a sum over listings (243 on 84 days read), so "top-10 days" — which means days everywhere else it is printed — could exceed the days read.
+          sub={`${DURABLE_LABEL} · ${mk.top10Days} top-10 listing-days`}
         />
         {mk.listingCount < 2 ? (
           <Stat label="Concentration" value={<>one<small className="text-label font-normal text-text-faint"> titled listing seen</small></>} sub={label(mk.marketplace)} />

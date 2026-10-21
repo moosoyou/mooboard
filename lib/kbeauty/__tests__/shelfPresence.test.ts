@@ -37,20 +37,20 @@ const LADDERS: LadderHistory[] = [
 describe("a profile's shelf line, read live from every ladder", () => {
   it("names the brands, then each ladder with its first day and its markets, in board order", () => {
     expect(presenceLine("apr", LADDERS)).toBe("Read to 11 Oct: medicube held an attributed slot on some day — Beauty (from 26 Jul): US; Facial skin care (from 20 Sep): UK.");
-    expect(presenceLine("amorepacific", LADDERS)).toBe("Read to 11 Oct: Illiyoon held an attributed slot on some day — Beauty (from 26 Jul, JP from 20 Sep): DE, JP.");
+    expect(presenceLine("amorepacific", LADDERS)).toBe("Read to 11 Oct: Illiyoon held an attributed slot on some day — Beauty (from 26 Jul, Japan from 20 Sep): DE, JP.");
   });
 
   it("dates a market that joined a ladder late by its own first day, and only a market it names", () => {
     expect(NODES.find((n) => n.key === "beauty")!.since).toEqual({ JP: "2026-09-20" });
     // APR held no Japanese slot: its Beauty clause carries the ladder's first day alone.
     expect(presenceLine("apr", LADDERS)).toContain("Beauty (from 26 Jul): US;");
-    expect(laddersFrom(LADDERS)).toBe("Beauty from 26 Jul, JP from 20 Sep; Facial skin care and Makeup from 20 Sep");
-    // Only a late market: its own day alone (live, Innisfree: "Beauty (JP from 20 Sep): JP").
+    expect(laddersFrom(LADDERS)).toBe("Beauty from 26 Jul, Japan from 20 Sep; Facial skin care and Makeup from 20 Sep");
+    // Only a late market: its own day alone (live, Innisfree: "Beauty (Japan from 20 Sep): JP").
     const jpOnly = ledgerOf("2026-07-26", TO, {
       US: () => ({ place: {} as Record<number, Place> }),
       JP: (d) => (d < "2026-09-20" ? null : { place: { 7: L("IN2", "Innisfree serum") } as Record<number, Place> }),
     });
-    expect(presenceLine("amorepacific-holdings", [{ label: "Beauty", history: jpOnly }])).toBe("Read to 11 Oct: Innisfree held an attributed slot on some day — Beauty (JP from 20 Sep): JP.");
+    expect(presenceLine("amorepacific-holdings", [{ label: "Beauty", history: jpOnly }])).toBe("Read to 11 Oct: Innisfree held an attributed slot on some day — Beauty (Japan from 20 Sep): JP.");
   });
 
   it("says a parent's line counts its own brands only, naming the subsidiaries mapped as rows of their own", () => {
@@ -68,7 +68,7 @@ describe("a profile's shelf line, read live from every ladder", () => {
 
   it("says 'a floor, not proof of absence' for a company with none, naming the ladders read and their first days", () => {
     expect(presenceLine("lg-hnh", LADDERS)).toBe(
-      "Read to 11 Oct (Beauty from 26 Jul, JP from 20 Sep; Facial skin care and Makeup from 20 Sep): no attributed slot on any list — a floor, not proof of absence.",
+      "Read to 11 Oct (Beauty from 26 Jul, Japan from 20 Sep; Facial skin care and Makeup from 20 Sep): no attributed slot on any list — a floor, not proof of absence.",
     );
   });
 
@@ -81,7 +81,7 @@ describe("a profile's shelf line, read live from every ladder", () => {
 describe("a market whose reads stopped early carries its own last day", () => {
   // As live on 16 Oct: Japan's Facial skin care reads stopped on 7 Oct and its Makeup reads on 12 Oct, while every
   // other lane ran to 15 Oct. "Read to 15 Oct: … Facial skin care (from 20 Sep): JP" said Japan's ran on too.
-  // Here: Facial skin care from 20 Sep, UK to 11 Oct, FR to 9 Oct and JP (Illiyoon) to 7 Oct; Makeup, JP only, to 9 Oct.
+  // Here: Facial skin care from 20 Sep, UK to 11 Oct, France to 9 Oct and JP (Illiyoon) to 7 Oct; Makeup, JP only, to 9 Oct.
   // Markets that stopped early are named in board order.
   const FACE_EARLY = ledgerOf(
     "2026-09-20",
@@ -102,7 +102,7 @@ describe("a market whose reads stopped early carries its own last day", () => {
 
   it("dates a clause whose every market stopped early to that day, and a market that stopped beside others by name", () => {
     expect(presenceLine("amorepacific", EARLY)).toBe(
-      "Read to 11 Oct: Illiyoon held an attributed slot on some day — Beauty (from 26 Jul, JP from 20 Sep): DE, JP; Facial skin care (20 Sep to 7 Oct): JP.",
+      "Read to 11 Oct: Illiyoon held an attributed slot on some day — Beauty (from 26 Jul, Japan from 20 Sep): DE, JP; Facial skin care (20 Sep to 7 Oct): JP.",
     );
     expect(presenceLine("amorepacific-holdings", EARLY)).toBe("Read to 11 Oct: Innisfree held an attributed slot on some day — Makeup (20 Sep to 9 Oct): JP.");
     // A market read to the newest day is open-ended, as before.
@@ -110,9 +110,9 @@ describe("a market whose reads stopped early carries its own last day", () => {
   });
 
   it("names every market that stopped early in the ladders read, and the floor line says so too", () => {
-    expect(laddersFrom(EARLY)).toBe("Beauty from 26 Jul, JP from 20 Sep; Facial skin care from 20 Sep, FR to 9 Oct, JP to 7 Oct; Makeup 20 Sep to 9 Oct");
+    expect(laddersFrom(EARLY)).toBe("Beauty from 26 Jul, Japan from 20 Sep; Facial skin care from 20 Sep, France to 9 Oct, Japan to 7 Oct; Makeup 20 Sep to 9 Oct");
     expect(presenceLine("lg-hnh", EARLY)).toBe(
-      "Read to 11 Oct (Beauty from 26 Jul, JP from 20 Sep; Facial skin care from 20 Sep, FR to 9 Oct, JP to 7 Oct; Makeup 20 Sep to 9 Oct): no attributed slot on any list — a floor, not proof of absence.",
+      "Read to 11 Oct (Beauty from 26 Jul, Japan from 20 Sep; Facial skin care from 20 Sep, France to 9 Oct, Japan to 7 Oct; Makeup 20 Sep to 9 Oct): no attributed slot on any list — a floor, not proof of absence.",
     );
   });
 
@@ -122,7 +122,7 @@ describe("a market whose reads stopped early carries its own last day", () => {
       JP: (d) => (d < "2026-09-20" || d > "2026-10-05" ? null : { place: { 7: L("IN2", "Innisfree serum") } as Record<number, Place> }),
     });
     expect(presenceLine("amorepacific-holdings", [{ label: "Beauty", history: jpEarly }])).toBe(
-      "Read to 11 Oct: Innisfree held an attributed slot on some day — Beauty (JP 20 Sep to 5 Oct): JP.",
+      "Read to 11 Oct: Innisfree held an attributed slot on some day — Beauty (Japan 20 Sep to 5 Oct): JP.",
     );
   });
 
@@ -166,11 +166,11 @@ describe("a clause opens on the first day read, not the first day collected", ()
 
   it("dates a late market from the later of its declared day and its first day read", () => {
     expect(presenceLine("amorepacific-holdings", FAILED_FIRST)).toBe(
-      "Read to 11 Oct: Innisfree held an attributed slot on some day — Beauty (JP from 23 Sep): JP; Makeup (23 Sep to 9 Oct): JP.",
+      "Read to 11 Oct: Innisfree held an attributed slot on some day — Beauty (Japan from 23 Sep): JP; Makeup (23 Sep to 9 Oct): JP.",
     );
-    expect(laddersFrom(FAILED_FIRST)).toBe("Beauty from 26 Jul, JP from 23 Sep; Makeup 23 Sep to 9 Oct");
+    expect(laddersFrom(FAILED_FIRST)).toBe("Beauty from 26 Jul, Japan from 23 Sep; Makeup 23 Sep to 9 Oct");
     expect(presenceLine("lg-hnh", FAILED_FIRST)).toBe(
-      "Read to 11 Oct (Beauty from 26 Jul, JP from 23 Sep; Makeup 23 Sep to 9 Oct): no attributed slot on any list — a floor, not proof of absence.",
+      "Read to 11 Oct (Beauty from 26 Jul, Japan from 23 Sep; Makeup 23 Sep to 9 Oct): no attributed slot on any list — a floor, not proof of absence.",
     );
   });
 });
@@ -201,7 +201,7 @@ describe("a range across New Year says the year of its earlier end", () => {
 
   it("prints the Beauty coverage line's earlier end the same way", () => {
     const drawer = fs.readFileSync(path.join(__dirname, "../../../components/kbeauty/ReferenceDrawer.tsx"), "utf8");
-    expect(drawer).toContain("On the Beauty list, {shelfDay(from, to)} to {dayMonthLabel(to)}: K-brands hold");
+    expect(drawer).toContain('On the Beauty list, {shelfDay(from, to)} to {dayMonthLabel(to)}: <span className="whitespace-nowrap">K-brands</span> hold');
   });
 });
 

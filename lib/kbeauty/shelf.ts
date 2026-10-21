@@ -145,8 +145,8 @@ export interface ShelfRejection {
  *  node breaks the link between yesterday's ranks and today's (normal days
  *  turn over 5–12%). The ladder itself is still a complete fact and is shown;
  *  only the up/down, new and exit reads are left out, and History cuts runs at
- *  the break. The same turnover across the Western markets at once is a sale,
- *  not a reshuffle — see SALE_QUORUM_MARKETS. */
+ *  the break. The same turnover across the Western markets at once is a
+ *  market-wide turnover, not a reshuffle — see SALE_QUORUM_MARKETS. */
 export const TAXONOMY_BREAK_CHURN = 0.25;
 /**
  * A turnover above TAXONOMY_BREAK_CHURN on at least SALE_QUORUM of these
@@ -158,7 +158,7 @@ export const TAXONOMY_BREAK_CHURN = 0.25;
  * moves are real, if large — so the Shelf reads movement as recorded and
  * History neither cuts runs nor withholds comparisons (history.ts rule 2).
  * Both read the day through `marketWideGroups`, so they read it alike.
- * Japan runs its own sale calendar and is never part of the quorum.
+ * Japan is outside the rule and never part of the quorum.
  */
 export const SALE_QUORUM_MARKETS = ["US", "UK", "DE", "FR", "ES"] as const;
 export const SALE_QUORUM = 3;

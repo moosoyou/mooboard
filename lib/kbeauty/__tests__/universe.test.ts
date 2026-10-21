@@ -1019,13 +1019,16 @@ describe("channel materiality is declared, never inferred", () => {
     expect(cj.brands.some((b) => b.brand === "BIOHEAL BOH")).toBe(true);
     expect(cj.channelMateriality).toBe("not_applicable");
     expect(cj.channelNote).toBe(
-      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business runs mainly through its own stores and online mall. Amazon is not judged a channel the retailer relies on: its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the retail tier is not left empty.",
+      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business runs mainly through its own stores and online mall. Amazon is judged not to be a channel the retailer relies on, though its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the retail tier is not left empty.",
     );
     // Its last sentence says why the row is here, with no "that" left pointing back at the slots.
     expect(cj.channelNote).not.toMatch(/say that out loud/);
     // The note agrees with the declared label ('not this channel'), never with 'shelf minor' ("a small side"), and words it as a judgement;
     // "a declared judgement" itself is said beside every note (the profile, the chip), so the note no longer repeats it.
-    expect(cj.channelNote).toContain("Amazon is not judged a channel the retailer relies on:");
+    // "Judged not to be", as the label's own title words it ("judged not a channel"): "not judged" read as no judgement made, under
+    // "a declared judgement". The house brands' slots follow "though", a concession: after a colon they read as the reason.
+    expect(cj.channelNote).toContain("Amazon is judged not to be a channel the retailer relies on, though its house brands can hold Amazon slots");
+    expect(cj.channelNote).not.toMatch(/not judged|relies on:/);
     expect(cj.channelNote).not.toMatch(/does not meaningfully sell/);
     expect(cj.channelNote).not.toMatch(/small side|small part/);
     expect(cj.channelNote).not.toMatch(/cannot see/);
@@ -1038,9 +1041,15 @@ describe("channel materiality is declared, never inferred", () => {
   it("Amorepacific Holdings' note says how its brands reach Amazon, never that its slots are a read of it, nor 'indirect' beside its DIRECT chip", () => {
     const h = KBEAUTY_COMPANIES.find((c) => c.id === "amorepacific-holdings")!;
     expect(h.channelMateriality).toBe("minor");
+    // The reason for "minor" first, worded as a judgement; the counting rule after it, a sentence of its own, so the
+    // "a declared judgement" marker beside the note no longer sits on the rule alone.
     expect(h.channelNote).toBe(
-      "A holding company: its brands here, such as Innisfree, sit in subsidiaries it consolidates, so their slots count for 002790.KS.",
+      "A holding company: most of its revenue is that of Amorepacific Corp, the operating company it consolidates, and Amazon is judged a minor channel for that business, about half of whose revenue is booked in Korea. Its own brands here, such as Innisfree, sit in subsidiaries it consolidates, so their slots count for 002790.KS.",
     );
+    // The same reason as the opco's own note gives for its "shelf minor".
+    const opco = KBEAUTY_COMPANIES.find((c) => c.id === "amorepacific")!;
+    expect(opco.channelMateriality).toBe("minor");
+    expect(opco.channelNote).toContain("About half of its revenue is booked in Korea");
     expect(h.channelNote).not.toMatch(/indirect/);
     // Credited as the scorecard credits them (DIRECT · listed, consolidated) and as the presence line under the note says ("Its own brands only"):
     // never "not the holding company's own". The opco's brands are named by that presence line, so the note does not repeat it.

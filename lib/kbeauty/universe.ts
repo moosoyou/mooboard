@@ -408,9 +408,15 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // Not "not the holding company's own" either: the scorecard credits Innisfree to 002790.KS as DIRECT, and the
     // presence line under this note says "Its own brands only". The board credits each company with its OWN brands:
     // the opco's are on the opco's row and profile (that line says so), Innisfree and the rest here.
+    // The note gives the reason for "minor" first, worded as the judgement it is: with the attribution rule alone beside
+    // "shelf minor · a declared judgement" (to 2026-10-22), the counting rule read as the judgement and "minor" had no reason.
+    // The reason is the opco's own (its note: about half its revenue is booked in Korea), since the opco is the bulk of the
+    // top line Holdings consolidates; the counting rule stays, as a sentence of its own. The opco is named, not its ticker:
+    // where the opco's slots count is the presence line's to say ("Its own brands only").
     channelNote:
-      "A holding company: its brands here, such as Innisfree, sit in subsidiaries it consolidates, so their slots " +
-      "count for 002790.KS.",
+      "A holding company: most of its revenue is that of Amorepacific Corp, the operating company it consolidates, and " +
+      "Amazon is judged a minor channel for that business, about half of whose revenue is booked in Korea. Its own brands " +
+      "here, such as Innisfree, sit in subsidiaries it consolidates, so their slots count for 002790.KS.",
     brands: [
       { brand: "Innisfree", brandJa: "イニスフリー", brandKo: "이니스프리", stakePct: 90.4, consolidated: true, confidence: "verified" },
       {
@@ -1745,15 +1751,15 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelMateriality: "not_applicable",
     // Until 2026-10-21 the note said "which is exactly why the Amazon shelf cannot see it": true while no slot was
     // attributed, false once BIOHEAL BOH's Japanese name (below) put its house brand on Amazon Japan's lists. The
-    // label stays 'not this channel', and the note words it as a judgement ("not judged"; the profile and the chip mark every
+    // label stays 'not this channel', and the note words it as a judgement ("judged not to be", and the house brands' slots a concession, not the reason, after "though"; the profile and the chip mark every
     // note "a declared judgement", as the Reference words channel materiality), with no shelf fact by hand: the profile reads where its
     // brands held a slot live (shelfPresence.ts). "Mainly through its own stores and online mall": its own app and site sell
     // too, and its house brands also reach third-party marketplaces (BIOHEAL BOH's official Qoo10 store, below; 16 JP
     // slot-days on Amazon.co.jp to 21 Oct), so "Its business is its own stores and online mall" (to 2026-10-22) overstated it.
     channelNote:
       "Korea's dominant beauty retailer and the channel most private brands on this board sell " +
-      "through. Its business runs mainly through its own stores and online mall. Amazon is not judged a channel the retailer relies on: " +
-      "its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the " +
+      "through. Its business runs mainly through its own stores and online mall. Amazon is judged not to be a channel the retailer relies on, " +
+      "though its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the " +
       "retail tier is not left empty.",
     source: "https://corp.oliveyoung.com/ko/business/brand",
     revenueNote:

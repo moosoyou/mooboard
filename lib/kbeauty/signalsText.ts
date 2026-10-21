@@ -71,7 +71,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const SHELF_LADDERS = COMPANY_SHELF_NODES.map(nodeShortLabel);
 
 // Framing points 1, 2 and 5 (amazonTerms), clear of BANNED_WORDS. "The markets shown": a lane under MIN_HISTORY_DAYS (Japan's, for now) is left out of the table.
-export const COMPANY_SHELF_LIMIT = `Ranks in the Amazon Best Sellers top 100 on the ${andList(SHELF_LADDERS)} lists in the markets shown, read once a day — Amazon's own relative ranking; slots are listings, not units, revenue or market share. ${SLOT_CHANGE_CAVEAT} Every count is a floor: ${FLOOR_REASONS}.`;
+export const COMPANY_SHELF_LIMIT = `Ranks in the Amazon Best Sellers top 100 on the ${andList(SHELF_LADDERS)} lists in the markets shown, read once a day — Amazon's own relative ranking; slots are listings, not units, revenue or market share. ${SLOT_CHANGE_CAVEAT} Every slot and listing count is a floor: ${FLOOR_REASONS}.`;
 
 export const NO_OWN_BRANDS = "No brands of its own; the board credits a listing to its brand's owner, not to its manufacturer or distributor.";
 

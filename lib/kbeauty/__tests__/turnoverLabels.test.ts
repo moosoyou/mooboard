@@ -274,7 +274,7 @@ describe("turnoverText — the one wording", () => {
 
   it("states the card's rule in plain words, from the constants, in the Reference's own clause: the five markets named, the same two reads", () => {
     expect(TURNOVER_RULE).toBe(
-      "At least 3 of the 5 Western markets (the US, the UK, Germany, France and Spain) each lost more than 25% of a list's top 100 between the same two reads. The reads show the turnover, not its cause.",
+      "At least 3 of the 5 Western markets (the US, the UK, Germany, France and Spain) each lost more than 25% of a list's top 100 since the same previous read. The reads show the turnover, not its cause.",
     );
   });
 

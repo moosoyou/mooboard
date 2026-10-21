@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, type Dispatch, type RefObject } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, type Dispatch, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useQuotesAll } from "@/lib/hooks";
 import { KBEAUTY_COMPANIES, UNIVERSE_CHANGES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "@/lib/kbeauty/universe";
@@ -18,6 +18,7 @@ import { NODES } from "@/lib/kbeauty/nodes";
 import { absentListedOwners, heldLaddersLine, laddersFrom, presenceLine, readFrom, readTo, shelfDay, type LadderHistory } from "@/lib/kbeauty/shelfPresence";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import { turnoversWithin } from "@/lib/kbeauty/historyText";
+import { floorTo } from "@/lib/kbeauty/amazonTerms";
 import {
   byTier,
   companySources,
@@ -545,7 +546,8 @@ function About({ entry }: { entry: ReferenceState["aboutEntry"] }) {
           // place in the drawer, not a signal.
           <article key={s.id} id={`about-${s.id}`} aria-current={entry === s.id ? "true" : undefined} className={`rounded border p-3 ${entry === s.id ? "border-accent-2/60" : "border-border"}`}>
             <h3 className="text-sm font-semibold text-text">{s.name}</h3>
-            <p className="mt-0.5 text-label text-text-faint">Read on: {s.feeds}</p>
+            {/* A "—" or "·" never begins a line: at 390 the Amazon entry's "…; Companies" / "— On Amazon · last 30 days" did. */}
+            <p className="mt-0.5 text-label text-text-faint">Read on: {holdSeparators(s.feeds)}</p>
             <dl className="mt-2 space-y-2 text-data">
               <div>
                 <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Measures</dt>
@@ -629,6 +631,17 @@ function NotCompared({ companyId }: { companyId: string }) {
 /** Every ladder the board reads, in declared order (Beauty, Facial skin care, Makeup). */
 const LADDER_KEYS = NODES.map((n) => n.key);
 
+/** The untitled-slot rank bands, in rank order, as the ledger keys them. */
+const BLIND_BANDS = ["1-30", "31-50", "51-80", "81-100"] as const;
+
+/**
+ * A "Read on:" line with a no-break space before each " — " and " · ", so
+ * neither begins a line: the break falls after the mark, never before it.
+ */
+function holdSeparators(text: string): string {
+  return text.replace(/ (—|·) /g, "\u00a0$1 ");
+}
+
 /**
  * Every ladder's history — the Shelf tab's own queries — named by its short
  * label, once ALL of them are loaded: null before, and null if any read
@@ -682,7 +695,8 @@ function ShelfCoverage() {
           .filter((e) => onAmazonLeftOut(companyShelf({ [COMPANY_SHELF_NODES[0]]: root, [COMPANY_SHELF_NODES[1]]: face }, { companyId: e.companyId, ticker: e.record.ticker })))
           .map((e) => e.fold.name)
       : [];
-  const share = h.totalSlotDays ? ((100 * h.attributedSlotDays) / h.totalSlotDays).toFixed(1) : "0.0";
+  // Rounded down, as every floor is (atLeast): 6,398 of 38,195 is 16.75%, so "≥16.8%" claimed more than the reads hold.
+  const share = h.totalSlotDays ? floorTo((100 * h.attributedSlotDays) / h.totalSlotDays, 1).toFixed(1) : "0.0";
   // Its days are the days READ, as the absent-owner line's below: a window end can be a day every lane failed on.
   const beauty = [{ label: "Beauty", history: h }];
   const [from, to] = [readFrom(beauty), readTo(beauty)];
@@ -692,9 +706,18 @@ function ShelfCoverage() {
   return (
     <ul className="mt-1 list-disc space-y-0.5 pl-4 text-text-dim">
       <li>
-        On the Beauty list, {shelfDay(from, to)} to {dayMonthLabel(to)}: K-brands hold <span className="num">≥{share}%</span> of banked slot-days; untitled slots by rank band 1–30{" "}
-        <span className="num">{h.blindByBand["1-30"]}%</span> · 31–50 <span className="num">{h.blindByBand["31-50"]}%</span> · 51–80 <span className="num">{h.blindByBand["51-80"]}%</span> · 81–100{" "}
-        <span className="num">{h.blindByBand["81-100"]}%</span>.{spanned && ` Both count every day read, so they span ${spanned}.`}
+        {/* Each band held to its figure, and a no-break space before each "·": at 320 a line began "· 31–50 1.4%", and "K-" / "brands" and "slot-" / "days" split at the hyphen. */}
+        On the Beauty list, {shelfDay(from, to)} to {dayMonthLabel(to)}: <span className="whitespace-nowrap">K-brands</span> hold <span className="num">≥{share}%</span> of banked <span className="whitespace-nowrap">slot-days</span>; untitled slots by rank band{" "}
+        {BLIND_BANDS.map((b, i) => (
+          <Fragment key={b}>
+            {i > 0 && " "}
+            <span className="whitespace-nowrap">
+              {b.replace("-", "–")} <span className="num">{h.blindByBand[b]}%</span>
+              {i < BLIND_BANDS.length - 1 && "\u00a0·"}
+            </span>
+          </Fragment>
+        ))}
+        .{spanned && ` Both count every day read, so they span ${spanned}.`}
       </li>
       {/* The list says what it is itself; no static sentence above points at it, so nothing points at a list not shown. */}
       {ladders && absent.length > 0 && (

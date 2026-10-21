@@ -90,7 +90,7 @@ export function RankArrows({
   const { allMoves, markets } = useMemo(() => {
     const out: Move[] = [];
     const read: string[] = [];
-    // A turnover across the Western markets is a sale, not a reshuffle: moves are read — on a lagging market's own pair too, from the recorded events.
+    // A turnover across the Western markets is a market-wide turnover, not a reshuffle: moves are read — on a lagging market's own pair too, from the recorded events.
     const saleDay = marketWideTurnover(captures, priors, events);
     for (const m of Object.keys(captures)) {
       const { diff } = diffShelf(captures[m], priors?.[m] ?? null, {}, { marketEvent: saleDay.has(m) });

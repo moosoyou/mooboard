@@ -85,7 +85,7 @@ export function brandMovements(
   const unread: string[] = [];
   const noPrior: string[] = [];
   let anyPrior = false;
-  // A same-day turnover across the Western markets is a sale, not a reshuffle: moves are read.
+  // A same-day turnover across the Western markets is a market-wide turnover, not a reshuffle: moves are read.
   const saleDay = marketWideTurnover(captures, priors);
 
   // Markets we have a prior for but did not capture today: not read, so named.

@@ -81,8 +81,17 @@ export const FLOOR_REASONS = "untitled slots, brands outside the board's map and
  * unresolved. Rael is named rather than "a few founded outside Korea": it is
  * the one the map records as founded abroad.
  */
+export const K_BRAND_SHORT =
+  "A K-brand is a brand in the board's universe map; it includes Korean-founded brands now owned abroad (Dr.Jart+, owned by The Estée Lauder Companies) and Rael, founded in Los Angeles.";
+
+/**
+ * The definition's first sentence (`K_BRAND_SHORT`) is also the legend under
+ * Shelf · History's strips, so the two cannot drift: the legend, written by
+ * hand, had kept "Korean-founded brands now owned abroad included" after the
+ * Reference added Rael (to 2026-10-22).
+ */
 export const K_BRAND_DEFINITION =
-  "A K-brand is a brand in the board's universe map; it includes Korean-founded brands now owned abroad (Dr.Jart+, owned by The Estée Lauder Companies) and Rael, founded in Los Angeles. K-brand counts are always floors, marked ≥: untitled slots are never counted, brands outside the map are not counted, and the matcher can miss a brand the map holds. A name too short or too common to match safely is left unattributed, since a wrong attribution is worse than none.";
+  `${K_BRAND_SHORT} K-brand counts are always floors, marked ≥: untitled slots are never counted, brands outside the map are not counted, and the matcher can miss a brand the map holds. A name too short or too common to match safely is left unattributed, since a wrong attribution is worse than none.`;
 
 /** A listing, for the Reference: tenure and "first seen" are per ASIN. */
 export const LISTING_DEFINITION =
@@ -109,10 +118,21 @@ export function snapshotLine(time: string): string {
  * A K count as the board prints it: a floor, "≥12" — or "≥12.5" with
  * `digits`. A zero prints bare: no attributed slot was read, and "≥0" says
  * nothing a reader can use.
+ *
+ * Decimals are rounded DOWN: a floor rounded half-up claims more than the data
+ * holds (toFixed printed 35.2857 as "≥35.3"). The 1e-9 keeps a value that is
+ * exactly on a step, which binary floating point can store a hair below it
+ * (1.15 * 100 = 114.99999999999999), from dropping a step.
  */
 export function atLeast(n: number, digits?: number): string {
-  const t = digits == null ? String(n) : n.toFixed(digits);
+  const t = digits == null ? String(n) : floorTo(n, digits).toFixed(digits);
   return n > 0 ? `≥${t}` : t;
+}
+
+/** `n` rounded down to `digits` decimals, for a figure printed as a floor. */
+export function floorTo(n: number, digits: number): number {
+  const f = 10 ** digits;
+  return Math.floor(n * f + 1e-9) / f;
 }
 
 /**

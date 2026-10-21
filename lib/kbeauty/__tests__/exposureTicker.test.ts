@@ -75,8 +75,10 @@ describe("History › Who holds and the Overview's top owner name a parent's tic
     // APR's own ticker stays bare: it is APR's.
     expect(out).toMatch(/(?<!via \S+ )278470\.KS/);
     // The incumbency column counts today's K-brand listings, not the list's 100; its pair never splits across lines.
-    expect(out).toContain("and how many of today’s K-brand listings were first seen 30 or more days earlier. Every count is a floor (≥).");
+    expect(out).toContain("and how many of today’s K-brand listings were first seen 30 or more days earlier. Every K-brand, owner, slot and listing count is a floor (≥).");
+    // "≥30 days ago" held together by no-break spaces: the head wraps "First seen" / "≥30 days ago", never apart from its unit.
     expect(out).toContain("First seen ≥30 days ago of today’s K-brand listings");
+    expect(html).toContain("First seen ≥30\u00a0days\u00a0ago");
     expect(html).toMatch(/<span class="num whitespace-nowrap text-label text-text">(all )?≥\d+( of ≥\d+)?<\/span>/);
   });
 
@@ -86,7 +88,7 @@ describe("History › Who holds and the Overview's top owner name a parent's tic
     const out = html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
     expect(out).toContain("Who holds the K-beauty shelf");
     expect(out).not.toMatch(/first seen|First seen/);
-    expect(out).toContain("the median K-brands, owners and owners you can buy on a read day and the owner with the most attributed K-brand slots. Every count is a floor (≥).");
+    expect(out).toContain("the median K-brands, owners and owners you can buy on a read day and the owner with the most attributed K-brand slots. Every K-brand, owner, slot and listing count is a floor (≥).");
     expect(out).toContain("Who holds the K-beauty shelf, per market: counts, top owner and its share and change ");
   });
 
