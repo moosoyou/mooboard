@@ -34,7 +34,8 @@ import {
 } from "./overview";
 import { TAXONOMY_BREAK_CHURN, type ShelfCapture } from "./shelf";
 import { describeMovement } from "./shelfLede";
-import { MOVE_CAVEAT, RANK_SHORT, SLOT_CHANGE_CAVEAT, atLeast } from "./amazonTerms";
+import { marketInProse } from "./marketplaces";
+import { FLOOR_REASONS, MOVE_CAVEAT, RANK_SHORT, SLOT_CHANGE_CAVEAT, atLeast } from "./amazonTerms";
 import { breadthCountPhrase, residualBeside } from "./signalsText";
 import { kstStamp, type TradeStatus } from "./trade";
 import { BLOCK_SLOTS_KEY, contributionsDrawn, hasBreadthReading } from "./tradeBreadth";
@@ -160,7 +161,7 @@ export function breadthLine(d: DemandRead | null): string | null {
 
 // ─── Shelf (Amazon K-brand slots) ───────────────────────────────────────────
 
-export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only); flat when it moved less than ${FLAT_SLOTS} slot either way. Shown where each window has at least ${WINDOW_OK_DAYS} days read, the list was not reshuffled between them (more than ${TAXONOMY_BREAK_CHURN * 100}% of its listings turned over in one or two markets alone, or in JP; a market-wide turnover is labelled, never excluded), and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`;
+export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only); flat when it moved less than ${FLAT_SLOTS} slot either way. Shown where each window has at least ${WINDOW_OK_DAYS} days read, the list was not reshuffled between them (more than ${TAXONOMY_BREAK_CHURN * 100}% of its listings turned over in one or two markets alone, or in Japan; a market-wide turnover is labelled, never excluded), and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`;
 
 /**
  * Release 2: who holds the most attributed K-brand slots, market by market —
@@ -244,7 +245,7 @@ function shelfTextCore(markets: ShelfMarketRead[]): ReadsAs | null {
   // A count is always a floor (≥), and one read is one day's snapshot; the track record is in Shelf · History.
   let text =
     read.length === 1
-      ? `K-brands held ${atLeast(lo)} of the Amazon Best Sellers Beauty top 100 in ${read[0].label} on the latest read (one day's snapshot).`
+      ? `K-brands held ${atLeast(lo)} of the Amazon Best Sellers Beauty top 100 in ${marketInProse(read[0].label)} on the latest read (one day's snapshot).`
       : lo === hi
         ? `K-brands held ${atLeast(lo)} of the Amazon Best Sellers Beauty top 100 in each of ${read.length} marketplaces on each one's latest read (one day's snapshot).`
         : `K-brands held ${atLeast(lo)} (${at(lo)}) to ${atLeast(hi)} (${at(hi)}) of the Amazon Best Sellers Beauty top 100 on each market's latest read (one day's snapshot).`;
@@ -253,7 +254,8 @@ function shelfTextCore(markets: ShelfMarketRead[]): ReadsAs | null {
   const rose = read.filter((m) => d(m) != null && d(m)! >= FLAT_SLOTS);
   const fell = read.filter((m) => d(m) != null && d(m)! <= -FLAT_SLOTS);
   const flat = read.filter((m) => d(m) != null && Math.abs(d(m)!) < FLAT_SLOTS);
-  const names = (xs: ShelfMarketRead[]) => andList(xs.map((m) => m.label));
+  // Markets in prose ("rose in the US"), as the Reference names them; the range's labels in parentheses keep their short form.
+  const names = (xs: ShelfMarketRead[]) => andList(xs.map((m) => marketInProse(m.label)));
   const parts: string[] = [];
   if (rose.length) parts.push(`rose in ${names(rose)}`);
   if (fell.length) parts.push(`fell in ${names(fell)}`);
@@ -279,7 +281,8 @@ export function brandsText(b: BrandsRead, turnovers: TurnoverLabel = NO_TURNOVER
 
 function brandsTextCore(b: BrandsRead): ReadsAs | null {
   if (b.baseline) return null;
-  const limit = `Day over day on one Amazon list, the markets read on both days of the pair. "Moved most" is the Shelf lede's order — rank moves plus 12 per listing in or out — a sort, not a score. ${MOVE_CAVEAT}`;
+  // Framing point 5: the tile's counts (listings climbing, falling, new, dropped; New or returning) are K counts, so floors — said here as on the Shelf tile, Today and Movement.
+  const limit = `Day over day on one Amazon list, the markets read on both days of the pair. "Moved most" is the Shelf lede's order — rank moves plus 12 per listing in or out — a sort, not a score. ${MOVE_CAVEAT} Counts are floors: ${FLOOR_REASONS}.`;
   const between = b.priorDate && b.latestDate ? `between ${dayMonthLabel(b.priorDate)} and ${dayMonthLabel(b.latestDate)}` : "between the last two reads";
   if (!b.lede) return { text: `No K-brand moved ${between}.`, limit };
   let text = `${b.lede.top.brand} moved most ${between}: ${describeMovement(b.lede.top)}.`;

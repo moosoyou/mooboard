@@ -16,7 +16,8 @@
  *  4. A window that holds a market-wide turnover is read in two halves
  *     (aboutData.MARKET_WIDE_TURNOVER_RULE).
  *  5. K-brand counts are floors, marked ≥, for three reasons; "K-brand" is a
- *     brand in the universe map, Korean-founded brands owned abroad included.
+ *     brand in the universe map, Korean-founded brands owned abroad included
+ *     (and Rael, founded in Los Angeles: the map states no founding rule).
  *     Dr.Jart+ (Have & Be Co., Seoul; wholly owned by The Estée Lauder
  *     Companies, which took a minority stake first and bought the rest) is the
  *     plainest case. Erborian, co-founded by Katalin Berenyi and Hojung Lee and
@@ -29,6 +30,14 @@
  * brand"), "read" (never "capture" or "observed day"), "list" (never "node"
  * or "ladder"), "Amazon Best Sellers … top 100", "top listing", "untitled".
  */
+
+/**
+ * A Shelf view named in Reference prose, held together: no-break spaces on
+ * both sides of "·", so a line never starts with it ("(Shelf" / "· Today)" at
+ * 390px), as RankArrows holds its own "·".
+ */
+export const SHELF_TODAY = "Shelf\u00a0·\u00a0Today";
+export const SHELF_HISTORY = "Shelf\u00a0·\u00a0History";
 
 /** Point 1, for the Reference: the rank and how the board reads it. */
 export const RANK_DEFINITION =
@@ -63,9 +72,17 @@ export const SLOT_CHANGE_CAVEAT = "A change in K-brand slots can come from K lis
 /** Point 5's three reasons, as a clause, wherever a line spells all three out: "untitled slots, brands outside the board's map and titles the matcher misses are not counted". */
 export const FLOOR_REASONS = "untitled slots, brands outside the board's map and titles the matcher misses are not counted";
 
-/** Point 5, for the Reference: what a K-brand is, and why every count of them is a floor. */
+/**
+ * Point 5, for the Reference: what a K-brand is, and why every count of them is
+ * a floor. Only what the map holds — no inclusion rule: the map holds Rael
+ * (universe.ts: "US-DOMICILED, NOT A KOREAN ISSUER … Founded 2017 in Los
+ * Angeles"), which neither Korean founding nor Korean listed exposure would
+ * admit, and Living Earth LLC (JIYU), a Missouri LLC whose structure is
+ * unresolved. Rael is named rather than "a few founded outside Korea": it is
+ * the one the map records as founded abroad.
+ */
 export const K_BRAND_DEFINITION =
-  "A K-brand is a brand in the board's universe map, which follows Korean founding and Korean listed exposure, so it includes Korean-founded brands now owned abroad (Dr.Jart+, owned by The Estée Lauder Companies). K-brand counts are always floors, marked ≥: untitled slots are never counted, brands outside the map are not counted, and the matcher can miss a brand the map holds: a name too short or too common to match safely is left unattributed, since a wrong attribution is worse than none.";
+  "A K-brand is a brand in the board's universe map; it includes Korean-founded brands now owned abroad (Dr.Jart+, owned by The Estée Lauder Companies) and Rael, founded in Los Angeles. K-brand counts are always floors, marked ≥: untitled slots are never counted, brands outside the map are not counted, and the matcher can miss a brand the map holds. A name too short or too common to match safely is left unattributed, since a wrong attribution is worse than none.";
 
 /** A listing, for the Reference: tenure and "first seen" are per ASIN. */
 export const LISTING_DEFINITION =
@@ -78,7 +95,7 @@ export const LISTING_DEFINITION =
  * 40,980; Beauty of Joseon's Relief Sun B09JVNZVH3: DE 16,565, UK 13,063).
  */
 export const RATINGS_DEFINITION =
-  "Star ratings and ratings counts beside a listing (Shelf · Today) are Amazon's global figures for its variation family, as each store shows them. They are often close from store to store, but not always: a store can group the variations differently, and a count can jump when Amazon regroups them. They are never a market's sales.";
+  `Star ratings and ratings counts beside a listing (${SHELF_TODAY}) are Amazon's global figures for its variation family, as each store shows them. They are often close from store to store, but not always: a store can group the variations differently, and a count can jump when Amazon regroups them. They are never a market's sales.`;
 
 /** Point 6, for the tooltip on a listing's rating. */
 export const RATINGS_TITLE = "Amazon's star rating and global ratings count for this listing's variation family, as this store shows them; they can differ by store — never this market's sales";

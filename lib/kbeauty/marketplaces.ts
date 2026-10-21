@@ -59,6 +59,19 @@ export const MARKET_LABEL: Record<string, string> = {
   JP: "Amazon Japan",
 };
 
+const IN_PROSE: Record<string, string> = { US: "the US", UK: "the UK", DE: "Germany", FR: "France", ES: "Spain", JP: "Japan" };
+
+/**
+ * A market named in running prose, as the Reference names it: "the US", "the
+ * UK", "Germany" … "Japan" — never a bare code as a noun ("rose in US", "the
+ * comparisons in US and Spain"). Takes a code or a short name (overview's
+ * MARKET_NAME: "US", "Germany"); anything else ("Amazon US") comes back as
+ * given. A label in parentheses or a column keeps its short form.
+ */
+export function marketInProse(m: string): string {
+  return IN_PROSE[m] ?? m;
+}
+
 /**
  * Canonical product URL for a ranked slot, or null.
  *

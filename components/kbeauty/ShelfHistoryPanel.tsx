@@ -28,6 +28,7 @@ import {
   turnoverSentence,
   turnoverText,
   turnoversWithin,
+  type TurnoverSubject,
 } from "@/lib/kbeauty/historyText";
 import { SALE_QUORUM_MARKETS } from "@/lib/kbeauty/shelf";
 import { SLOT_CHANGE_CAVEAT, atLeast, partOfFloor } from "@/lib/kbeauty/amazonTerms";
@@ -205,8 +206,11 @@ const sevenSevenTurnovers = (data: HistoryPayload, m: string) => spansTurnover(s
 /** One section's clause over the 7-vs-7 readings it shows (`markets`), the date named once: "the comparisons of the 7 reads before the last 7 with the last 7 in US and UK span …", or null — earlier window first, as the arrows and dates run. */
 function sevenSevenText(data: HistoryPayload, markets: Iterable<string>, sentence = false): string | null {
   const spans = orderMarkets([...new Set(markets)]).map((m) => ({ who: MARKET_NAME[m] ?? m, ...sevenSevenTurnovers(data, m) }));
-  return (sentence ? turnoverSentence : turnoverText)(spans, spans.length, ["the comparison of the 7 reads before the last 7 with the last 7", "the comparisons of the 7 reads before the last 7 with the last 7"]);
+  return (sentence ? turnoverSentence : turnoverText)(spans, spans.length, SEVEN_SEVEN);
 }
+
+/** A 7-vs-7 reading's name in every label of it — the strips', the scorecard's, the cards' header and a picked market's Best rank stat — so one comparison is never named two ways. */
+const SEVEN_SEVEN: TurnoverSubject = ["the comparison of the 7 reads before the last 7 with the last 7", "the comparisons of the 7 reads before the last 7 with the last 7"];
 
 /**
  * The market-wide turnover dates a market's strip and ribbon mark (framing
@@ -226,9 +230,10 @@ const sevenSevenShown = (owners: OwnerHistory[]) =>
 
 /**
  * The whole-window figures' scope (framing point 4): a figure counted over
- * every day read — the scorecard's days present, durable and concentrated, the
- * cards' Present, Durable listings, Top listing and the count before each
- * title — spans the market-wide turnovers from the Western markets' first read
+ * every day read — the scorecard's days present, durable and concentrated, and
+ * every figure on the owner cards but their 7 vs 7 readings (Shows, the Watch
+ * line's top listing and residency, Present, Durable listings, Top listing, the
+ * count before each title) — spans the market-wide turnovers from the Western markets' first read
  * to the window's last day. Western only: no turnover counts or labels Japan
  * (aboutData.MARKET_WIDE_TURNOVER_RULE), whose own first read is named so its
  * figures are not read under the Western dates. Null when no turnover falls in.
@@ -257,7 +262,7 @@ function CardsTurnover({ data }: { data: HistoryPayload }) {
     <>
       {whole && (
         <span className="text-text-dim">
-          {" "}In the Western markets, days present, durable listings, the top listing’s share and the count before each title are counted over every day read from {nice(whole.from)}, so they span <TurnoverTerm text={whole.spans} />
+          {" "}In the Western markets, every figure on the cards but the 7 vs 7 readings (the Best rank stat and the Watch line’s slots a day) is counted over every day read from {nice(whole.from)}, so it spans <TurnoverTerm text={whole.spans} />
           {jpUnlabelled(whole)}.
         </span>
       )}
@@ -719,7 +724,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
   const c = compareWindows(mk.series, mk.breaks);
   const bound = heroBoundEstablished(mk);
   // The section's header labels the main market's 7 vs 7 (Watch, Best rank); a picked market's stat carries its own clause.
-  const turnover = mk.marketplace !== main.marketplace ? turnoverText([{ who: "", ...sevenSevenTurnovers(data, mk.marketplace) }], 1, ["the 7 vs 7 comparison", "the 7 vs 7 comparisons"]) : null;
+  const turnover = mk.marketplace !== main.marketplace ? turnoverText([{ who: "", ...sevenSevenTurnovers(data, mk.marketplace) }], 1, SEVEN_SEVEN) : null;
   const when = readWindowsText(mk.series.map((s) => s.date));
 
   return (

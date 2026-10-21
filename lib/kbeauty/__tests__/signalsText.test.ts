@@ -86,13 +86,14 @@ describe("R2.1 On Amazon · last 30 days", () => {
       // 64 of 154 K slot-days (MC1 30 + MC2 29 + AG1 5, of AN1, MC1, CX1, EQ1 every day plus MC2 and AG1);
       // MC1's weight 96 × 30 of 96 × 30 + 81 × 29 + 61 × 5, and #5 outranks the bare #70 every day.
       // That untitled slots make the counts floors is the limit's, once — not a clause in the sentence.
-      "On Amazon US · Beauty, APR Corp held 42% of attributed K-brand slot-days over the last 30 days, across ≥3 listings of 2 brands (1 durable); its top listing was ≤52% of its rank-weighted slot-days.",
+      // The brand count is a K count too (framing point 5): "of ≥2 brands", as Today's "≥19 K-brands".
+      "On Amazon US · Beauty, APR Corp held 42% of attributed K-brand slot-days over the last 30 days, across ≥3 listings of ≥2 brands (1 durable); its top listing was ≤52% of its rank-weighted slot-days.",
     );
     expect(r.limit).toBe(COMPANY_SHELF_LIMIT);
     expect(r.limit).toContain("Every count is a floor: untitled slots, brands outside the board's map and titles the matcher misses are not counted.");
     // Framing point 2 in the board's one wording (amazonTerms), ending on what a change does not show.
     expect(r.limit).toContain(
-      "read once a day — Amazon's own relative ranking, not sales. A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",
+      "read once a day — Amazon's own relative ranking; slots are listings, not units, revenue or market share. A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",
     );
     expect(r.notes).toContain("Equity-accounted, not counted: Equity Co.");
     expect(r.notes.at(-1)).toMatch(/^Ownership map reviewed \d{1,2} [A-Z][a-z]{2} 20\d\d\.$/);
@@ -276,7 +277,7 @@ describe("R2.3 Who holds the K-beauty shelf", () => {
     expect(laneConcentrationText(lanes[0]).text).toBe(
       // 23–29 Sep: APR 15 slots (MC1 7, MC2 6, AG1 2) of 36 K slots; on 29 Sep AN1, MC1, CX1 and EQ1, all there since 1 Aug.
       // "At least 30 days" is a floor the Reference states once — no censoring clause on the face.
-      "On Amazon US · Beauty, ≥4 K-brands from ≥4 owners charted on the median read day of the 7 days to 29 Sep; APR Corp held the most K-brand slots, ≥2.1 of ≥5.1 a day (42%). All ≥4 listings on the latest read were first seen 30 or more days earlier.",
+      "On Amazon US · Beauty, ≥4 K-brands from ≥4 owners charted on the median read day of the 7 days to 29 Sep; APR Corp held the most K-brand slots, ≥2.1 of ≥5.1 a day (42%). All ≥4 K-brand listings on the latest read were first seen 30 or more days earlier.",
     );
     expect(lanes[1].state).toBe("held");
     expect(laneConcentrationText(lanes[0]).limit).toBe(SHELF_CONCENTRATION_LIMIT);

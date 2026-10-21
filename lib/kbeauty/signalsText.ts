@@ -71,7 +71,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const SHELF_LADDERS = COMPANY_SHELF_NODES.map(nodeShortLabel);
 
 // Framing points 1, 2 and 5 (amazonTerms), clear of BANNED_WORDS. "The markets shown": a lane under MIN_HISTORY_DAYS (Japan's, for now) is left out of the table.
-export const COMPANY_SHELF_LIMIT = `Ranks in the Amazon Best Sellers top 100 on the ${andList(SHELF_LADDERS)} lists in the markets shown, read once a day — Amazon's own relative ranking, not sales. ${SLOT_CHANGE_CAVEAT} Every count is a floor: ${FLOOR_REASONS}.`;
+export const COMPANY_SHELF_LIMIT = `Ranks in the Amazon Best Sellers top 100 on the ${andList(SHELF_LADDERS)} lists in the markets shown, read once a day — Amazon's own relative ranking; slots are listings, not units, revenue or market share. ${SLOT_CHANGE_CAVEAT} Every count is a floor: ${FLOOR_REASONS}.`;
 
 export const NO_OWN_BRANDS = "No brands of its own; the board credits a listing to its brand's owner, not to its manufacturer or distributor.";
 
@@ -81,11 +81,16 @@ export const COMPANY_SHELF_NOTES: Record<string, string> = {
     "Innisfree and Etude belong to Amorepacific Holdings (002790.KS) and are not counted here, although some of their overseas sales run through Amorepacific's subsidiaries and sit in its revenue lines.",
 };
 
-/** "≥29 medicube listings", "≥3 listings of 2 brands": a count of attributed listings, so a floor (≥), as the lane's table prints it. */
+/**
+ * "≥29 medicube listings", "≥3 listings of ≥2 brands": counts of attributed
+ * listings and brands, so floors (≥), as the lane's table prints them — an
+ * untitled slot or a matcher miss can hide another of its brands, as Today,
+ * Movement and Who holds mark theirs. One brand is named, not counted.
+ */
 function listingsPhrase(l: LaneRead): string {
   const n = l.listings;
   const listings = n === 1 ? "listing" : "listings";
-  return l.brands.length === 1 ? `${atLeast(n)} ${l.brands[0]} ${listings}` : `${atLeast(n)} ${listings} of ${l.brands.length} brands`;
+  return l.brands.length === 1 ? `${atLeast(n)} ${l.brands[0]} ${listings}` : `${atLeast(n)} ${listings} of ${atLeast(l.brands.length)} brands`;
 }
 
 function topListingClause(l: LaneRead): string {
@@ -282,7 +287,7 @@ export function laneConcentrationText(l: LaneConcentration): SignalText {
   // Listings first seen 30+ days earlier are a floor like every count here ("≥12 of ≥18"), and all of them are the whole ("All ≥4"), never "4 of ≥4".
   if (l.incumbency.state === "ok") {
     const charted = partOfFloor(l.incumbency.charted, l.incumbency.of, { floorPart: true });
-    text += ` ${charted.charAt(0).toUpperCase()}${charted.slice(1)} listings on the latest read were first seen ${INCUMBENCY_DAYS} or more days earlier.`;
+    text += ` ${charted.charAt(0).toUpperCase()}${charted.slice(1)} K-brand listings on the latest read were first seen ${INCUMBENCY_DAYS} or more days earlier.`;
   }
   return { text, limit };
 }

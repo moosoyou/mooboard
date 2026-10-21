@@ -895,12 +895,12 @@ describe("market events — a sale day across the Western markets is not a reshu
     ]);
   });
 
-  it("names the ladder's other Western markets on the card, by why each is not a row: not read on the day, or turned over a quarter or less", () => {
+  it("names the ladder's other Western markets on the card, by why each is not a row: not read on the day, or turned over 25% or less", () => {
     // Facial skin care on 8 Oct: France not read on 7 or 8 Oct; and a market read on both days under the threshold.
     const h = westernSale({ US: 35, UK: 33, DE: 26, ES: 29 }, { FR: lane("FR", FROM, SALE, {}, ["2026-10-07", SALE]) });
     expect(turnoverCards(h)[0].rows.map((r) => r.market)).toEqual(["US", "UK", "DE", "ES"]);
     expect(turnoverCards(h)[0].note).toBe("Not read on 8 Oct: France.");
     const under = westernSale({ US: 30, UK: 40, DE: 26, FR: 10, ES: 10 });
-    expect(turnoverCards(under)[0].note).toBe("Turned over a quarter or less: France and Spain.");
+    expect(turnoverCards(under)[0].note).toBe("Turned over 25% or less: France and Spain.");
   });
 });

@@ -372,7 +372,7 @@ describe("the two runs", () => {
 
   it("the Reference states both read times", () => {
     const amazon = ABOUT_THE_DATA.find((s) => s.id === "amazon")!;
-    expect(amazon.cadence).toContain("Read once a day at 07:00 KST (Makeup in JP at 07:20 KST);");
+    expect(amazon.cadence).toContain("Read once a day at 07:00 KST (Makeup in Japan at 07:20 KST);");
   });
 });
 

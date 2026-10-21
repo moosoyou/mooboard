@@ -259,7 +259,7 @@ describe("the Shelf tile's sentence", () => {
   it("gives the range across markets, then which way each comparable market moved over 30 days — the others unnamed", () => {
     const r = shelfText(six)!;
     expect(r.text).toBe(
-      "K-brands held ≥9 (UK) to ≥20 (Spain) of the Amazon Best Sellers Beauty top 100 on each market's latest read (one day's snapshot). Over 30 days (7-day means) the count rose in Spain, fell in UK and Germany and moved less than 1 slot in France.",
+      "K-brands held ≥9 (UK) to ≥20 (Spain) of the Amazon Best Sellers Beauty top 100 on each market's latest read (one day's snapshot). Over 30 days (7-day means) the count rose in Spain, fell in the UK and Germany and moved less than 1 slot in France.",
     );
     expect(r.limit).toBe(
       "A floor (≥): untitled slots (up to 2 on a latest read), brands outside the board's map and titles the matcher misses are not counted. A rank is Amazon's own relative ranking in one category on one marketplace, recalculated about hourly from sales and read here once a day; slots are listings, not units, revenue or market share. A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",
@@ -270,11 +270,11 @@ describe("the Shelf tile's sentence", () => {
 
   it("names every market at a tied end", () => {
     const r = shelfText([shelfRead("US", "US", 9, 1), shelfRead("UK", "UK", 9, 2), shelfRead("DE", "Germany", 12, null)])!;
-    expect(r.text).toBe("K-brands held ≥9 (US and UK) to ≥12 (Germany) of the Amazon Best Sellers Beauty top 100 on each market's latest read (one day's snapshot). Over 30 days (7-day means) the count rose in US and UK.");
+    expect(r.text).toBe("K-brands held ≥9 (US and UK) to ≥12 (Germany) of the Amazon Best Sellers Beauty top 100 on each market's latest read (one day's snapshot). Over 30 days (7-day means) the count rose in the US and the UK.");
   });
 
   it("handles one market, equal markets, no comparable change and no market read", () => {
-    expect(shelfText([shelfRead("US", "US", 15, 3)])!.text).toBe("K-brands held ≥15 of the Amazon Best Sellers Beauty top 100 in US on the latest read (one day's snapshot). Over 30 days (7-day means) the count rose in US.");
+    expect(shelfText([shelfRead("US", "US", 15, 3)])!.text).toBe("K-brands held ≥15 of the Amazon Best Sellers Beauty top 100 in the US on the latest read (one day's snapshot). Over 30 days (7-day means) the count rose in the US.");
     expect(shelfText([shelfRead("US", "US", 15, null), shelfRead("UK", "UK", 15, null)])!.text).toBe("K-brands held ≥15 of the Amazon Best Sellers Beauty top 100 in each of 2 marketplaces on each one's latest read (one day's snapshot).");
     expect(shelfText([shelfRead("US", "US", null, null)])).toBeNull();
   });
@@ -290,11 +290,11 @@ describe("the Shelf tile's sentence", () => {
     expect(BARE_TOLERANCE).toBe(2.5);
     expect(SHELF_RULE).toContain(`Shown where each window has at least ${WINDOW_OK_DAYS} days read`);
     expect(SHELF_RULE).toContain(`differ by less than ${BARE_TOLERANCE}`);
-    // The gate in the Reference's own words (aboutData's reshuffle: "in one or two markets alone, or in JP"), not a second
+    // The gate in the Reference's own words (aboutData's reshuffle: "in one or two markets alone, or in Japan"), not a second
     // phrasing of it: a turnover in two Western markets is a reshuffle in each and blanks the change; three or more is the
     // market-wide turnover, labelled. "In one market alone" read as if two were market-wide.
     expect(SHELF_RULE).toContain(
-      `the list was not reshuffled between them (more than 25% of its listings turned over in one or two markets alone, or in JP; a market-wide turnover is labelled, never excluded), and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`,
+      `the list was not reshuffled between them (more than 25% of its listings turned over in one or two markets alone, or in Japan; a market-wide turnover is labelled, never excluded), and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`,
     );
     expect(SHELF_RULE).not.toMatch(/in one market alone/);
     expect(SHELF_RULE).not.toMatch(/withheld|amber/i);
@@ -310,6 +310,8 @@ describe("the Brands tile's sentence", () => {
     expect(r.limit).toContain('"Moved most" is the Shelf lede\'s order — rank moves plus 12 per listing in or out — a sort, not a score.');
     expect(r.limit).toContain("a climb can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.");
     expect(r.limit).toContain("the markets read on both days of the pair");
+    // Its counts are K counts: floors, as every other Amazon tile says (framing point 5).
+    expect(r.limit.endsWith("Counts are floors: untitled slots, brands outside the board's map and titles the matcher misses are not counted.")).toBe(true);
   });
 
   it("lists at most three entrants and counts the rest", () => {

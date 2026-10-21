@@ -7,7 +7,7 @@ import { RankArrows } from "@/components/kbeauty/RankArrows";
 import { ShelfConcentration } from "@/components/kbeauty/ShelfConcentration";
 import fs from "node:fs";
 import path from "node:path";
-import { MATERIALITY } from "@/components/kbeauty/UniverseRows";
+import { MATERIALITY, MATERIALITY_JUDGEMENT, materialityTitle } from "@/components/kbeauty/UniverseRows";
 import { ABOUT_THE_DATA } from "../aboutData";
 import { buildIndex, exposureOf, resolveBrand } from "../bridge";
 import type { ShelfCapture, ShelfSlot } from "../shelf";
@@ -74,6 +74,20 @@ describe("History › Who holds and the Overview's top owner name a parent's tic
     expect(html).toContain('title="COSRX Inc (via Amorepacific) — open the 090430.KS chart"');
     // APR's own ticker stays bare: it is APR's.
     expect(out).toMatch(/(?<!via \S+ )278470\.KS/);
+    // The incumbency column counts today's K-brand listings, not the list's 100; its pair never splits across lines.
+    expect(out).toContain("and how many of today’s K-brand listings were first seen 30 or more days earlier. Every count is a floor (≥).");
+    expect(out).toContain("First seen ≥30 days ago of today’s K-brand listings");
+    expect(html).toMatch(/<span class="num whitespace-nowrap text-label text-text">(all )?≥\d+( of ≥\d+)?<\/span>/);
+  });
+
+  it("Who holds promises the first-seen count only where its column is drawn: a list no market has collected 37 days for says nothing of it", () => {
+    const short = ledgerOf("2026-09-12", "2026-09-29", { US: () => ({ place: { 3: L("AN1", "Anua toner"), 5: L("MC1", "medicube cream") } }) }, "beauty/face");
+    const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ShelfConcentration, { data: short })));
+    const out = html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+    expect(out).toContain("Who holds the K-beauty shelf");
+    expect(out).not.toMatch(/first seen|First seen/);
+    expect(out).toContain("the median K-brands, owners and owners you can buy on a read day and the owner with the most attributed K-brand slots. Every count is a floor (≥).");
+    expect(out).toContain("Who holds the K-beauty shelf, per market: counts, top owner and its share and change ");
   });
 
   it("the Overview's top-owner chip names the parent where the ticker is one", () => {
@@ -85,17 +99,35 @@ describe("History › Who holds and the Overview's top owner name a parent's tic
 
 describe("materiality and its Reference limit say how much of a business runs through Amazon, never that slots read it", () => {
   it("keeps the slot caveat out of the labels: 'shelf minor' no longer implies that a material company's slots are a read of its results", () => {
-    expect(MATERIALITY.minor.title).toBe("Judged a real but small channel for this company (a declared judgement).");
-    expect(MATERIALITY.material.title).toBe("Judged a channel that matters to this company's results (a declared judgement).");
-    // All three judged labels say so, as the Reference does; none states the channel as a fact.
-    for (const k of ["material", "minor", "not_applicable"] as const) expect(MATERIALITY[k].title).toContain("(a declared judgement)");
+    // Each with a subject, said once as a judgement ("Judged … (a declared judgement)" said it twice).
+    expect(MATERIALITY.minor.title).toBe("Amazon is judged a real but small channel for this company.");
+    expect(MATERIALITY.material.title).toBe("Amazon is judged a channel that matters to this company's results.");
+    for (const k of ["material", "minor", "not_applicable"] as const) expect(MATERIALITY[k].title).toMatch(/^Amazon is judged /);
     expect(MATERIALITY.material.title).not.toMatch(/move with/);
     for (const m of Object.values(MATERIALITY)) expect(m.title).not.toMatch(/\bread of\b|\bslots?\b/);
     // 'Not this channel' is a declared judgement, never a fact about selling or absence: CJ Olive Young carries it while BIOHEAL BOH holds slots in Japan.
     expect(MATERIALITY.not_applicable.title).toBe(
-      "Judged not a channel this company relies on (a declared judgement): what Amazon's lists show of it, or do not, says little about how it is trading.",
+      "Amazon is judged not a channel this company relies on: what Amazon's lists show of it, or do not, says little about how it is trading.",
     );
     expect(MATERIALITY.not_applicable.title).not.toMatch(/does not meaningfully sell|absence from the list says nothing/);
+  });
+
+  it("marks what readers see — the company's note, which every assessed company has — as a declared judgement, on the chip and on the profile", () => {
+    const assessed = KBEAUTY_COMPANIES.filter((c) => c.confidence !== "unresolved" && (c.channelMateriality ?? "unassessed") !== "unassessed");
+    // The note, not the label's title, is what shows: so the marker must ride with the note.
+    expect(assessed.every((c) => !!c.channelNote)).toBe(true);
+    const rael = KBEAUTY_COMPANIES.find((c) => c.id === "rael")!;
+    expect(materialityTitle(rael)).toBe("A direct-to-Amazon brand. The label is a declared judgement, not a measurement.");
+    expect(materialityTitle({ channelMateriality: "minor" })).toBe("Amazon is judged a real but small channel for this company. The label is a declared judgement, not a measurement.");
+    const rows = fs.readFileSync(path.join(process.cwd(), "components/kbeauty/UniverseRows.tsx"), "utf8");
+    expect(rows).toContain("title={materialityTitle(company)}");
+    expect(rows).not.toContain("title={company.channelNote ?? m.title}");
+    const drawer = fs.readFileSync(path.join(process.cwd(), "components/kbeauty/ReferenceDrawer.tsx"), "utf8");
+    expect(drawer).toContain('{materiality.label}');
+    expect(drawer).toContain('<span className="text-text-faint">{"\\u00a0· "}{MATERIALITY_JUDGEMENT}</span>');
+    expect(MATERIALITY_JUDGEMENT).toBe("a declared judgement");
+    // A note never repeats the marker the board now puts beside it.
+    for (const c of assessed) expect(c.channelNote, c.nameEn).not.toMatch(/declared judgement/);
   });
 
   it("words the filings limit as what runs through Amazon, not what the shelf can see of a company", () => {

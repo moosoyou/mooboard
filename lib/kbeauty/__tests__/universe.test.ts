@@ -1005,7 +1005,12 @@ describe("channel materiality is declared, never inferred", () => {
       "through channels this shelf cannot see. Amazon is one channel of the business; its slots there are places in Amazon's ranking, not sales.",
     );
     expect(KBEAUTY_COMPANIES.find((c) => c.id === "lg-hnh")!.channelNote).toContain(
-      "duty-free included. Amazon is a small part of the business, and its slots there are places in Amazon's ranking, not sales; the shelf is the wrong lens for this ticker.",
+      "duty-free included. Amazon is a small part of the business, and its slots there are places in Amazon's ranking, not sales.",
+    );
+    // The notes speak of the channel, never of the board's slots as a lens on a ticker ("the wrong lens for this ticker" implied a right one elsewhere).
+    for (const c of KBEAUTY_COMPANIES) if (c.channelNote) expect(c.channelNote, c.nameEn).not.toMatch(/wrong lens|shelf weighs/);
+    expect(KBEAUTY_COMPANIES.find((c) => c.id === "pfd")!.channelNote).toBe(
+      "A small company whose main brand, Mizon, sells abroad with Amazon among its shelves, so Amazon matters more to it than to a large group.",
     );
   });
 
@@ -1014,12 +1019,13 @@ describe("channel materiality is declared, never inferred", () => {
     expect(cj.brands.some((b) => b.brand === "BIOHEAL BOH")).toBe(true);
     expect(cj.channelMateriality).toBe("not_applicable");
     expect(cj.channelNote).toBe(
-      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business runs mainly through its own stores and online mall. Amazon is not judged a channel the retailer relies on (a declared judgement): its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the retail tier is not left empty.",
+      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business runs mainly through its own stores and online mall. Amazon is not judged a channel the retailer relies on: its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the retail tier is not left empty.",
     );
     // Its last sentence says why the row is here, with no "that" left pointing back at the slots.
     expect(cj.channelNote).not.toMatch(/say that out loud/);
-    // The note agrees with the declared label ('not this channel'), never with 'shelf minor' ("a small side"), and says the label is a judgement, as the Reference does.
-    expect(cj.channelNote).toContain("(a declared judgement)");
+    // The note agrees with the declared label ('not this channel'), never with 'shelf minor' ("a small side"), and words it as a judgement;
+    // "a declared judgement" itself is said beside every note (the profile, the chip), so the note no longer repeats it.
+    expect(cj.channelNote).toContain("Amazon is not judged a channel the retailer relies on:");
     expect(cj.channelNote).not.toMatch(/does not meaningfully sell/);
     expect(cj.channelNote).not.toMatch(/small side|small part/);
     expect(cj.channelNote).not.toMatch(/cannot see/);

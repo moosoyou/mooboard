@@ -39,7 +39,7 @@ import {
 } from "@/lib/kbeauty/reference";
 import { isHistoryCompany, type HistoryCompanyId } from "@/lib/kbeauty/boardTabs";
 import { CompanyName } from "./ReferenceLinks";
-import { LISTING_LABEL, MATERIALITY, OwnerRow, TickerButton } from "./UniverseRows";
+import { LISTING_LABEL, MATERIALITY, MATERIALITY_JUDGEMENT, OwnerRow, TickerButton } from "./UniverseRows";
 import { LongRunDisclosure, PROFILE_ANCHOR_ID, scrollBodyTo } from "./LongRunDisclosure";
 import type { LinkProps } from "./links";
 
@@ -390,6 +390,9 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
             <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Amazon channel</dt>
             <dd className="text-text-dim">
               {materiality.label}
+              {/* The note states the judgement's reason; the marker says it is one ("A direct-to-Amazon brand." alone read as a measured fact). */}
+              {/* A no-break space before "·", so a line never starts with it. */}
+              <span className="text-text-faint">{"\u00a0· "}{MATERIALITY_JUDGEMENT}</span>
               <span className="block text-label text-text-faint">{c.channelNote ?? materiality.title}</span>
               {/* What the shelf shows, read live — the note above says only why the label was given. */}
               {c.brands.length > 0 && <ShelfPresence companyId={c.id} />}

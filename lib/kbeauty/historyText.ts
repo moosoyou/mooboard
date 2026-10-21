@@ -1,8 +1,7 @@
 import { andList } from "./companiesView";
 import { atLeast, SLOT_CHANGE_CAVEAT } from "./amazonTerms";
 import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, type BackdropDay, type MarketCalendar, type MarketEvent, type MarketPresence, type OwnerHistory, type TurnoverLabel, type WindowComparison } from "./history";
-import { MARKET_LABEL } from "./marketplaces";
-import { MARKET_NAME } from "./overview";
+import { MARKET_LABEL, marketInProse } from "./marketplaces";
 import { SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { dayMonthLabel } from "./tradePeriods";
 
@@ -218,7 +217,9 @@ export function turnoverText(spans: readonly TurnoverReading[], shown = spans.le
     g.kind !== "start" ? "" : g.earlier ? `: ${many(g.who) ? "their earlier windows open" : "its earlier window opens"} on it, with no day before it` : ", with no day before it";
   const days = (dates: string[]) => andList(dates.map(dayMonthLabel));
   const named = new Set(first.who ?? spans.map((s) => s.who));
-  const lead = [subject[many(first.who) ? 1 : 0], first.who && `in ${andList(first.who)}`, verb(first)].filter(Boolean).join(" ");
+  // Markets in prose, as the Reference names them: "in the US and Spain", never "in US and Spain".
+  const inList = (who: string[]) => `in ${andList(who.map(marketInProse))}`;
+  const lead = [subject[many(first.who) ? 1 : 0], first.who && inList(first.who), verb(first)].filter(Boolean).join(" ");
   const clauses = [`${lead} ${rel(first.kind)}the market-wide ${first.dates.length > 1 ? "turnovers" : "turnover"} of ${days(first.dates)}${tail(first)}`];
   for (const g of rest) {
     const who = g.who!;
@@ -226,7 +227,7 @@ export function turnoverText(spans: readonly TurnoverReading[], shown = spans.le
     const also = g.kind === "span" && who.every((w) => named.has(w)) ? " also" : "";
     for (const w of who) named.add(w);
     // "the 8 Oct turnover", never "that of 8 Oct": the date names the turnover where it is read, with nothing to look back for.
-    clauses.push(`${many(who) ? "those" : "the one"} in ${andList(who)}${also} ${verb(g)} ${rel(g.kind)}the ${days(g.dates)} ${g.dates.length > 1 ? "turnovers" : "turnover"}${tail(g)}`);
+    clauses.push(`${many(who) ? "those" : "the one"} ${inList(who)}${also} ${verb(g)} ${rel(g.kind)}the ${days(g.dates)} ${g.dates.length > 1 ? "turnovers" : "turnover"}${tail(g)}`);
   }
   return clauses.join("; ");
 }
@@ -279,6 +280,16 @@ export function turnoversWithin(events: readonly Pick<MarketEvent, "date">[] | n
 }
 
 /**
+ * The market-wide turnover rule in one clause (history.ts rule 2), worded once
+ * for the History card (TURNOVER_RULE) and the Reference
+ * (aboutData.MARKET_WIDE_TURNOVER_RULE, "A market-wide turnover is a read on
+ * which …"), so the rule is never put two ways. Churn is the share of a
+ * market's previous top 100 gone from the next read: "lost more than 25% of
+ * a list's top 100", as the card's Turned over column prints it.
+ */
+export const TURNOVER_RULE_CLAUSE = `at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${andList(SALE_QUORUM_MARKETS.map(marketInProse))}) each lost more than ${pct(TAXONOMY_BREAK_CHURN)} of a list's top 100 between the same two reads`;
+
+/**
  * The History card's one clause on the rule (history.ts rule 2): churn is the
  * share of a market's previous top 100 gone from the next read — the same read
  * for every market counted. The reads show the turnover, never its cause, so
@@ -288,9 +299,7 @@ export function turnoversWithin(events: readonly Pick<MarketEvent, "date">[] | n
  * 7 Oct) was taken while it still ran in the US and the UK, and as it ended in
  * Germany, France and Spain.
  */
-export const TURNOVER_RULE = `${SALE_QUORUM} or more of the ${SALE_QUORUM_MARKETS.length} Western markets (${andList(SALE_QUORUM_MARKETS.map((m) => MARKET_NAME[m] ?? m))}) each had more than ${
-  TAXONOMY_BREAK_CHURN === 0.25 ? "a quarter" : pct(TAXONOMY_BREAK_CHURN)
-} of the listings on the same previous read leave the top 100. The reads show the turnover, not its cause.`;
+export const TURNOVER_RULE = `${TURNOVER_RULE_CLAUSE.charAt(0).toUpperCase()}${TURNOVER_RULE_CLAUSE.slice(1)}. The reads show the turnover, not its cause.`;
 
 /**
  * The card's reading of its own table (framing points 2 and 4): the change on
@@ -316,7 +325,7 @@ export interface TurnoverCard {
   /**
    * The ladder's other Western markets, so a market missing from the rows is
    * never read as one that held still: "Not read on 8 Oct: France." — or, read
-   * on both days, "Turned over a quarter or less: Germany." Null when every
+   * on both days, "Turned over 25% or less: Germany." Null when every
    * Western market on the ladder is a row.
    */
   note: string | null;
@@ -339,7 +348,7 @@ export function turnoverCards(h: {
     const b = h.backdrop[m]?.find((x) => x.date === d);
     return b ? { k: b.k, floor: b.bare > 0 } : null;
   };
-  const name = (m: string) => MARKET_NAME[m] ?? m;
+  const name = marketInProse;
   const west = SALE_QUORUM_MARKETS.filter((m) => (h.markets ?? Object.keys(h.backdrop)).includes(m));
   return [...(h.marketEvents ?? [])]
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -354,7 +363,7 @@ export function turnoverCards(h: {
         line(others.filter((m) => !obs(m).includes(e.date)), `Not read on ${dayMonthLabel(e.date)}`),
         line(onDay.filter((m) => !obs(m).includes(e.from)), `Not read on ${dayMonthLabel(e.from)}`),
         line(onDay.filter((m) => obs(m).includes(e.from) && prev(m) !== e.from), "Read on another pair of days"),
-        line(onDay.filter((m) => prev(m) === e.from), `Turned over ${TAXONOMY_BREAK_CHURN === 0.25 ? "a quarter" : pct(TAXONOMY_BREAK_CHURN)} or less`),
+        line(onDay.filter((m) => prev(m) === e.from), `Turned over ${pct(TAXONOMY_BREAK_CHURN)} or less`),
       ].filter(Boolean);
       return {
         date: e.date,

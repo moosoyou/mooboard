@@ -68,20 +68,21 @@ export const MATERIALITY: Record<ChannelMateriality, { label: string; cls: strin
   material: {
     label: "shelf material",
     cls: "border-text-dim/50 text-text",
-    // Every label is worded as the declared judgement it is (the Reference: channel materiality "is a declared judgement, not a
+    // Every label is worded as the judgement it is (the Reference: channel materiality "is a declared judgement, not a
     // measurement"); "results can move with" (to 2026-10-22) stated it as fact and, beside slot counts, read as slots tracking results.
-    title: "Judged a channel that matters to this company's results (a declared judgement).",
+    // Shown only where a company has no channelNote; wherever it is shown, MATERIALITY_JUDGEMENT is said beside it.
+    title: "Amazon is judged a channel that matters to this company's results.",
   },
   minor: {
     label: "shelf minor",
     cls: "border-border text-text-dim",
-    title: "Judged a real but small channel for this company (a declared judgement).",
+    title: "Amazon is judged a real but small channel for this company.",
   },
   not_applicable: {
     label: "not this channel",
     cls: "border-border text-text-faint",
     // A judgement, worded as one: CJ Olive Young carries this label while BIOHEAL BOH holds slots in Japan, so "does not sell here" and "absence" were not facts.
-    title: "Judged not a channel this company relies on (a declared judgement): what Amazon's lists show of it, or do not, says little about how it is trading.",
+    title: "Amazon is judged not a channel this company relies on: what Amazon's lists show of it, or do not, says little about how it is trading.",
   },
   unassessed: {
     label: "shelf unassessed",
@@ -89,6 +90,22 @@ export const MATERIALITY: Record<ChannelMateriality, { label: string; cls: strin
     title: "Nobody has judged this company's Amazon exposure yet — read absence as unknown, not as weak.",
   },
 };
+
+/**
+ * What a judged label is, said wherever its words are shown — the profile's
+ * Amazon channel row ("shelf material · a declared judgement") and the chip's
+ * tooltip (`materialityTitle`). Every assessed company has a channelNote, and
+ * the note is what shows, so the marker rides with the note: "A
+ * direct-to-Amazon brand." or "Amazon is a primary channel for Anua." alone
+ * read as measured facts.
+ */
+export const MATERIALITY_JUDGEMENT = "a declared judgement";
+
+/** The materiality chip's tooltip: the company's note (or, with none, the label's title), then that the label is a judgement. */
+export function materialityTitle(company: Pick<Company, "channelMateriality" | "channelNote">): string {
+  const m = MATERIALITY[company.channelMateriality ?? "unassessed"];
+  return `${company.channelNote ?? m.title} The label is ${MATERIALITY_JUDGEMENT}, not a measurement.`;
+}
 
 /** The listing chip for an unlisted company, or null for a listed one. */
 export function listingChip(company: Company): { label: string; cls: string } | null {
@@ -242,7 +259,7 @@ export function OwnerRow({
                 const m = MATERIALITY[company.channelMateriality ?? "unassessed"];
                 return (
                   <span
-                    title={company.channelNote ?? m.title}
+                    title={materialityTitle(company)}
                     className={`rounded-full border px-1.5 py-px text-meta uppercase tracking-wider ${m.cls}`}
                   >
                     {m.label}

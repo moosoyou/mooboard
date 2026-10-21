@@ -175,25 +175,25 @@ describe("turnoverText — the one wording", () => {
     expect(turnoverText([{ who: "US", dates: d }], 1, CHANGES)).toBe("the 30-day change spans the market-wide turnover of 8 Oct");
     expect(turnoverText([{ who: "US", dates: d }, { who: "UK", dates: d }], 2, CHANGES)).toBe("the 30-day changes span the market-wide turnover of 8 Oct");
     // Some do: the number of the readings named.
-    expect(turnoverText([{ who: "US", dates: d }, { who: "UK", dates: [] }], 2, CHANGES)).toBe("the 30-day change in US spans the market-wide turnover of 8 Oct");
-    expect(turnoverText([{ who: "US", dates: d }, { who: "UK", dates: d }], 3, CHANGES)).toBe("the 30-day changes in US and UK span the market-wide turnover of 8 Oct");
+    expect(turnoverText([{ who: "US", dates: d }, { who: "UK", dates: [] }], 2, CHANGES)).toBe("the 30-day change in the US spans the market-wide turnover of 8 Oct");
+    expect(turnoverText([{ who: "US", dates: d }, { who: "UK", dates: d }], 3, CHANGES)).toBe("the 30-day changes in the US and the UK span the market-wide turnover of 8 Oct");
   });
 
   it("keeps the names with the readings, never with a date: a reading spans a date by its own days, whether or not its market turned over then", () => {
     const two = ["2026-10-08", "2026-10-10"];
-    expect(turnoverText([{ who: "US", dates: ["2026-10-08"] }, { who: "UK", dates: two }])).toBe("the comparisons span the market-wide turnover of 8 Oct; the one in UK also spans the 10 Oct turnover");
+    expect(turnoverText([{ who: "US", dates: ["2026-10-08"] }, { who: "UK", dates: two }])).toBe("the comparisons span the market-wide turnover of 8 Oct; the one in the UK also spans the 10 Oct turnover");
     expect(turnoverText([{ who: "US", dates: ["2026-10-08"] }, { who: "UK", dates: two }, { who: "Japan", dates: [] }])).toBe(
-      "the comparisons in US and UK span the market-wide turnover of 8 Oct; the one in UK also spans the 10 Oct turnover",
+      "the comparisons in the US and the UK span the market-wide turnover of 8 Oct; the one in the UK also spans the 10 Oct turnover",
     );
-    expect(turnoverText([{ who: "US", dates: two }, { who: "UK", dates: two }, { who: "Japan", dates: [] }])).toBe("the comparisons in US and UK span the market-wide turnovers of 8 Oct and 10 Oct");
+    expect(turnoverText([{ who: "US", dates: two }, { who: "UK", dates: two }, { who: "Japan", dates: [] }])).toBe("the comparisons in the US and the UK span the market-wide turnovers of 8 Oct and 10 Oct");
     // Readings with no date in common: no "also".
     expect(turnoverText([{ who: "US", dates: ["2026-10-08"] }, { who: "UK", dates: ["2026-10-10"] }])).toBe(
-      "the comparison in US spans the market-wide turnover of 8 Oct; the one in UK spans the 10 Oct turnover",
+      "the comparison in the US spans the market-wide turnover of 8 Oct; the one in the UK spans the 10 Oct turnover",
     );
     // Every reading's dates first, then each subset's, its dates together.
     const three = ["2026-10-08", "2026-10-10", "2026-10-12"];
     expect(turnoverText([{ who: "US", dates: three }, { who: "UK", dates: three }, { who: "Germany", dates: ["2026-10-12"] }])).toBe(
-      "the comparisons span the market-wide turnover of 12 Oct; those in US and UK also span the 8 Oct and 10 Oct turnovers",
+      "the comparisons span the market-wide turnover of 12 Oct; those in the US and the UK also span the 8 Oct and 10 Oct turnovers",
     );
   });
 
@@ -207,7 +207,7 @@ describe("turnoverText — the one wording", () => {
       { who: "Japan", dates: [] },
     ];
     expect(turnoverSentence(strips, strips.length, ["the 7 vs 7 comparison", "the 7 vs 7 comparisons"])).toBe(
-      "The 7 vs 7 comparisons in US, Germany, France and Spain span the market-wide turnover of 8 Oct; those in US, Germany and Spain also span the 10 Oct turnover.",
+      "The 7 vs 7 comparisons in the US, Germany, France and Spain span the market-wide turnover of 8 Oct; those in the US, Germany and Spain also span the 10 Oct turnover.",
     );
     // No bracket after a date: a bracket there reads as the markets that turned over, which the card lists.
     expect(turnoverText(strips)).not.toMatch(/Oct \(in /);
@@ -219,10 +219,10 @@ describe("turnoverText — the one wording", () => {
     expect(turnoverSentence([{ who: "US", ...after("2026-10-08") }, { who: "UK", ...after("2026-10-08") }], 2, CH)).toBe(
       "The 30-day changes include days within 5 weeks after the market-wide turnover of 8 Oct.",
     );
-    expect(turnoverText([{ who: "US", ...after("2026-10-08") }, { who: "Japan", ...NO_TURNOVER }], 2, CH)).toBe("the 30-day change in US includes days within 5 weeks after the market-wide turnover of 8 Oct");
+    expect(turnoverText([{ who: "US", ...after("2026-10-08") }, { who: "Japan", ...NO_TURNOVER }], 2, CH)).toBe("the 30-day change in the US includes days within 5 weeks after the market-wide turnover of 8 Oct");
     // Some readings span it, others fall after it: each named once, the spans first.
     expect(turnoverText([{ who: "US", ...span("2026-10-08") }, { who: "Spain", ...after("2026-10-08") }], 2, CH)).toBe(
-      "the 30-day change in US spans the market-wide turnover of 8 Oct; the one in Spain includes days within 5 weeks after the 8 Oct turnover",
+      "the 30-day change in the US spans the market-wide turnover of 8 Oct; the one in Spain includes days within 5 weeks after the 8 Oct turnover",
     );
     expect(turnoverText([{ who: "", ...after("2026-10-08") }], 1, ["", ""])).toBe("includes days within 5 weeks after the market-wide turnover of 8 Oct");
     expect(turnoverText([{ who: "", ...after("2026-10-08") }], 1, PAIR)).toBe("the pair includes days within 5 weeks after the market-wide turnover of 8 Oct");
@@ -245,7 +245,7 @@ describe("turnoverText — the one wording", () => {
         3,
         ["the 7 vs 7 comparison", "the 7 vs 7 comparisons"],
       ),
-    ).toBe("The 7 vs 7 comparison in UK spans the market-wide turnover of 8 Oct; those in US and Spain start on the 8 Oct turnover: their earlier windows open on it, with no day before it.");
+    ).toBe("The 7 vs 7 comparison in the UK spans the market-wide turnover of 8 Oct; those in the US and Spain start on the 8 Oct turnover: their earlier windows open on it, with no day before it.");
     // A later clause names its turnover by its date — never "that of 8 Oct", which sent the reader back to find what "that" was.
     expect(
       turnoverText([{ who: "US", dates: ["2026-10-08"], starts: "earlier" }, { who: "UK", dates: ["2026-10-08", "2026-10-10"] }, { who: "Spain", dates: [], after: "2026-10-10" }], 3),
@@ -272,9 +272,9 @@ describe("turnoverText — the one wording", () => {
     expect(turnoverSentence([{ who: "US", dates: [] }])).toBeNull();
   });
 
-  it("states the card's rule in plain words, from the constants: the five markets named, the same previous read", () => {
+  it("states the card's rule in plain words, from the constants, in the Reference's own clause: the five markets named, the same two reads", () => {
     expect(TURNOVER_RULE).toBe(
-      "3 or more of the 5 Western markets (US, UK, Germany, France and Spain) each had more than a quarter of the listings on the same previous read leave the top 100. The reads show the turnover, not its cause.",
+      "At least 3 of the 5 Western markets (the US, the UK, Germany, France and Spain) each lost more than 25% of a list's top 100 between the same two reads. The reads show the turnover, not its cause.",
     );
   });
 
@@ -316,7 +316,7 @@ describe("one market-wide turnover — every reading labelled, no number changed
     // One closing sentence for the count's and the top owner's 30-day changes (the same windows).
     // The top owners' 7-day LEVELS are labelled by their own windows too (framing point 4, 21 Oct 2026).
     expect(l.reads).toMatch(
-      /\(7-day means, reads in the 7 days to 11 Oct\)\. The 30-day changes span the market-wide turnover of 8 Oct\. The top owners' 7-day levels in US, UK, Germany, France and Spain span the market-wide turnover of 8 Oct\.$/,
+      /\(7-day means, reads in the 7 days to 11 Oct\)\. The 30-day changes span the market-wide turnover of 8 Oct\. The top owners' 7-day levels in the US, the UK, Germany, France and Spain span the market-wide turnover of 8 Oct\.$/,
     );
   });
 
@@ -371,10 +371,10 @@ describe("the Shelf tile's one sentence, over every 30-day change shown (shelfTu
 
   it("names a market whose only change shown is the owner's, when its windows span the turnover", () => {
     const markets = [mk("US", 1.2, span("2026-10-08")), mk("Germany", null, span("2026-10-08")), mk("Japan", -0.4, NO_TURNOVER)];
-    expect(shelfTurnoverSentence(markets, [owner("Germany", "owner_changed")])).toBe("The 30-day changes in US and Germany span the market-wide turnover of 8 Oct.");
+    expect(shelfTurnoverSentence(markets, [owner("Germany", "owner_changed")])).toBe("The 30-day changes in the US and Germany span the market-wide turnover of 8 Oct.");
     // Without the owner's change, Germany shows no 30-day change: it is not named, and the one change left that spans it is.
-    expect(shelfTurnoverSentence(markets, [owner("Germany", null)])).toBe("The 30-day change in US spans the market-wide turnover of 8 Oct.");
-    expect(shelfTurnoverSentence(markets)).toBe("The 30-day change in US spans the market-wide turnover of 8 Oct.");
+    expect(shelfTurnoverSentence(markets, [owner("Germany", null)])).toBe("The 30-day change in the US spans the market-wide turnover of 8 Oct.");
+    expect(shelfTurnoverSentence(markets)).toBe("The 30-day change in the US spans the market-wide turnover of 8 Oct.");
   });
 
   it("says nothing when no change shown spans one", () => {
@@ -401,7 +401,7 @@ describe("the edge cases", () => {
     const h = all(sale);
     expect(h.marketEvents.map((e) => e.date)).toEqual(["2026-10-08", "2026-10-10"]);
     expect(turnoverCards(h).map((c) => c.title)).toEqual(["Market-wide turnover · 10 Oct 2026", "Market-wide turnover · 8 Oct 2026"]);
-    expect(labels(h).reads).toMatch(/ The 30-day changes span the market-wide turnovers of 8 Oct and 10 Oct\. The top owners' 7-day levels in US, UK, Germany, France and Spain span the market-wide turnovers of 8 Oct and 10 Oct\.$/);
+    expect(labels(h).reads).toMatch(/ The 30-day changes span the market-wide turnovers of 8 Oct and 10 Oct\. The top owners' 7-day levels in the US, the UK, Germany, France and Spain span the market-wide turnovers of 8 Oct and 10 Oct\.$/);
     // On 20 Oct the 30-day change compares 14–20 Sep with 14–20 Oct: both turnovers lie between, so both are named, by date alone.
     const l = labels(all(sale, {}, "2026-10-20"));
     expect(l.thirtyDay.US).toEqual(span("2026-10-08", "2026-10-10"));
@@ -413,7 +413,7 @@ describe("the edge cases", () => {
     }
     // Japan's change is shown too, and never labelled: the five are named.
     expect(later.reads).toMatch(
-      / The 30-day changes in US, UK, Germany, France and Spain include days within 5 weeks after the market-wide turnover of 10 Oct\. The top owners' 7-day levels in US, UK, Germany, France and Spain include days within 5 weeks after the market-wide turnover of 10 Oct\.$/,
+      / The 30-day changes in the US, the UK, Germany, France and Spain include days within 5 weeks after the market-wide turnover of 10 Oct\. The top owners' 7-day levels in the US, the UK, Germany, France and Spain include days within 5 weeks after the market-wide turnover of 10 Oct\.$/,
     );
   });
 
@@ -430,7 +430,7 @@ describe("the edge cases", () => {
     expect(l.whoHolds).toEqual(west(after("2026-10-08")));
     expect(l.sevenSeven).toEqual(west(after("2026-10-08")));
     expect(l.reads).toMatch(
-      /\(7-day means, reads in the 7 days to 14 Nov\)\. The 30-day changes in US, UK, Germany, France and Spain include days within 5 weeks after the market-wide turnover of 8 Oct\. The top owners' 7-day levels in US, UK, Germany, France and Spain include days within 5 weeks after the market-wide turnover of 8 Oct\.$/,
+      /\(7-day means, reads in the 7 days to 14 Nov\)\. The 30-day changes in the US, the UK, Germany, France and Spain include days within 5 weeks after the market-wide turnover of 8 Oct\. The top owners' 7-day levels in the US, the UK, Germany, France and Spain include days within 5 weeks after the market-wide turnover of 8 Oct\.$/,
     );
     // On Amazon still compares 16 Sep–15 Oct with 16 Oct–14 Nov, so it still spans it.
     const { JP: _jp, ...amazon } = west(span("2026-10-08"));
@@ -454,7 +454,7 @@ describe("the edge cases", () => {
     // The 30-day change compares 5–11 Sep with 5–11 Oct, Who holds 28 Sep–4 Oct with 5–11 Oct: each spans all four dates.
     expect(l.thirtyDay.US).toEqual(span("2026-10-02", "2026-10-04", "2026-10-07", "2026-10-09"));
     expect(l.whoHolds.US).toEqual(span("2026-10-02", "2026-10-04", "2026-10-07", "2026-10-09"));
-    expect(l.reads).toMatch(/ The 30-day changes span the market-wide turnovers of 2 Oct, 4 Oct, 7 Oct and 9 Oct\. The top owners' 7-day levels in US, UK, Germany, France and Spain span the market-wide turnovers of 7 Oct and 9 Oct\.$/);
+    expect(l.reads).toMatch(/ The 30-day changes span the market-wide turnovers of 2 Oct, 4 Oct, 7 Oct and 9 Oct\. The top owners' 7-day levels in the US, the UK, Germany, France and Spain span the market-wide turnovers of 7 Oct and 9 Oct\.$/);
     // The 7 vs 7 on 18 Oct compares 5–11 Oct with 12–18 Oct: only the second sale's two dates.
     expect(labels(all(market({ in: ["2026-10-02", "2026-10-07"], back: ["2026-10-04", "2026-10-09"] }), {}, "2026-10-18")).sevenSeven.US).toEqual(span("2026-10-07", "2026-10-09"));
   });
@@ -470,7 +470,7 @@ describe("the edge cases", () => {
     const l = labels(h);
     expect(l.thirtyDay.FR).toEqual(span("2026-10-08"));
     expect(l.thirtyDay.ES).toEqual(NO_TURNOVER);
-    expect(l.reads).toMatch(/ The 30-day changes in US, UK, Germany and France span the market-wide turnover of 8 Oct\. The top owners' 7-day levels in US, UK, Germany and France span the market-wide turnover of 8 Oct\.$/);
+    expect(l.reads).toMatch(/ The 30-day changes in the US, the UK, Germany and France span the market-wide turnover of 8 Oct\. The top owners' 7-day levels in the US, the UK, Germany and France span the market-wide turnover of 8 Oct\.$/);
     // The card's rows are the markets that turned over; the others are named, by what was not read, so neither reads as one that held still.
     expect(turnoverCards(h)[0].rows.map((r) => r.market)).toEqual(["US", "UK", "DE"]);
     expect(turnoverCards(h)[0].note).toBe("Not read on 8 Oct: France and Spain.");

@@ -16,6 +16,7 @@ import { MIN_CLOSES_PER_MONTH } from "../fx";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS } from "../history";
 import { MIN_HISTORY_DAYS } from "../historyNodes";
 import { NODES } from "../nodes";
+import { marketInProse } from "../marketplaces";
 import { CROSS_MARKETS, companiesRead, crossCheck, demandRead } from "../overview";
 import * as overviewText from "../overviewText";
 import { breadthLine, companiesText, demandText } from "../overviewText";
@@ -273,7 +274,7 @@ describe("the Reference states every omission once, from the constants that deci
     expect(a).toContain(`differ by less than ${BARE_TOLERANCE}`);
     expect(a).toContain(`fewer than ${MIN_HISTORY_DAYS} banked days`);
     expect(a).toContain(`${INCUMBENCY_MIN_SPAN} days of collection`);
-    for (const n of NODES) for (const [m, d] of Object.entries(n.since ?? {})) expect(a, `${n.key} ${m}`).toContain(`${m} on ${n.label.split("·")[0].trim()} from ${d}`);
+    for (const n of NODES) for (const [m, d] of Object.entries(n.since ?? {})) expect(a, `${n.key} ${m}`).toContain(`${marketInProse(m)} on ${n.label.split("·")[0].trim()} from ${d}`);
     const unresolved = KBEAUTY_COMPANIES.filter((c) => c.confidence === "unresolved").flatMap((c) => c.brands.map((b) => b.brand));
     expect(unresolved.length).toBeGreaterThan(0);
     for (const b of unresolved) expect(a, b).toContain(b);

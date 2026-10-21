@@ -81,7 +81,7 @@ export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
   // and the two reference.test.ts pins (the entry and the dates list), to the merge day.
   {
     on: "2026-10-22",
-    what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), by which its Amazon.co.jp listing is titled (it names the brand in Latin only as 'BOH', three letters too common elsewhere to be a key), and reworded CJ Olive Young's note, which said the Amazon shelf cannot see it, and the notes of Amorepacific, Amorepacific Holdings, LG H&H, Hugel, Dongkook Pharmaceutical and six ODMs, so that no Amazon slot reads as demand, sales or revenue",
+    what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), by which its Amazon.co.jp listing is titled (it names the brand in Latin only as 'BOH', three letters too common elsewhere to be a key), and reworded CJ Olive Young's note, which said the Amazon shelf cannot see it, and the notes of Amorepacific, Amorepacific Holdings, LG H&H, Hugel, Dongkook Pharmaceutical, PFD and six ODMs, so that no Amazon slot reads as demand, sales or revenue",
   },
 ];
 
@@ -472,7 +472,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "The Beauty segment (from FY2026 also holding Dr.Groot, Euthymol and Physiogel) is about half of its " +
       "revenue, beside household goods and beverages, and about two-thirds of its revenue is sold in Korea, " +
       "duty-free included. Amazon is a small part of the business, and its slots there are places in Amazon's " +
-      "ranking, not sales; the shelf is the wrong lens for this ticker.",
+      "ranking, not sales.",
     brands: [
       {
         brand: "The History of Whoo",
@@ -1570,7 +1570,8 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "verified",
     channelMateriality: "material",
-    channelNote: "A small company whose main brand, Mizon, sells abroad with Amazon among its shelves, so the shelf weighs more for it than for a large group.",
+    // "So the shelf weighs more for it" (to 2026-10-22) read the board's slots as a lens on the company: the note speaks of the channel.
+    channelNote: "A small company whose main brand, Mizon, sells abroad with Amazon among its shelves, so Amazon matters more to it than to a large group.",
     source: "https://mizon.pfdbrand.com/about-us",
     revenueNote:
       "Small: whole-company revenue ₩27.3bn with ₩2.99bn OP. UNIT TRAP — several English summaries render " +
@@ -1744,15 +1745,15 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelMateriality: "not_applicable",
     // Until 2026-10-21 the note said "which is exactly why the Amazon shelf cannot see it": true while no slot was
     // attributed, false once BIOHEAL BOH's Japanese name (below) put its house brand on Amazon Japan's lists. The
-    // label stays 'not this channel', and the note words it as the declared judgement it is (the Reference: channel
-    // materiality "is a declared judgement, not a measurement"), with no shelf fact by hand: the profile reads where its
+    // label stays 'not this channel', and the note words it as a judgement ("not judged"; the profile and the chip mark every
+    // note "a declared judgement", as the Reference words channel materiality), with no shelf fact by hand: the profile reads where its
     // brands held a slot live (shelfPresence.ts). "Mainly through its own stores and online mall": its own app and site sell
     // too, and its house brands also reach third-party marketplaces (BIOHEAL BOH's official Qoo10 store, below; 16 JP
     // slot-days on Amazon.co.jp to 21 Oct), so "Its business is its own stores and online mall" (to 2026-10-22) overstated it.
     channelNote:
       "Korea's dominant beauty retailer and the channel most private brands on this board sell " +
-      "through. Its business runs mainly through its own stores and online mall. Amazon is not judged a channel the retailer relies on " +
-      "(a declared judgement): its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the " +
+      "through. Its business runs mainly through its own stores and online mall. Amazon is not judged a channel the retailer relies on: " +
+      "its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the " +
       "retail tier is not left empty.",
     source: "https://corp.oliveyoung.com/ko/business/brand",
     revenueNote:

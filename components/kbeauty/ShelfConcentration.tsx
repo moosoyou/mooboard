@@ -17,7 +17,7 @@ import { ShareBar, TONE_TEXT } from "./SignalBits";
  * Who holds the K-beauty shelf (Release 2, R2.3) — per market on the selected
  * ladder: how many attributed K-brands, owners and owners you can buy chart on
  * the median day of the last 7, who holds the most K-brand slots and how much,
- * its change against the 7 days before, and how many of today's listings were
+ * its change against the 7 days before, and how many of today's K-brand listings were
  * first seen 30 or more days earlier (a listing's first read, not how many
  * reads it was on the list). lib/kbeauty/shelfConcentration.ts reads it from
  * the history the view already loaded; nothing new is fetched.
@@ -48,15 +48,20 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
       <header className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Who holds the K-beauty shelf</h3>
         <p className="max-w-[110ch] text-label text-text-faint">
-          Per market on this list, over the reads in the 7 days to its newest read (dated, with the days read): the median K-brands, owners and owners you can buy on a read day, the
-          owner with the most attributed K-brand slots, and how many of today’s listings were first seen {INCUMBENCY_DAYS} or more days earlier. Every count is a floor (≥).
+          {/* The incumbency clause only where its column is drawn: on a list no market has collected long enough for (Facial skin care, Oct 2026), it promised a figure the view leaves out. */}
+          Per market on this list, over the reads in the 7 days to its newest read (dated, with the days read): the median K-brands, owners and owners you can buy on a read day
+          {incumbency ? ", the " : " and the "}owner with the most attributed K-brand slots
+          {incumbency && <>, and how many of today’s K-brand listings were first seen {INCUMBENCY_DAYS} or more days earlier</>}. Every count is a floor (≥).
         </p>
       </header>
         <>
           {/* lg and up: a table. At md its eight columns need ~750px and overflow the panel by a few pixels, so md keeps the cards. */}
           <div className="hidden lg:block">
             <table className="w-full border-collapse text-left text-data">
-              <caption className="sr-only">Who holds the K-beauty shelf, per market: counts, top owner and its share, change, and how many of today’s listings were first seen {INCUMBENCY_DAYS} or more days earlier</caption>
+              <caption className="sr-only">
+                Who holds the K-beauty shelf, per market: counts, top owner and its share{incumbency ? ", change," : " and change"}
+                {incumbency && <> and how many of today’s K-brand listings were first seen {INCUMBENCY_DAYS} or more days earlier</>}
+              </caption>
               <thead>
                 <tr className="border-b border-border-strong align-bottom text-micro uppercase tracking-wider text-text-faint">
                   <th scope="col" className="py-1.5 pr-3 font-semibold">Market</th>
@@ -80,7 +85,7 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
                   {incumbency && (
                     <th scope="col" className="py-1.5 font-semibold">
                       First seen ≥{INCUMBENCY_DAYS} days ago
-                      <small className="block font-normal normal-case tracking-normal">of today’s listings</small>
+                      <small className="block font-normal normal-case tracking-normal">of today’s K-brand listings</small>
                     </th>
                   )}
                 </tr>
@@ -285,9 +290,9 @@ function Change({ l }: { l: LaneConcentration }) {
   );
 }
 
-/** "≥12 of ≥18" of today's listings first seen 30 or more days earlier (the first read, however few reads since) — both floors, as every count in Who holds is (its header), and "all ≥17" when every one has; blank while the market is too newly collected. */
+/** "≥12 of ≥18" of today's K-brand listings first seen 30 or more days earlier (the first read, however few reads since) — both floors, as every count in Who holds is (its header), and "all ≥17" when every one has; blank while the market is too newly collected. Kept on one line: at 1024–1279 the column's 60–71px split "≥13 of" / "≥14". */
 function Incumbency({ l }: { l: LaneConcentration }) {
   const i = l.incumbency;
   if (i.state !== "ok") return null;
-  return <span className="num text-label text-text">{partOfFloor(i.charted, i.of, { floorPart: true })}</span>;
+  return <span className="num whitespace-nowrap text-label text-text">{partOfFloor(i.charted, i.of, { floorPart: true })}</span>;
 }
