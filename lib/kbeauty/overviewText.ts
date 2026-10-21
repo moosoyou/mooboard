@@ -87,13 +87,21 @@ export function moved(x: number): string {
   return r > 0 ? `rose ${Math.abs(r).toFixed(1)}%` : r < 0 ? `fell ${Math.abs(r).toFixed(1)}%` : "was unchanged";
 }
 
-/** A slot change, one decimal, true minus: "+2.4" · "−5.6" · "0.0". A change
- *  inside the flat band that one decimal would round up to the band's edge
- *  prints two (0.976 → "+0.97", never "+1.0" beside "moved less than 1 slot"). */
+/**
+ * A slot change, true minus: "+2.4" · "−5.6" · "+0.05" · "0.0". Every change
+ * the board prints is the difference of its two levels as printed
+ * (amazonTerms.floorChange), so it ends where they end: printed exactly, with
+ * the fewest decimals (at least one) that hold it — "+0.05" beside "≥0.05",
+ * "−0.25" between "≥0.05" and "≥0.3". On that grid a change inside the flat
+ * band can never print as the band's edge ("+1.0" beside "moved less than 1
+ * slot"). A figure off every grid of up to three decimals is cut toward zero at
+ * one, so it never prints more movement than it holds.
+ */
 export function slots(delta: number): string {
   const abs = Math.abs(delta);
-  let s = abs.toFixed(1);
-  if (abs < FLAT_SLOTS && Number(s) >= FLAT_SLOTS) s = (Math.floor(abs * 100) / 100).toFixed(2);
+  let d = 1;
+  while (d <= 3 && Math.abs(abs * 10 ** d - Math.round(abs * 10 ** d)) > 1e-6) d++;
+  const s = d <= 3 ? abs.toFixed(d) : (Math.floor(abs * 10) / 10).toFixed(1);
   if (Number(s) === 0) return "0.0";
   return `${delta > 0 ? "+" : "−"}${s}`;
 }
@@ -161,7 +169,7 @@ export function breadthLine(d: DemandRead | null): string | null {
 
 // ─── Shelf (Amazon K-brand slots) ───────────────────────────────────────────
 
-export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only); flat when it moved less than ${FLAT_SLOTS} slot either way. Shown where each window has at least ${WINDOW_OK_DAYS} days read, the list was not reshuffled between them (more than ${TAXONOMY_BREAK_CHURN * 100}% of its listings turned over in one or two markets alone, or in Japan; a market-wide turnover is labelled, never excluded), and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`;
+export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only), each as printed (rounded down); flat when it moved less than ${FLAT_SLOTS} slot either way. Shown where each window has at least ${WINDOW_OK_DAYS} days read, the list was not reshuffled between them (more than ${TAXONOMY_BREAK_CHURN * 100}% of its listings turned over in one or two markets alone, or in Japan; a market-wide turnover is labelled, never excluded), and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`;
 
 /**
  * Release 2: who holds the most attributed K-brand slots, market by market —
@@ -282,7 +290,7 @@ export function brandsText(b: BrandsRead, turnovers: TurnoverLabel = NO_TURNOVER
 function brandsTextCore(b: BrandsRead): ReadsAs | null {
   if (b.baseline) return null;
   // Framing point 5: the tile's counts (listings climbing, falling, new, dropped; New or returning) are K counts, so floors — said here as on the Shelf tile, Today and Movement.
-  const limit = `Day over day on one Amazon list, the markets read on both days of the pair. "Moved most" is the Shelf lede's order — rank moves plus 12 per listing in or out — a sort, not a score. ${MOVE_CAVEAT} Counts are floors: ${FLOOR_REASONS}.`;
+  const limit = `Day over day on one Amazon list, the markets read on both days of the pair. "Moved most" is the Shelf lede's order\u00a0— rank moves plus 12 per listing in or out\u00a0— a sort, not a score. ${MOVE_CAVEAT} Counts are floors: ${FLOOR_REASONS}.`;
   const between = b.priorDate && b.latestDate ? `between ${dayMonthLabel(b.priorDate)} and ${dayMonthLabel(b.latestDate)}` : "between the last two reads";
   if (!b.lede) return { text: `No K-brand moved ${between}.`, limit };
   let text = `${b.lede.top.brand} moved most ${between}: ${describeMovement(b.lede.top)}.`;

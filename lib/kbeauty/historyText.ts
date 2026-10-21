@@ -1,5 +1,5 @@
 import { andList } from "./companiesView";
-import { atLeast, SLOT_CHANGE_CAVEAT } from "./amazonTerms";
+import { atLeast, floorSentence, SLOT_CHANGE_CAVEAT } from "./amazonTerms";
 import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, type BackdropDay, type MarketCalendar, type MarketEvent, type MarketPresence, type OwnerHistory, type TurnoverLabel, type WindowComparison } from "./history";
 import { MARKET_LABEL, marketInProse } from "./marketplaces";
 import { SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
@@ -91,6 +91,17 @@ export function moveLine(m: MarketPresence): string | null {
   return `${where(m)}: ${atLeast(c.slotsPrior ?? 0)} → ${atLeast(c.slotsLast ?? 0)} slots a day (medians), the 7 reads before vs the last 7${when ? ` (${when})` : ""}${best}`;
 }
 
+/**
+ * The owner card's floor sentence: its slot and titled-listing counts print
+ * with ≥; its days present (the Present stat, the market-days in Shows) and
+ * top-10 listing-days print bare, and are floors as well. Its reasons are the
+ * card's own, as before.
+ */
+export const OWNER_CARD_FLOORS = floorSentence(["slot", "listing"], {
+  days: ["days present", "top-10 listing-days"],
+  reasons: "untitled slots and titles the matcher misses are not counted",
+});
+
 /** `readTime` is when the node is read each day (`readTimeOf` in nodes.ts):
  *  Japan's Makeup ladder is read at 07:20 KST, the others at 07:00. */
 export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 KST"): OwnerRead {
@@ -111,9 +122,11 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
     `${titled}, ${durable} durable (${DURABLE_LABEL}), best rank #${best} (${bestWhere}).`;
 
   // The agreed framing (amazonTerms): a rank is Amazon's relative ranking, read once a day; a read is a snapshot, many reads a track record — neither is sales.
+  // The track record by the card's own figures: its Present stat (days present) and its "top-10 listing-days", never "top-10 days".
+  // The floor sentence names what the card prints with ≥ (slots, titled listings), then its day counts, floors too though bare (amazonTerms.floorSentence).
   const channel =
     `Revenue, units or growth. A rank is Amazon's own relative ranking in one category on one marketplace (Amazon ${nodeLabel}), recalculated about hourly from sales and read here once a day at ${readTime}: ` +
-    `each read is a snapshot, and days present and top-10 days are a track record, still not sales. Every slot and listing count is a floor (≥): untitled slots and titles the matcher misses are not counted. ` +
+    `each read is a snapshot, and days present and top-10 listing-days are a track record, still not sales. ${OWNER_CARD_FLOORS} ` +
     // Point 2: the Watch line reads a change in slots (the 7 vs 7), so the card says what one can come from.
     SLOT_CHANGE_CAVEAT;
   // `via` is named wherever a ticker or a filing belongs to an ANCESTOR rather

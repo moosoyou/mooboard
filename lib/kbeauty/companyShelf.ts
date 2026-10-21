@@ -1,3 +1,4 @@
+import { floorChange } from "./amazonTerms";
 import { BARE_TOLERANCE, DEPTH, DURABLE_RESIDENCY, TOP_BAND, TRANSIENT_RESIDENCY, spansTurnover, type ShelfHistory, type TurnoverLabel } from "./history";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKETS } from "./marketplaces";
@@ -267,7 +268,8 @@ function lane(h: ShelfHistory, market: string, ticker: string, windowDays: numbe
   } else if (Math.abs(meanBare(win) - meanBare(pri)) >= BARE_TOLERANCE) {
     change = withheld("bare", `untitled slots ${meanBare(pri).toFixed(1)} → ${meanBare(win).toFixed(1)} a day, so the floor moved on its own`, true);
   } else {
-    const delta = meanSlots! - prior.meanSlots!;
+    // The difference of the two levels as printed (amazonTerms.floorChange): "≥0.05" beside "+0.05", never "+0.1".
+    const delta = floorChange(meanSlots!, prior.meanSlots!);
     change = {
       delta,
       sharePp: share != null && prior.share != null ? (share - prior.share) * 100 : null,

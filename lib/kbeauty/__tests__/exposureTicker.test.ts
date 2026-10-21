@@ -88,7 +88,9 @@ describe("History › Who holds and the Overview's top owner name a parent's tic
     const out = html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
     expect(out).toContain("Who holds the K-beauty shelf");
     expect(out).not.toMatch(/first seen|First seen/);
-    expect(out).toContain("the median K-brands, owners and owners you can buy on a read day and the owner with the most attributed K-brand slots. Every K-brand, owner, slot and listing count is a floor (≥).");
+    // Without the incumbency column the view prints no listing count, so its floor sentence names none.
+    expect(out).toContain("the median K-brands, owners and owners you can buy on a read day and the owner with the most attributed K-brand slots. Every K-brand, owner and slot count is a floor (≥).");
+    expect(out).not.toMatch(/listing count/);
     expect(out).toContain("Who holds the K-beauty shelf, per market: counts, top owner and its share and change ");
   });
 

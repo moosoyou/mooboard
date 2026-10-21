@@ -9,7 +9,7 @@ import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN } from "./shelfConcentration";
 import { READ_COVERAGE_WARN } from "./signal";
 import { MARKETS, MARKET_LABEL, marketInProse } from "./marketplaces";
 import { normalizeAlias } from "./attribution";
-import { K_BRAND_DEFINITION, LISTING_DEFINITION, RANK_DEFINITION, RATINGS_DEFINITION, SHELF_HISTORY, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION } from "./amazonTerms";
+import { FLOOR_ROUNDING, K_BRAND_DEFINITION, LISTING_DEFINITION, RANK_DEFINITION, RATINGS_DEFINITION, SHELF_HISTORY, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION } from "./amazonTerms";
 import { TURNOVER_RULE_CLAUSE } from "./historyText";
 import { BATCH_SCHEDULE, NODES } from "./nodes";
 import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2Ranking";
@@ -563,7 +563,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     measures:
       `The order of Amazon's Best Sellers top 100 on ${NODES.length} lists, read in ${SHELF_LANES} lanes (a lane is one market on one list): ${ladderSentence()}. ` +
       "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it. " +
-      K_BRAND_DEFINITION,
+      `${K_BRAND_DEFINITION} ${FLOOR_ROUNDING}`,
     cadence:
       `Read once a day at ${readTimesSentence()}; the board's reads are cached for 15 minutes, and a copy up to an hour older may be shown while it refreshes. ` +
       `History reads a window of the last ${SHELF_HISTORY_WINDOW_DAYS} calendar days of banked reads. A day that failed to read is a gap — never filled in.`,
@@ -579,7 +579,9 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       RATINGS_DEFINITION,
       "Only Amazon is read. Olive Young, duty-free and China are not, so a company absent from a list may simply sell elsewhere — each company's channel materiality is a declared judgement, shown on its profile.",
       // Cadence says what a failed day is ("a gap — never filled in"): pointed to, not said twice.
-      "Amazon sometimes answers the collector with its automated-access check, or with a short or empty page — most often in Japan, often in France and Germany, and lately in the UK too (the gaps under Cadence and lag).",
+      // The UK clause is dated, as the 8 Oct finding beside it is: "lately" had nothing to be read against. Beauty, the
+      // 30 days 22 Sep–21 Oct 2026: the UK read on 22 (all 16 to 7 Oct, then 6 of 14), Germany 22, France 20, Japan 13.
+      "Amazon sometimes answers the collector with its automated-access check, or with a short or empty page — most often in Japan, often in France and Germany, and in the UK too, read on 22 of the 30 days to 21 Oct 2026 (the gaps under Cadence and lag).",
       ...MARKET_WIDE_TURNOVER_RULE,
       TURNOVER_8_OCT_FINDING,
     ],

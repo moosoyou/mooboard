@@ -90,7 +90,8 @@ describe("R2.1 On Amazon · last 30 days", () => {
       "On Amazon US · Beauty, APR Corp held 42% of attributed K-brand slot-days over the last 30 days, across ≥3 listings of ≥2 brands (1 durable); its top listing was ≤52% of its rank-weighted slot-days.",
     );
     expect(r.limit).toBe(COMPANY_SHELF_LIMIT);
-    expect(r.limit).toContain("Every slot and listing count is a floor: untitled slots, brands outside the board's map and titles the matcher misses are not counted.");
+    // The floor sentence names the brand count it prints with ≥ ("of ≥2 brands"), and its top-10 days, floors too though bare (amazonTerms.floorSentence).
+    expect(r.limit).toContain("Every slot, listing and brand count is a floor\u00a0(≥): untitled slots, brands outside the board's map and titles the matcher misses are not counted. Top-10 days are floors for the same reasons, printed without\u00a0≥.");
     // Framing point 2 in the board's one wording (amazonTerms), ending on what a change does not show.
     expect(r.limit).toContain(
       "read once a day — Amazon's own relative ranking; slots are listings, not units, revenue or market share. A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",

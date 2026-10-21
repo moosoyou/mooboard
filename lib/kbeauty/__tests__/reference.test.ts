@@ -413,7 +413,7 @@ describe("About the data", () => {
     // The 14-banked-day rule is stated once, among what the board leaves out; the gaps limit points to Cadence for what a gap is, not said twice.
     expect(amazon.leavesOut.join(" ")).toContain(`fewer than ${MIN_HISTORY_DAYS} banked days is not offered in History`);
     expect(amazon.limits.join(" ")).not.toContain(`${MIN_HISTORY_DAYS} banked days`);
-    expect(amazon.limits).toContain("Amazon sometimes answers the collector with its automated-access check, or with a short or empty page — most often in Japan, often in France and Germany, and lately in the UK too (the gaps under Cadence and lag).");
+    expect(amazon.limits).toContain("Amazon sometimes answers the collector with its automated-access check, or with a short or empty page — most often in Japan, often in France and Germany, and in the UK too, read on 22 of the 30 days to 21 Oct 2026 (the gaps under Cadence and lag).");
     expect(amazon.cadence).toContain("A day that failed to read is a gap — never filled in.");
     expect([amazon.cadence, ...amazon.limits].join(" ")).not.toMatch(/Those days are gaps/);
     // No market as a bare code in the entry's prose: "US, UK, DE", "JP is never", "in JP".
@@ -1649,7 +1649,9 @@ describe("About the data — the audit's wording", () => {
   it("names every market Amazon refuses often, not Japan alone", () => {
     const limit = entry("amazon").limits.find((l) => l.includes("automated-access check"))!;
     // The UK too: in the 30 days to 21 Oct it was read on 22 of 30 days on Beauty, as Germany was (France 20, Japan 13, the US and Spain 30).
-    expect(limit).toContain("most often in Japan, often in France and Germany, and lately in the UK too");
+    // Dated, as the 8 Oct finding beside it is: "lately" had nothing to be read against and would go stale unseen.
+    expect(limit).toContain("most often in Japan, often in France and Germany, and in the UK too, read on 22 of the 30 days to 21 Oct 2026");
+    expect(limit).not.toMatch(/\blately\b/);
     expect(limit).not.toMatch(/^Amazon Japan often/);
   });
 
@@ -1764,8 +1766,11 @@ describe("the Amazon entry's live lines read every ladder", () => {
 
 // ─── The agreed Amazon framing (owner, 21 Oct 2026) ─────────────────────────
 
-import { FLOOR_REASONS, K_BRAND_DEFINITION, K_BRAND_SHORT, LISTING_DEFINITION, MOVE_CAVEAT, MOVE_SHORT, RANK_DEFINITION, RANK_SHORT, RATINGS_DEFINITION, RATINGS_TITLE, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, atLeast, floorTo, partOfFloor, snapshotLine } from "../amazonTerms";
-import { TURNOVER_CARD_NOTE, TURNOVER_RULE, TURNOVER_RULE_CLAUSE, turnoversWithin } from "../historyText";
+import { FLOOR_REASONS, FLOOR_ROUNDING, K_BRAND_DEFINITION, K_BRAND_SHORT, LISTING_DEFINITION, MOVE_CAVEAT, MOVE_SHORT, RANK_DEFINITION, RANK_SHORT, RATINGS_DEFINITION, RATINGS_TITLE, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, atLeast, floorChange, floorDigits, floorSentence, floorTo, floorValue, partOfFloor, snapshotLine } from "../amazonTerms";
+import { OWNER_CARD_FLOORS, TURNOVER_CARD_NOTE, TURNOVER_RULE, TURNOVER_RULE_CLAUSE, turnoversWithin } from "../historyText";
+import { shelfDirection } from "../overview";
+import { slotChange } from "../overviewText";
+import { COMPANY_SHELF_FLOORS, COMPANY_SHELF_LIMIT } from "../signalsText";
 
 describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
   const amazon = ABOUT_THE_DATA.find((s) => s.id === "amazon")!;
@@ -1802,7 +1807,12 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
     expect(rael.revenueNote).toContain("Founded 2017 in Los Angeles");
     // One colon per sentence: the floor's reasons, then why the matcher can miss, as its own sentence.
     for (const sentence of K_BRAND_DEFINITION.split(/(?<=\.) /)) expect(sentence.split(":").length - 1).toBeLessThanOrEqual(1);
-    expect(amazon.measures.endsWith(K_BRAND_DEFINITION)).toBe(true);
+    expect(amazon.measures.endsWith(`${K_BRAND_DEFINITION} ${FLOOR_ROUNDING}`)).toBe(true);
+    // How a decimal floor and a change between two are printed, said once, after the definition.
+    expect(FLOOR_ROUNDING).toBe(
+      "A decimal floor is rounded down, to its first non-zero decimal when under 0.1 (≥0.05), and a change in slots is the difference of its two levels as printed, so a change never disagrees with the levels beside it.",
+    );
+    expect(amazonText.split("difference of its two levels as printed").length - 1).toBe(1);
     // Why the matcher can miss is said once, in Measures: no separate Limits item repeats it.
     expect(amazonText.split("worse than none").length - 1).toBe(1);
     // Dr.Jart+ is in the map, under The Estée Lauder Companies, whose note records Have & Be Co. wholly owned: the example is a fact of the map.
@@ -1897,11 +1907,82 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
     expect(MOVE_CAVEAT).toBe("A rank is Amazon's own relative ranking, recalculated about hourly from sales and read here once a day: a climb can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.");
     expect(FLOOR_REASONS).toBe("untitled slots, brands outside the board's map and titles the matcher misses are not counted");
     expect(RATINGS_TITLE).toBe("Amazon's star rating and global ratings count for this listing's variation family, as this store shows them; they can differ by store — never this market's sales");
-    expect(snapshotLine("07:00 KST")).toBe("One read a day at 07:00 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (days present, top-10 days) is in Shelf · History.");
+    // History prints days present and top-10 LISTING-days, never "top-10 days": Today points at the figures History shows.
+    expect(snapshotLine("07:00 KST")).toBe("One read a day at 07:00 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (days present, top-10 listing-days) is in Shelf · History.");
     for (const t of [RANK_SHORT, SLOT_CHANGE_CAVEAT, MOVE_CAVEAT, RATINGS_TITLE]) expect(t).not.toMatch(/unit sales|velocity|\bdemand\b|best-sell/i);
     expect([atLeast(12), atLeast(0), atLeast(16.04, 1)]).toEqual(["≥12", "0", "≥16.0"]);
     // A decimal floor rounds DOWN: half-up printed the 8–14 Oct mean 35.2857 as "≥35.3", more than the reads hold.
-    expect([atLeast(247 / 7, 1), atLeast(43.5714, 1), atLeast(16.75, 1), atLeast(35.3, 1), atLeast(1.15, 2), atLeast(0.04, 1)]).toEqual(["≥35.2", "≥43.5", "≥16.7", "≥35.3", "≥1.15", "≥0.0"]);
+    // A value above zero that one decimal rounds down to 0 prints to its first non-zero decimal, still rounded down: never "≥0.0" beside a slot that was read.
+    expect([atLeast(247 / 7, 1), atLeast(43.5714, 1), atLeast(16.75, 1), atLeast(35.3, 1), atLeast(1.15, 2), atLeast(0.04, 1)]).toEqual(["≥35.2", "≥43.5", "≥16.7", "≥35.3", "≥1.15", "≥0.04"]);
+  });
+
+  it("prints a positive floor under 0.1 to its first non-zero decimal, rounded down — never \"≥0.0\" — and zero as before", () => {
+    // d'Alba Global, On Amazon, France · Beauty: 1 slot-day over 20 reads is 0.05 a day.
+    expect([atLeast(1 / 20, 1), atLeast(0.05, 1), atLeast(0.004, 1), atLeast(0.0999, 1), atLeast(1 / 30, 1), atLeast(0.0049, 2), atLeast(0.1, 1)]).toEqual(["≥0.05", "≥0.05", "≥0.004", "≥0.09", "≥0.03", "≥0.004", "≥0.1"]);
+    // Exactly zero keeps today's form: "0.0" with digits, "0" without.
+    expect([atLeast(0, 1), atLeast(0), atLeast(0, 2)]).toEqual(["0.0", "0", "0.00"]);
+    for (const n of [0.05, 0.004, 0.0999, 1 / 30, 1 / 7, 2.7, 35.2857]) {
+      expect(atLeast(n, 1)).not.toBe("≥0.0");
+      expect(floorValue(n, 1)).toBeLessThanOrEqual(n);
+      expect(floorValue(n, 1)).toBeGreaterThan(0);
+      expect(atLeast(n, 1)).toBe(`≥${floorValue(n, 1).toFixed(floorDigits(n, 1))}`);
+    }
+    expect([floorDigits(0.05, 1), floorDigits(0.004, 1), floorDigits(0, 1), floorDigits(2.7, 1)]).toEqual([2, 3, 1, 1]);
+  });
+
+  it("prints every slot change as the difference of its two levels as printed, so a row's change and levels cannot disagree", () => {
+    // Two levels printed side by side (the Overview's tooltips): "≥35.2 a day against ≥33.9" reads +1.3, never the raw +1.2.
+    expect(floorChange(35.21, 33.99)).toBe(1.3);
+    expect(slotChange(floorChange(35.21, 33.99))).toBe("+1.3");
+    // d'Alba Global, France · Beauty: "≥0.05" beside "flat (+0.05)" — the raw 0.05 rounded half-up printed "+0.1", a rise larger than its level.
+    expect(floorChange(1 / 20, 0)).toBe(0.05);
+    expect(slotChange(floorChange(1 / 20, 0))).toBe("flat (+0.05)");
+    // Levels of different precision: "≥0.05" against "≥0.3" is −0.25; "≥0.1" against "≥0.3" is −0.2 (US · Beauty, 0.17 against 0.33 a day).
+    expect([floorChange(0.05, 1 / 3), floorChange(1 / 6, 1 / 3), floorChange(2.5, 0.06)]).toEqual([-0.25, -0.2, 2.44]);
+    expect([slotChange(-0.25), slotChange(-0.2), slotChange(2.44)]).toEqual(["flat (−0.25)", "flat (−0.2)", "+2.44"]);
+    // The flat band is read from the printed change: 35.20 against 34.22 (raw +0.98) prints "≥35.2" and "≥34.2", so the change is +1.0, up — band, tone and figure agree.
+    expect(floorChange(35.2, 34.22)).toBe(1);
+    expect([shelfDirection(floorChange(35.2, 34.22)), slotChange(floorChange(35.2, 34.22))]).toEqual(["up", "+1.0"]);
+    expect([shelfDirection(floorChange(35.29, 34.3)), slotChange(floorChange(35.29, 34.3))]).toEqual(["flat", "flat (+0.9)"]);
+    // Every pair: the printed change is the printed level minus the printed level, exactly; a rise never exceeds its level.
+    const level = (n: number) => Number(atLeast(n, 1).replace("≥", ""));
+    const printed = (s: string) => Number(s.replace(/^flat \((.*)\)$/, "$1").replace("−", "-"));
+    const xs = [0, 0.004, 0.05, 1 / 30, 1 / 7, 0.98, 1, 2.1333, 2.8333, 19 / 7, 23.06, 23.14, 33.99, 35.21, 35.2857];
+    for (const a of xs) {
+      for (const b of xs) {
+        const c = floorChange(a, b);
+        expect(printed(slotChange(c)), `${a} vs ${b}`).toBeCloseTo(level(a) - level(b), 9);
+        if (c > 0) expect(c).toBeLessThanOrEqual(level(a));
+        expect(Math.abs(c) < 1, `${a} vs ${b}`).toBe(slotChange(c).startsWith("flat"));
+      }
+    }
+  });
+
+  it("holds a ticker and a date to the word before them, so neither sits alone on a line at 320", () => {
+    const aph = KBEAUTY_COMPANIES.find((c) => c.id === "amorepacific-holdings")!;
+    expect(aph.channelNote).toContain("so their slots count for\u00a0002790.KS.");
+    const loc = KBEAUTY_COMPANIES.find((c) => c.ipoStatus?.includes("taken private"))!;
+    expect(loc.ipoStatus).toBe("delisted — taken private\u00a02024-10");
+  });
+
+  it("builds every view's floor sentence from one helper, naming exactly the counts it prints with ≥ and the day counts it prints bare", () => {
+    expect(floorSentence(["K-brand", "owner", "slot", "listing"])).toBe("Every K-brand, owner, slot and listing count is a floor\u00a0(≥).");
+    expect(floorSentence(["K-brand", "owner", "slot"])).toBe("Every K-brand, owner and slot count is a floor\u00a0(≥).");
+    // Days present (and top-10 days) are floors too — undercounted by matcher misses and never-titled slots — said wherever a view prints them.
+    expect(OWNER_CARD_FLOORS).toBe(
+      "Every slot and listing count is a floor\u00a0(≥): untitled slots and titles the matcher misses are not counted. Days present and top-10 listing-days are floors for the same reasons, printed without\u00a0≥.",
+    );
+    // On Amazon prints brand counts with ≥ ("≥3 listings of ≥2 brands"), and its top-10 days bare.
+    expect(COMPANY_SHELF_FLOORS).toBe(
+      "Every slot, listing and brand count is a floor\u00a0(≥): untitled slots, brands outside the board's map and titles the matcher misses are not counted. Top-10 days are floors for the same reasons, printed without\u00a0≥.",
+    );
+    expect(COMPANY_SHELF_LIMIT.endsWith(COMPANY_SHELF_FLOORS)).toBe(true);
+    // No view writes its own floor sentence: each takes it from the helper.
+    expect(read("lib/kbeauty/historyText.ts")).toContain("${OWNER_CARD_FLOORS}");
+    expect(read("components/kbeauty/ShelfConcentration.tsx")).toContain("{whoHoldsFloors(incumbency)}");
+    for (const f of ["lib/kbeauty/historyText.ts", "lib/kbeauty/signalsText.ts", "components/kbeauty/ShelfConcentration.tsx"]) {
+      expect(read(f), f).not.toMatch(/Every [a-zA-Z-]+(, [a-zA-Z-]+)*( and [a-zA-Z-]+)? count is a floor(\s\(≥\))?[:.]/);
+    }
   });
 
   it("dates the map change that added BIOHEAL BOH's Japanese name and reworded the notes that read a slot as demand, sales or revenue", () => {
@@ -1947,7 +2028,7 @@ describe("the board's face carries the same framing (21 Oct 2026)", () => {
     // Who holds prints every count as a floor (its header says so), the charted part too; all of them is the whole.
     expect(C("ShelfConcentration.tsx")).toContain("{partOfFloor(i.charted, i.of, { floorPart: true })}");
     // Named counts: the days read beside them ("2 of 7 days read") are exact, not floors.
-    expect(C("ShelfConcentration.tsx")).toContain("Every K-brand, owner, slot and listing count is a floor (≥).");
+    expect(C("ShelfConcentration.tsx")).toContain('floorSentence(incumbency ? ["K-brand", "owner", "slot", "listing"] : ["K-brand", "owner", "slot"])');
     expect(C("ShelfConcentration.tsx")).not.toContain("Every count is a floor");
     expect(C("ShelfHistoryPanel.tsx")).toContain("/ {atLeast(mk.listingCount)}");
     expect(C("ShelfHistoryPanel.tsx")).toContain('{partOfFloor(durable, listings, { sep: " / " })}');

@@ -416,7 +416,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelNote:
       "A holding company: most of its revenue is that of Amorepacific Corp, the operating company it consolidates, and " +
       "Amazon is judged a minor channel for that business, about half of whose revenue is booked in Korea. Its own brands " +
-      "here, such as Innisfree, sit in subsidiaries it consolidates, so their slots count for 002790.KS.",
+      "here, such as Innisfree, sit in subsidiaries it consolidates, so their slots count for\u00a0002790.KS.",
     brands: [
       { brand: "Innisfree", brandJa: "イニスフリー", brandKo: "이니스프리", stakePct: 90.4, consolidated: true, confidence: "verified" },
       {
@@ -1538,7 +1538,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     nameKo: "록시땅 그룹",
     nameEn: "L'Occitane Group",
     listed: false,
-    ipoStatus: "delisted — taken private 2024-10",
+    ipoStatus: "delisted — taken private\u00a02024-10",
     ipoState: "blocked",
     tier: "brand_owner",
     confidence: "verified",

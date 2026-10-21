@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS } from "../history";
 import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN, dayCounts, laneConcentration, shelfConcentration } from "../shelfConcentration";
 import { concentrationChangeTone, laneConcentrationText, ownerTone } from "../signalsText";
+import { floorChange } from "../amazonTerms";
 import { L, ledgerOf, type Place } from "./shelfFixtures";
 
 /**
@@ -144,7 +145,9 @@ describe("the 7-vs-7 change", () => {
   it("compares the top owner with its own prior 7 days", () => {
     const l = laneConcentration(H, "US");
     expect(l.prior!.slots).toBe(14);
-    expect(l.change.delta).toBeCloseTo(19 / 7 - 2, 12);
+    // The difference of the two levels as printed (amazonTerms.floorChange): "≥2.7" against "≥2.0" is 0.7, not the raw 0.714.
+    expect(l.change.delta).toBe(0.7);
+    expect(l.change.delta).toBe(floorChange(19 / 7, 2));
     expect(l.change.direction).toBe("flat");
     expect(concentrationChangeTone(l)).toBe("flat");
   });

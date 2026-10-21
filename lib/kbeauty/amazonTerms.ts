@@ -109,9 +109,13 @@ export const RATINGS_DEFINITION =
 /** Point 6, for the tooltip on a listing's rating. */
 export const RATINGS_TITLE = "Amazon's star rating and global ratings count for this listing's variation family, as this store shows them; they can differ by store — never this market's sales";
 
-/** Point 3, for a view of one read (Shelf · Today, the Overview's Shelf tile): `time` is the read time, "07:00 KST". */
+/**
+ * Point 3, for a view of one read (Shelf · Today, the Overview's Shelf tile): `time` is the read time, "07:00 KST".
+ * It names the track record by History's own figures: History prints days present and top-10 LISTING-days (a sum over
+ * listings, which can exceed the days read), never "top-10 days".
+ */
 export function snapshotLine(time: string): string {
-  return `One read a day at ${time}: a snapshot of a ranking Amazon recalculates about hourly. The track record (days present, top-10 days) is in Shelf · History.`;
+  return `One read a day at ${time}: a snapshot of a ranking Amazon recalculates about hourly. The track record (days present, top-10 listing-days) is in Shelf · History.`;
 }
 
 /**
@@ -123,9 +127,16 @@ export function snapshotLine(time: string): string {
  * holds (toFixed printed 35.2857 as "≥35.3"). The 1e-9 keeps a value that is
  * exactly on a step, which binary floating point can store a hair below it
  * (1.15 * 100 = 114.99999999999999), from dropping a step.
+ *
+ * A value above zero that `digits` would round down to 0 prints to its first
+ * non-zero decimal, still rounded down (`floorDigits`): "≥0.05", never "≥0.0"
+ * beside a slot that was read (d'Alba Global, France · Beauty: 1 slot-day over
+ * 20 reads).
  */
 export function atLeast(n: number, digits?: number): string {
-  const t = digits == null ? String(n) : floorTo(n, digits).toFixed(digits);
+  if (digits == null) return n > 0 ? `≥${n}` : String(n);
+  const d = floorDigits(n, digits);
+  const t = floorTo(n, d).toFixed(d);
   return n > 0 ? `≥${t}` : t;
 }
 
@@ -133,6 +144,73 @@ export function atLeast(n: number, digits?: number): string {
 export function floorTo(n: number, digits: number): number {
   const f = 10 ** digits;
   return Math.floor(n * f + 1e-9) / f;
+}
+
+/**
+ * The decimals `atLeast(n, digits)` prints: `digits` — or, for a value above
+ * zero that `digits` would round down to 0, as many as reach its first non-zero
+ * decimal (0.05 → 2, 0.004 → 3). Zero keeps `digits` ("0.0").
+ */
+export function floorDigits(n: number, digits: number): number {
+  let d = digits;
+  while (n > 0 && floorTo(n, d) === 0 && d < 15) d++;
+  return d;
+}
+
+/** The figure `atLeast(n, digits)` prints, as a number: 35.2857 → 35.2, 0.05 → 0.05. */
+export function floorValue(n: number, digits: number): number {
+  return floorTo(n, floorDigits(n, digits));
+}
+
+/**
+ * A change in slots between two levels, as the board prints it: the printed
+ * floor of `now` minus the printed floor of `then` (`floorValue`), exact on
+ * their decimal grid. So a change and its levels agree wherever they sit
+ * together — "≥35.2 a day against ≥33.9" reads "+1.3", never "+1.2" — and a
+ * rise is never larger than the level it rose to ("≥0.05" beside "+0.05", where
+ * the raw change rounded half-up printed "+0.1": d'Alba Global, France ·
+ * Beauty). Every slot change the board prints is this figure (the Overview's
+ * 30-day change and top owner, Who holds, On Amazon, Korea's share), and its
+ * flat band and tone are read from it, so they agree with it too.
+ */
+export function floorChange(now: number, then: number, digits = 1): number {
+  const f = 10 ** Math.max(floorDigits(now, digits), floorDigits(then, digits));
+  return (Math.round(floorValue(now, digits) * f) - Math.round(floorValue(then, digits) * f)) / f;
+}
+
+/** Said once, in the Reference (About the data › Amazon, after the K-brand definition): how a decimal floor and a change between two are printed. */
+export const FLOOR_ROUNDING =
+  "A decimal floor is rounded down, to its first non-zero decimal when under 0.1 (≥0.05), and a change in slots is the difference of its two levels as printed, so a change never disagrees with the levels beside it.";
+
+/** A count a view prints with ≥, by the name its floor sentence gives it. */
+export type FloorCount = "K-brand" | "owner" | "slot" | "listing" | "brand";
+
+/**
+ * A count of days a view prints for an owner or a company: a floor as well —
+ * a day on which its only listings sat in untitled slots, or carried titles the
+ * matcher missed, is not counted — but printed without ≥ ("84 / 84 days read").
+ * A single listing's days on the list are not among them: they are its ASIN's,
+ * whatever its title.
+ */
+export type FloorDays = "days present" | "top-10 days" | "top-10 listing-days";
+
+const joinAnd = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/**
+ * A view's floor sentence, built here for every view that prints one (Who
+ * holds, each owner card's Cannot say, On Amazon's limit) so their scopes
+ * cannot drift: it names exactly the counts the view prints with ≥, then the
+ * day counts it prints, which are floors too, printed bare:
+ * "Every slot, listing and brand count is a floor (≥): untitled slots, … are
+ * not counted. Top-10 days are floors for the same reasons, printed without ≥."
+ * The marks are held to the word before them by no-break spaces, so neither
+ * "(≥):" nor "≥." begins a line.
+ */
+export function floorSentence(counts: readonly FloorCount[], { days = [], reasons }: { days?: readonly FloorDays[]; reasons?: string } = {}): string {
+  const head = `Every ${joinAnd(counts)} count is a floor\u00a0(≥)${reasons ? `: ${reasons}` : ""}.`;
+  if (!days.length) return head;
+  const d = joinAnd(days);
+  return `${head} ${d.charAt(0).toUpperCase()}${d.slice(1)} are floors ${reasons ? "for the same reasons" : "too"}, printed without\u00a0≥.`;
 }
 
 /**

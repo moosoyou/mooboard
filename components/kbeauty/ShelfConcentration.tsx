@@ -5,7 +5,7 @@ import type { ShelfHistory } from "@/lib/kbeauty/history";
 import { spanText, turnoverSentence } from "@/lib/kbeauty/historyText";
 import { SHELF_WINDOW_DAYS } from "@/lib/kbeauty/overview";
 import { slotChange } from "@/lib/kbeauty/overviewText";
-import { atLeast, partOfFloor } from "@/lib/kbeauty/amazonTerms";
+import { atLeast, floorSentence, partOfFloor } from "@/lib/kbeauty/amazonTerms";
 import { INCUMBENCY_DAYS, shelfConcentration, type LaneConcentration } from "@/lib/kbeauty/shelfConcentration";
 import { SHELF_CONCENTRATION_LIMIT, concentrationChangeTone, laneConcentrationText, ownerTone } from "@/lib/kbeauty/signalsText";
 import { TICKER_CHIP } from "@/lib/kbeauty/signal";
@@ -15,6 +15,13 @@ import { ShareBar, TONE_TEXT } from "./SignalBits";
 
 /** "≥30 days ago", no-break spaces inside: the head wraps "First seen" / "≥30 days ago", never apart from its unit. */
 const INCUMBENCY_HEAD = `≥${INCUMBENCY_DAYS}\u00a0days\u00a0ago`;
+
+/**
+ * Who holds' floor sentence, naming exactly the counts it prints with ≥: K-brands, owners and slots always; listings
+ * only where the incumbency column (its one listing count) is drawn — without it, "listing" named a figure the view
+ * leaves out, as the incumbency clause did (Facial skin care, Oct 2026). It prints no count of days present.
+ */
+const whoHoldsFloors = (incumbency: boolean) => floorSentence(incumbency ? ["K-brand", "owner", "slot", "listing"] : ["K-brand", "owner", "slot"]);
 
 /**
  * Who holds the K-beauty shelf (Release 2, R2.3) — per market on the selected
@@ -54,7 +61,7 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
           {/* The incumbency clause only where its column is drawn: on a list no market has collected long enough for (Facial skin care, Oct 2026), it promised a figure the view leaves out. */}
           Per market on this list, over the reads in the 7 days to its newest read (dated, with the days read): the median K-brands, owners and owners you can buy on a read day
           {incumbency ? ", the " : " and the "}owner with the most attributed K-brand slots
-          {incumbency && <>, and how many of today’s K-brand listings were first seen {INCUMBENCY_DAYS} or more days earlier</>}. Every K-brand, owner, slot and listing count is a floor (≥).
+          {incumbency && <>, and how many of today’s K-brand listings were first seen {INCUMBENCY_DAYS} or more days earlier</>}. {whoHoldsFloors(incumbency)}
         </p>
       </header>
         <>

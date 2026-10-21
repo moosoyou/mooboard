@@ -4,6 +4,7 @@ import { QUARTER_METHOD_FROM } from "./companyRules";
 import type { EquityIndexResult } from "./equityIndex";
 import { BARE_TOLERANCE, NO_TURNOVER, WINDOW_OK_DAYS, coverageSpan, spansTurnover, type BackdropDay, type MarketCalendar, type MarketEvent, type OwnerHistory, type ShelfHistory, type TurnoverLabel } from "./history";
 import { MARKETS } from "./marketplaces";
+import { floorChange } from "./amazonTerms";
 import { ROOT_NODE_KEY, nodeByKey } from "./nodes";
 import { READ_COVERAGE_WARN, isTradable } from "./signal";
 import { brandMovements, poolablePair, shelfLede, type BrandMovement, type ShelfLede } from "./shelfLede";
@@ -138,7 +139,8 @@ function windowOf(days: BackdropDay[], from: string, to: string): ShelfWindow {
  */
 export function shelfChange(days: BackdropDay[], cal: Pick<MarketCalendar, "days" | "breaks">, since?: string): ShelfChange {
   const w = shelfWindows(days, cal, since, SHELF_LOOKBACK_DAYS);
-  return { delta: w.why ? null : w.now.k! - w.then.k!, why: w.why, detail: w.detail, caution: w.caution, now: w.now, then: w.then };
+  // The difference of the two levels as printed ("≥23.1 … against ≥23.0"), so the change, its band and its tooltip agree (amazonTerms.floorChange).
+  return { delta: w.why ? null : floorChange(w.now.k!, w.then.k!), why: w.why, detail: w.detail, caution: w.caution, now: w.now, then: w.then };
 }
 
 export interface ShelfWindowPair {
@@ -373,7 +375,8 @@ export function largestOwner(h: ShelfHistory): TopOwnerRead[] {
         },
       };
     }
-    const delta = now.meanSlots - then.meanSlots;
+    // The difference of the two printed levels, as every slot change is (amazonTerms.floorChange).
+    const delta = floorChange(now.meanSlots, then.meanSlots);
     return { market: m, label, now, tiedWith, then, turnovers, window, levelTurnovers, change: { delta, direction: shelfDirection(delta), why: null, detail: null, caution: false } };
   });
 }

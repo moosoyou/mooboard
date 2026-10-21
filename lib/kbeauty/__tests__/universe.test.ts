@@ -1044,7 +1044,7 @@ describe("channel materiality is declared, never inferred", () => {
     // The reason for "minor" first, worded as a judgement; the counting rule after it, a sentence of its own, so the
     // "a declared judgement" marker beside the note no longer sits on the rule alone.
     expect(h.channelNote).toBe(
-      "A holding company: most of its revenue is that of Amorepacific Corp, the operating company it consolidates, and Amazon is judged a minor channel for that business, about half of whose revenue is booked in Korea. Its own brands here, such as Innisfree, sit in subsidiaries it consolidates, so their slots count for 002790.KS.",
+      "A holding company: most of its revenue is that of Amorepacific Corp, the operating company it consolidates, and Amazon is judged a minor channel for that business, about half of whose revenue is booked in Korea. Its own brands here, such as Innisfree, sit in subsidiaries it consolidates, so their slots count for\u00a0002790.KS.",
     );
     // The same reason as the opco's own note gives for its "shelf minor".
     const opco = KBEAUTY_COMPANIES.find((c) => c.id === "amorepacific")!;

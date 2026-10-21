@@ -2,7 +2,7 @@ import { andList, stop, type ConcentrationRows } from "./companiesView";
 import type { CompanyKind } from "./companyDrivers";
 import { COMPANY_SHELF_NODES, largestLane, nodeShortLabel, type CompanyShelfRead, type LaneRead } from "./companyShelf";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
-import { FLOOR_REASONS, SLOT_CHANGE_CAVEAT, atLeast, partOfFloor } from "./amazonTerms";
+import { FLOOR_REASONS, SLOT_CHANGE_CAVEAT, atLeast, floorSentence, partOfFloor } from "./amazonTerms";
 import { INCUMBENCY_DAYS, type LaneConcentration } from "./shelfConcentration";
 import { formatPct, formatPp, formatTonnes, formatUsd } from "./tradeFormat";
 import { markText } from "./tradeNotes";
@@ -70,8 +70,17 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** "Beauty" and "Facial skin care": the ladders On Amazon reads, named — never "the Amazon ladders", as if Japan's Makeup ladder were among them. */
 const SHELF_LADDERS = COMPANY_SHELF_NODES.map(nodeShortLabel);
 
+/**
+ * On Amazon's floor sentence: it prints slot, listing and brand counts with ≥
+ * ("≥3 listings of ≥2 brands", "≥0.05" a day, "≥4 (1)"), and the company's
+ * top-10 days bare — a floor too: a day its only top-10 listing was untitled or
+ * missed is not counted. The top listing's own days on the list ("on 12 of 20
+ * days read") are its ASIN's, not a floor (amazonTerms.FloorDays).
+ */
+export const COMPANY_SHELF_FLOORS = floorSentence(["slot", "listing", "brand"], { days: ["top-10 days"], reasons: FLOOR_REASONS });
+
 // Framing points 1, 2 and 5 (amazonTerms), clear of BANNED_WORDS. "The markets shown": a lane under MIN_HISTORY_DAYS (Japan's, for now) is left out of the table.
-export const COMPANY_SHELF_LIMIT = `Ranks in the Amazon Best Sellers top 100 on the ${andList(SHELF_LADDERS)} lists in the markets shown, read once a day — Amazon's own relative ranking; slots are listings, not units, revenue or market share. ${SLOT_CHANGE_CAVEAT} Every slot and listing count is a floor: ${FLOOR_REASONS}.`;
+export const COMPANY_SHELF_LIMIT = `Ranks in the Amazon Best Sellers top 100 on the ${andList(SHELF_LADDERS)} lists in the markets shown, read once a day — Amazon's own relative ranking; slots are listings, not units, revenue or market share. ${SLOT_CHANGE_CAVEAT} ${COMPANY_SHELF_FLOORS}`;
 
 export const NO_OWN_BRANDS = "No brands of its own; the board credits a listing to its brand's owner, not to its manufacturer or distributor.";
 

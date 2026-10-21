@@ -13,8 +13,12 @@ import {
   type SeriesDay,
 } from "../history";
 import { marketWideTurnover, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "../shelf";
-import { moveLine, ownerRead, shownMove, turnoverCards, turnoversWithin } from "../historyText";
-import { SLOT_CHANGE_CAVEAT } from "../amazonTerms";
+import { OWNER_CARD_FLOORS, moveLine, ownerRead, shownMove, turnoverCards, turnoversWithin } from "../historyText";
+import { SLOT_CHANGE_CAVEAT, snapshotLine } from "../amazonTerms";
+import fs from "node:fs";
+import path from "node:path";
+
+const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf8");
 
 /** A full 100-slot ladder. `titled(rank)` supplies titles; undefined = bare.
  *  `shift` slides the ASIN sequence, so a shift of N replaces N ASINs with
@@ -474,11 +478,28 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
   it("says on every card what a change in slots can come from (framing point 2): its Watch line reads the 7 vs 7", () => {
     const r = ownerRead(owner({ expression: "direct", ticker: "001040.KS", viaName: "CJ Corp" }), "Beauty · Top 100");
     // After the rank and floor sentences, before the ownership clause.
-    expect(r.cannot).toContain(`titles the matcher misses are not counted. ${SLOT_CHANGE_CAVEAT} Consolidated into 001040.KS via CJ Corp;`);
+    expect(r.cannot).toContain(`printed without\u00a0≥. ${SLOT_CHANGE_CAVEAT} Consolidated into 001040.KS via CJ Corp;`);
     expect(r.cannot.split("it does not show that K-brands sold more").length - 1).toBe(1);
-    // The floor is the slot and listing counts': the same card prints days read ("84 / 84 days read"), which are exact.
-    expect(r.cannot).toContain("Every slot and listing count is a floor (≥): untitled slots and titles the matcher misses are not counted.");
+    // The floor sentence is amazonTerms' (floorSentence), naming what the card prints with ≥ — slots and titled listings — and
+    // then its day counts, printed bare and floors too: an owner's day with its listings untitled or missed is not counted.
+    // Days read ("84 / 84 days read") are exact and not named.
+    expect(r.cannot).toContain(`${OWNER_CARD_FLOORS} `);
+    expect(r.cannot).toContain(
+      "Every slot and listing count is a floor\u00a0(≥): untitled slots and titles the matcher misses are not counted. Days present and top-10 listing-days are floors for the same reasons, printed without\u00a0≥.",
+    );
     expect(r.cannot).not.toContain("Every count is a floor");
+    expect(r.cannot).not.toMatch(/days read are floors|days read (is|are) a floor/);
+  });
+
+  it("names the card's own figures as the track record: days present and top-10 listing-days, never \"top-10 days\"", () => {
+    const r = ownerRead(owner({ expression: "direct", ticker: "001040.KS", viaName: "CJ Corp" }), "Beauty · Top 100");
+    // The card's stat prints "243 top-10 listing-days" (a sum over listings, which can exceed the days read): its Cannot say names that figure.
+    expect(r.cannot).toContain("each read is a snapshot, and days present and top-10 listing-days are a track record, still not sales.");
+    expect(r.cannot).not.toMatch(/top-10 days/);
+    expect(read("components/kbeauty/ShelfHistoryPanel.tsx")).toContain("${mk.top10Days} top-10 listing-days");
+    // Shelf · Today points at History for the figures History prints, by the same names.
+    expect(snapshotLine("07:20 KST")).toBe("One read a day at 07:20 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (days present, top-10 listing-days) is in Shelf · History.");
+    expect(snapshotLine("07:00 KST")).not.toMatch(/top-10 days/);
   });
 
   it("names the ancestor a consolidating ticker belongs to", () => {

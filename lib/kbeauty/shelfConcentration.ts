@@ -1,3 +1,4 @@
+import { floorChange } from "./amazonTerms";
 import { WINDOW_OK_DAYS, coverageSpan, spansTurnover, type ShelfHistory, type TurnoverLabel } from "./history";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKETS } from "./marketplaces";
@@ -179,7 +180,8 @@ export function laneConcentration(h: ShelfHistory, market: string): LaneConcentr
     const thenK = days.filter((d) => d.date >= w.then.from && d.date <= w.then.to).reduce((a, d) => a + d.k, 0);
     const pMean = prior?.meanSlots ?? 0;
     const pShare = prior?.share ?? (thenK > 0 ? 0 : null);
-    const delta = top.meanSlots - pMean;
+    // The difference of the two levels as printed, as every slot change is (amazonTerms.floorChange).
+    const delta = floorChange(top.meanSlots, pMean);
     change = {
       delta,
       sharePp: top.share != null && pShare != null ? (top.share - pShare) * 100 : null,

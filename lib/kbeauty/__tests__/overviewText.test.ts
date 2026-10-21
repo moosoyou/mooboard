@@ -184,15 +184,22 @@ describe("formatting", () => {
   });
 
   it("prints a slot change with a true minus and no signed zero", () => {
-    expect(slots(2.44)).toBe("+2.4");
-    expect(slots(-5.62)).toBe("−5.6");
-    expect(slots(-0.04)).toBe("0.0");
+    // A change is the difference of two printed floors (amazonTerms.floorChange): printed exactly, as many decimals as it holds, at least one.
+    expect(slots(2.4)).toBe("+2.4");
+    expect(slots(-5.6)).toBe("−5.6");
     expect(slots(0)).toBe("0.0");
-    // Inside the flat band a change never prints as the band's edge (UK, 8 Oct 2026: 0.976).
-    expect(slots(0.976)).toBe("+0.97");
-    expect(slots(-0.996)).toBe("−0.99");
-    expect(slots(0.94)).toBe("+0.9");
-    expect(slots(1.04)).toBe("+1.0");
+    expect(slots(1)).toBe("+1.0");
+    expect(slots(0.9)).toBe("+0.9");
+    // A floor under 0.1 prints to its first non-zero decimal ("≥0.05"), so a change against it ends there too.
+    expect(slots(0.05)).toBe("+0.05");
+    expect(slots(-0.25)).toBe("−0.25");
+    expect(slots(0.004)).toBe("+0.004");
+    // Floating point's own noise is not a decimal: 64/30 − 85/30 is −0.7.
+    expect(slots(64 / 30 - 85 / 30)).toBe("−0.7");
+    // A figure off every grid of up to three decimals is cut toward zero at one: never more movement than it holds, never the flat band's edge.
+    expect(slots(0.97651)).toBe("+0.9");
+    expect(slots(-0.99651)).toBe("−0.9");
+    expect(slots(0.00049)).toBe("0.0");
   });
 });
 
@@ -307,7 +314,9 @@ describe("the Brands tile's sentence", () => {
   it("names who moved most between the header pair's dates, who entered and the largest climb", () => {
     const r = brandsText(brands())!;
     expect(r.text).toBe("medicube moved most between 30 Sep and 1 Oct: +1 listing · 2 climbing · 1 falling across 2 markets. New or returning listings: Biodance (2). Largest single climb: medicube, up 55 ranks.");
-    expect(r.limit).toContain('"Moved most" is the Shelf lede\'s order — rank moves plus 12 per listing in or out — a sort, not a score.');
+    // A dash never begins a line: each is held to the word before it (at 390 "— rank moves" began one).
+    expect(r.limit).toContain('"Moved most" is the Shelf lede\'s order\u00a0— rank moves plus 12 per listing in or out\u00a0— a sort, not a score.');
+    expect(r.limit).not.toMatch(/ —/);
     expect(r.limit).toContain("a climb can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.");
     expect(r.limit).toContain("the markets read on both days of the pair");
     // Its counts are K counts: floors, as every other Amazon tile says (framing point 5).
@@ -417,7 +426,7 @@ describe("the exports-and-shelf rows' words", () => {
     ({
       def: { key: "US", label: "United States", region: "US", amazon: ["US"] },
       exports: { key: "US", pct: 0.49, why: null, period: "2026-08", direction: "up" },
-      shelf: [cell("US", "US", -1.26, "2026-10-09")],
+      shelf: [cell("US", "US", -1.3, "2026-10-09")],
       ...over,
     }) as CrossRow;
 
@@ -434,7 +443,8 @@ describe("the exports-and-shelf rows' words", () => {
   it("names each market of a several-market row, and splits it where the markets' days differ", () => {
     const eu = row({
       def: { key: "EU27", label: "EU-27", region: "EU27", amazon: ["DE", "FR", "ES"] },
-      shelf: [cell("DE", "Germany", 1.1, "2026-10-08"), cell("FR", "France", 0.73, "2026-10-08"), cell("ES", "Spain", 0.51, "2026-10-09")],
+      // Deltas as the board computes them: differences of printed floors, on their one-decimal grid (amazonTerms.floorChange).
+      shelf: [cell("DE", "Germany", 1.1, "2026-10-08"), cell("FR", "France", 0.7, "2026-10-08"), cell("ES", "Spain", 0.5, "2026-10-09")],
     });
     expect(crossShelfFacts(eu)).toEqual([
       {
