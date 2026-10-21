@@ -341,7 +341,7 @@ describe("one market-wide turnover — every reading labelled, no number changed
 
   it("leaves the owner cards' Watch line unlabelled: their section says it once, over the same 7 vs 7 windows", () => {
     const apr = sale.owners.find((o) => o.id === "apr")!;
-    expect(ownerRead(apr, "Beauty").watch).toMatch(/Amazon Germany: ≥2 → ≥2 slots a day \(medians\), the last 7 reads vs the 7 before \(28 Sep – 4 Oct vs 5–11 Oct\), median best rank #3 → #3\./);
+    expect(ownerRead(apr, "Beauty").watch).toMatch(/Amazon Germany: ≥2 → ≥2 slots a day \(medians\), the 7 reads before vs the last 7 \(28 Sep – 4 Oct vs 5–11 Oct\), median best rank #3 → #3\./);
     expect(ownerRead(apr, "Beauty").watch).not.toMatch(/turnover/);
     expect(turnoverText(WEST.map((m) => ({ who: m, ...labels(sale).sevenSeven[m] })), undefined, ["the 7 vs 7 comparison", "the 7 vs 7 comparisons"])).toBe(
       "the 7 vs 7 comparisons span the market-wide turnover of 8 Oct",

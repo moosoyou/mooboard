@@ -483,9 +483,9 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
     const fr = { ...market, marketplace: "FR", listingCount: 7, transient: 4, slotDays: 30 };
     const es = { ...market, marketplace: "ES", listingCount: 9, transient: 8, slotDays: 10 };
     const two = ownerRead(owner({ expression: "direct", markets: { FR: fr, ES: es } }), "Beauty · Top 100");
-    expect(two.watch).toContain("Across 2 markets, 12 of ≥16 titled listings at ≤ 25% residency.");
+    expect(two.watch).toContain("Across 2 markets, 12 of ≥16 titled listings at ≤\u00a025% residency.");
     const one = ownerRead(owner({ expression: "direct", markets: { FR: fr } }), "Beauty · Top 100");
-    expect(one.watch).toContain("In Amazon France, 4 of ≥7 titled listings at ≤ 25% residency.");
+    expect(one.watch).toContain("In Amazon France, 4 of ≥7 titled listings at ≤\u00a025% residency.");
     // One rule in the card: the listings total is a floor (≥) wherever it prints, its parts bare.
     expect(one.shows).toMatch(/: ≥7 titled listings, \d+ durable \(/);
   });
@@ -494,12 +494,18 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
     // Mediheal on History (Beauty), 22 Oct: one titled listing in Amazon Japan, transient.
     const jp1 = { ...market, marketplace: "JP", listingCount: 1, transient: 1, slotDays: 3 };
     const single = ownerRead(owner({ expression: "direct", markets: { JP: jp1 } }), "Beauty · Top 100");
-    expect(single.watch).toContain("In Amazon Japan, its only titled listing is at ≤ 25% residency.");
-    expect(single.watch).not.toMatch(/1 of ≥1/);
+    // Worded from the floored count in Shows ("≥1 titled listing"): the one seen, never "its only" or "single visible".
+    expect(single.shows).toContain(": ≥1 titled listing, ");
+    expect(single.watch).toContain("In Amazon Japan, the one titled listing seen is at ≤\u00a025% residency.");
+    expect(single.watch).toContain("One titled listing seen in Amazon Japan.");
+    expect(single.watch).not.toMatch(/1 of ≥1|its only|single visible/);
     const fr = { ...market, marketplace: "FR", listingCount: 3, transient: 3, slotDays: 6 };
     const es = { ...market, marketplace: "ES", listingCount: 2, transient: 2, slotDays: 4 };
     const all = ownerRead(owner({ expression: "direct", markets: { FR: fr, ES: es } }), "Beauty · Top 100");
-    expect(all.watch).toContain("Across 2 markets, all ≥5 titled listings at ≤ 25% residency.");
+    expect(all.watch).toContain("Across 2 markets, all ≥5 titled listings at ≤\u00a025% residency.");
+    // "≥" and "≤" never end a line apart from their figure: a no-break space after each in the card's prose.
+    expect(all.shows).toContain("(≥\u00a075% residency and on the latest read day)");
+    expect(`${all.shows} ${all.watch}`).not.toMatch(/[≥≤] /);
   });
 });
 

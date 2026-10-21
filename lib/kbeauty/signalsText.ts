@@ -2,7 +2,7 @@ import { andList, stop, type ConcentrationRows } from "./companiesView";
 import type { CompanyKind } from "./companyDrivers";
 import { COMPANY_SHELF_NODES, largestLane, nodeShortLabel, type CompanyShelfRead, type LaneRead } from "./companyShelf";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
-import { FLOOR_REASONS, SLOT_CHANGE_CAVEAT, atLeast } from "./amazonTerms";
+import { FLOOR_REASONS, SLOT_CHANGE_CAVEAT, atLeast, partOfFloor } from "./amazonTerms";
 import { INCUMBENCY_DAYS, type LaneConcentration } from "./shelfConcentration";
 import { formatPct, formatPp, formatTonnes, formatUsd } from "./tradeFormat";
 import { markText } from "./tradeNotes";
@@ -278,7 +278,11 @@ export function laneConcentrationText(l: LaneConcentration): SignalText {
     (l.tiedWith.length
       ? `${andList([l.top.name, ...l.tiedWith.map((o) => o.name)])} tied for the most K-brand slots, ${atLeast(l.top.meanSlots, 1)} of ${atLeast(l.top.meanK, 1)} a day each (${pct0(l.top.share ?? 0)} each).`
       : `${l.top.name} held the most K-brand slots, ${atLeast(l.top.meanSlots, 1)} of ${atLeast(l.top.meanK, 1)} a day (${pct0(l.top.share ?? 0)}).`);
-  if (l.incumbency.state === "ok") text += ` ${l.incumbency.charted} of ${atLeast(l.incumbency.of)} listings on the latest read first charted ${INCUMBENCY_DAYS} or more days earlier.`;
+  // Charted listings are a floor like every count here ("≥12 of ≥18"), and all of them are the whole ("All ≥4"), never "4 of ≥4".
+  if (l.incumbency.state === "ok") {
+    const charted = partOfFloor(l.incumbency.charted, l.incumbency.of, { floorPart: true });
+    text += ` ${charted.charAt(0).toUpperCase()}${charted.slice(1)} listings on the latest read first charted ${INCUMBENCY_DAYS} or more days earlier.`;
+  }
   return { text, limit };
 }
 

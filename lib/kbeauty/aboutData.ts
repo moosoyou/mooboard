@@ -365,21 +365,46 @@ export function deniedNamesSentence(): string {
  * dashed rule marks it; which readings are labelled —
  * spanning it, or including days within TURNOVER_HORIZON_DAYS after it, pairs
  * of days too, never one read's snapshot — and that how long its effect lasts
- * is not inferred; what the reads to 21 Oct 2026 showed around 8 Oct, dated;
- * then Japan.
+ * is not inferred; then Japan. What the reads to 21 Oct 2026 showed around
+ * 8 Oct is a bullet of its own (TURNOVER_8_OCT_FINDING).
  */
 export const MARKET_WIDE_TURNOVER_RULE =
   `A market-wide turnover is a read on which at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}) each had more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the listings on the same previous read of a list leave its top 100 (the reads show the turnover, not its cause); each is dated on its own card in Shelf · History. ` +
-  `A turnover is labelled, never excluded: nothing is adjusted for it, it withholds nothing by itself, moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose two windows' mean untitled slots a day then differ by ${BARE_TOLERANCE} or more is blank). ` +
+  `A turnover is labelled, never excluded: nothing is adjusted for it, it withholds nothing by itself, moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings). ` +
   "A figure whose days span a turnover is read in two halves, before the turnover and from it: the strips and tenure ribbons in Shelf · History mark the day with a dashed rule, and the turnover's card gives each market's K-brand slots on the read before and on the day. " +
   "A figure in any Western market is labelled, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one (a figure whose first day is the turnover's says it starts on it, with no day before it; a comparison says that its earlier window opens on it), or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
   `A figure whose days all fall after the latest turnover is labelled too while they include a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, whether or not the lists have returned to their earlier levels: a change, a pair of days, or a 7- or 30-day level, never one read's snapshot; how long a turnover's effect lasts is not inferred. ` +
-  // Measured on the banked reads (scratchpad amz-compare, 21 Oct 2026): mean K-brand slots a read, 22 Sep–7 Oct → 8–14 Oct → 15–21 Oct —
-  // Beauty US 15.3 → 29.1 → 16.0, UK 11.0 → 26.8 → 13.5, DE 16.5 → 23.4 → 16.5, FR 17.1 → 25.0 → 16.3, ES 21.4 → 35.3 → 23.1;
-  // Facial skin care US 31.2 → 43.6 → 34.6, UK 31.3 → 39.8 → 33.3, DE 36.7 → 42.2 → 40.0, ES 33.9 → 43.0 → 37.6. France's Facial skin care list
-  // was read on 6 Oct and then 11 Oct, so the turnover did not count it (31.1 before, 31.5 from it). Dated, so it cannot drift as reads accumulate.
-  "In the reads to 21 Oct 2026, K-brand slots ran higher in the week from the turnover of 8 Oct than in the weeks before it, on every list and market the turnover counted (France was not read on 8 Oct on Facial skin care, so is not one of them), and fell back toward their earlier levels in the week after. " +
   `JP, whose Amazon store runs its own event calendar, is never counted toward one or labelled by one; a JP turnover past ${pctOf(TAXONOMY_BREAK_CHURN)} is a reshuffle (below).`;
+
+/**
+ * What the reads to 21 Oct 2026 showed around the 8 Oct turnover (framing
+ * point 4), dated so it cannot drift as reads accumulate, and said only where
+ * the comparison passes the gates the board applies to its own changes
+ * (AMAZON_LEAVES_OUT[0]: at least WINDOW_OK_DAYS days read in each window, no
+ * reshuffle between them, mean untitled slots a day within BARE_TOLERANCE).
+ * Measured on the banked reads (/api/kbeauty/history, 22 Oct 2026): mean
+ * K-brand slots a read, 22 Sep–7 Oct → 8–14 Oct → 15–21 Oct, [days read],
+ * (untitled slots a day) —
+ *   Beauty            US 15.3 → 29.1 → 16.0 [16/7/7] (4.4/2.9/2.4)
+ *                     UK 11.0 → 26.8 → 13.5 [16/4/2] (2.8/4.3/3.0)
+ *                     DE 16.5 → 23.4 → 16.5 [15/5/2] (2.1/1.8/6.0)
+ *                     FR 17.1 → 25.0 → 16.3 [15/2/3] (1.2/2.5/4.0)
+ *                     ES 21.4 → 35.3 → 23.1 [16/7/7] (3.8/1.0/2.1)
+ *   Facial skin care  US 31.2 → 43.6 → 34.6 [16/7/7] (6.9/6.0/5.9)
+ *                     UK 31.3 → 39.8 → 33.3 [16/5/3] (5.3/4.8/6.0)
+ *                     DE 36.7 → 42.2 → 40.0 [14/5/2] (5.1/6.0/5.0)
+ *                     ES 33.9 → 43.0 → 37.6 [15/7/7] (6.5/5.0/3.1)
+ * France's Facial skin care list was read on 6 Oct and then 11 Oct, so the
+ * turnover did not count it. "Lower again" compares the week after with the
+ * week from 8 Oct only: Spain's Facial skin care untitled slots differ by 3.4
+ * a day between 22 Sep–7 Oct and 15–21 Oct, so no return to an earlier level
+ * is claimed.
+ */
+export const TURNOVER_8_OCT_FINDING =
+  "In the reads to 21 Oct 2026, K-brand slots ran higher in the week from the turnover of 8 Oct than over 22 Sep–7 Oct in the US, the UK and Germany on both lists and in Spain on Facial skin care, " +
+  "and lower again in the week after (15–21 Oct) in the US and Spain on both lists, each read on all 7 days of both weeks. " +
+  "The rest is not compared, by the gates below: France's Beauty week from 8 Oct rests on 2 reads, Spain's Beauty untitled slots went from 3.8 a day to 1.0 between the two, and in the week after the UK, Germany and France were read on 2 or 3 days. " +
+  "France was not read on 8 Oct on Facial skin care, so the turnover did not count it there.";
 
 /** The Amazon and Shelf omissions, from the constants that decide them. */
 const AMAZON_LEAVES_OUT: string[] = [
@@ -531,15 +556,18 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     limits: [
       RANK_DEFINITION,
       SLOT_DEFINITION,
-      // "Untitled" is kept for a slot still without a title AFTER this borrowing (the Measures rule, the coverage line). The store hydrates every
-      // banked day from the CURRENT kb_asin cache, keyed (asin, marketplace) (shelfStore.supabase getHistory, getLatestPair), so a later read can title an earlier day's slot.
-      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive without a title (rank and ASIN only). Such a slot takes its title from any read of the same ASIN on the same marketplace, earlier or later: every banked day is attributed with the titles the board holds now, so a past day's count can rise when a later read titles one of its slots. One never seen with a title stays untitled.",
+      // "Untitled" is kept for a slot still without a title AFTER this borrowing (the Measures rule, the coverage line). kb_slot banks rank and
+      // ASIN only, and every banked day is hydrated from the CURRENT kb_asin cache, keyed (asin, marketplace), which putCapture upserts with the
+      // latest title read (shelfStore.supabase putCapture, getHistory, getLatestPair): a later read can title an earlier day's slot, and a
+      // retitled listing re-attributes every day it held a slot (kb_asin_obs keeps the earlier titles; the board does not read them back).
+      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive without a title (rank and ASIN only). The board banks each slot's rank and ASIN, and gives it the newest title it holds for the same ASIN on the same marketplace: every banked day is attributed with those titles, so a past day's count can change — rise when a later read titles one of its slots, or fall or move to another brand when Amazon retitles a listing. One never seen with a title stays untitled.",
       LISTING_DEFINITION,
       RATINGS_DEFINITION,
       "Only Amazon is read. Olive Young, duty-free and China are not, so a company absent from a list may simply sell elsewhere — each company's channel materiality is a declared judgement, shown on its profile.",
       `Amazon sometimes answers the collector with its automated-access check, or with a short or empty page — most often in Japan, often in France and Germany too. Those days are gaps, and a list joins the History view only once one of its markets has ${MIN_HISTORY_DAYS} banked days.`,
       "A wrong attribution is worse than none: a name too short or too common to match safely is left unattributed, so attribution undercounts rather than credits the wrong ticker.",
       MARKET_WIDE_TURNOVER_RULE,
+      TURNOVER_8_OCT_FINDING,
     ],
     leavesOut: AMAZON_LEAVES_OUT,
   },

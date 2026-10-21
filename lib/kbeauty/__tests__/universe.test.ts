@@ -1014,21 +1014,27 @@ describe("channel materiality is declared, never inferred", () => {
     expect(cj.brands.some((b) => b.brand === "BIOHEAL BOH")).toBe(true);
     expect(cj.channelMateriality).toBe("not_applicable");
     expect(cj.channelNote).toBe(
-      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business is its own stores: its house brands can hold Amazon slots — places in Amazon's ranking, not sales — but the retailer does not meaningfully sell through Amazon. Here so the board can say that out loud rather than leaving the retail tier empty.",
+      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business is its own stores and online mall. Amazon is not judged a channel the retailer relies on (a declared judgement): its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the board can say that out loud rather than leaving the retail tier empty.",
     );
-    // The note agrees with the declared label ('not this channel': does not meaningfully sell here), never with 'shelf minor' ("a small side").
+    // The note agrees with the declared label ('not this channel'), never with 'shelf minor' ("a small side"), and says the label is a judgement, as the Reference does.
+    expect(cj.channelNote).toContain("(a declared judgement)");
+    expect(cj.channelNote).not.toMatch(/does not meaningfully sell/);
     expect(cj.channelNote).not.toMatch(/small side|small part/);
     expect(cj.channelNote).not.toMatch(/cannot see/);
     // "Small" is said of Amazon as a channel, never of the slots: a place in a ranking is not a part of the business.
     expect(cj.channelNote).not.toMatch(/those are places/);
   });
 
-  it("Amorepacific Holdings' note says how its brands reach Amazon, never that its slots are a read of it", () => {
+  it("Amorepacific Holdings' note says how its brands reach Amazon, never that its slots are a read of it, nor 'indirect' beside its DIRECT chip", () => {
     const h = KBEAUTY_COMPANIES.find((c) => c.id === "amorepacific-holdings")!;
     expect(h.channelMateriality).toBe("minor");
     expect(h.channelNote).toBe(
-      "A holding company: its brands reach Amazon through the opco it consolidates and its own subsidiaries, so its link to any slot is indirect.",
+      "A holding company: the opco it consolidates (090430.KS) carries its brands on its own profile, and the brands here, such as Innisfree, are held through subsidiaries it consolidates, so their slots are those subsidiaries', not the holding company's own.",
     );
+    expect(h.channelNote).not.toMatch(/indirect/);
+    // The board credits each company with its own brands: Innisfree is Holdings', and the opco is a consolidated child of it.
+    expect(h.brands.some((b) => b.brand === "Innisfree" && b.consolidated)).toBe(true);
+    expect(KBEAUTY_COMPANIES.find((c) => c.ticker === "090430.KS")!.parent).toMatchObject({ companyId: "amorepacific-holdings", consolidated: true });
   });
 
   it("a channel note naming a brand whose link to the company is reported, not disclosed, says so", () => {

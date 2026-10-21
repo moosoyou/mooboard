@@ -404,9 +404,12 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "four 100% — plus Osulloc Farm 98.6% and Pacific Tech 100%.",
     reviewBy: "2026-12-31",
     channelMateriality: "minor",
+    // Not "indirect": beside the scorecard's DIRECT chip (consolidated) that read as the ticker not carrying the slot.
+    // The board credits each company with its OWN brands: the opco's are on the opco's row and profile, Innisfree and the rest here.
     channelNote:
-      "A holding company: its brands reach Amazon through the opco it consolidates and its own subsidiaries, " +
-      "so its link to any slot is indirect.",
+      "A holding company: the opco it consolidates (090430.KS) carries its brands on its own profile, and the brands here, " +
+      "such as Innisfree, are held through subsidiaries it consolidates, so their slots are those subsidiaries', not the " +
+      "holding company's own.",
     brands: [
       { brand: "Innisfree", brandJa: "イニスフリー", brandKo: "이니스프리", stakePct: 90.4, consolidated: true, confidence: "verified" },
       {
@@ -1740,13 +1743,14 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelMateriality: "not_applicable",
     // Until 2026-10-21 the note said "which is exactly why the Amazon shelf cannot see it": true while no slot was
     // attributed, false once BIOHEAL BOH's Japanese name (below) put its house brand on Amazon Japan's lists. The
-    // label stays 'not this channel' — the retailer does not meaningfully sell on Amazon — and the note says why,
-    // with no shelf fact by hand: the profile reads where its brands held a slot live (shelfPresence.ts).
+    // label stays 'not this channel', and the note words it as the declared judgement it is (the Reference: channel
+    // materiality "is a declared judgement, not a measurement"), with no shelf fact by hand: the profile reads where its
+    // brands held a slot live (shelfPresence.ts). "Stores and online mall": its own app and site sell too.
     channelNote:
       "Korea's dominant beauty retailer and the channel most private brands on this board sell " +
-      "through. Its business is its own stores: its house brands can hold Amazon slots — places in " +
-      "Amazon's ranking, not sales — but the retailer does not meaningfully sell through Amazon. Here so the board can " +
-      "say that out loud rather than leaving the retail tier empty.",
+      "through. Its business is its own stores and online mall. Amazon is not judged a channel the retailer relies on " +
+      "(a declared judgement): its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the " +
+      "board can say that out loud rather than leaving the retail tier empty.",
     source: "https://corp.oliveyoung.com/ko/business/brand",
     revenueNote:
       "Unlisted; ~51% held by CJ Corp (001040.KS), which is the only listed door to it. Its private " +

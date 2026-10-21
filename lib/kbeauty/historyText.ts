@@ -1,5 +1,5 @@
 import { andList } from "./companiesView";
-import { atLeast } from "./amazonTerms";
+import { atLeast, SLOT_CHANGE_CAVEAT } from "./amazonTerms";
 import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, type BackdropDay, type MarketCalendar, type MarketEvent, type MarketPresence, type OwnerHistory, type TurnoverLabel, type WindowComparison } from "./history";
 import { MARKET_LABEL } from "./marketplaces";
 import { MARKET_NAME } from "./overview";
@@ -29,8 +29,8 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const plural = (n: number, s: string) => `${n} ${s}${n === 1 ? "" : "s"}`;
 const where = (m: MarketPresence) => MARKET_LABEL[m.marketplace] ?? m.marketplace;
 
-/** The printed definition of "durable" — must match history.ts exactly. */
-export const DURABLE_LABEL = `≥ ${pct(DURABLE_RESIDENCY)} residency and on the latest read day`;
+/** The printed definition of "durable" — must match history.ts exactly. A no-break space after "≥", so the mark never ends a line apart from its figure. */
+export const DURABLE_LABEL = `≥\u00a0${pct(DURABLE_RESIDENCY)} residency and on the latest read day`;
 
 export function mainMarket(o: OwnerHistory): MarketPresence {
   return Object.values(o.markets).sort((a, b) => b.slotDays - a.slotDays || a.marketplace.localeCompare(b.marketplace))[0];
@@ -42,12 +42,14 @@ export const heroBoundEstablished = (m: MarketPresence) => m.boundDays === m.obs
 
 /**
  * The concentration clause — only a BOUNDED share ("≤ x%", the hero outranked
- * every untitled slot on every observed day), or the fact of a single visible
- * listing; null otherwise (a share among titled listings alone is incomplete).
+ * every untitled slot on every observed day), or the fact of one titled
+ * listing seen ("seen": the count it rests on is a floor, ≥1, so never
+ * "single" or "only"); null otherwise (a share among titled listings alone is
+ * incomplete).
  */
 export function heroLine(m: MarketPresence): string | null {
-  if (m.listingCount < 2) return `single visible listing in ${where(m)}`;
-  if (heroBoundEstablished(m)) return `top listing ≤ ${pct(m.heroShare ?? 0)} of rank-weighted slot-days in ${where(m)}`;
+  if (m.listingCount < 2) return `one titled listing seen in ${where(m)}`;
+  if (heroBoundEstablished(m)) return `top listing ≤\u00a0${pct(m.heroShare ?? 0)} of rank-weighted slot-days in ${where(m)}`;
   return null;
 }
 
@@ -81,13 +83,13 @@ export function readWindowsText(dates: readonly string[]): string | null {
   return `${spanText(prior[0], prior[6])} vs ${spanText(last[0], last[6])}`;
 }
 
-/** The 7-vs-7 clause, where `shownMove` shows one; null otherwise. Medians of the owner's slots a day read — floors (≥) — over the last 7 reads against the 7 before, dated. */
+/** The 7-vs-7 clause, where `shownMove` shows one; null otherwise. Medians of the owner's slots a day read — floors (≥) — over the 7 reads before the last 7 against the last 7, dated: the words, the arrow and the dates all run earlier → later. */
 export function moveLine(m: MarketPresence): string | null {
   const c = shownMove(m);
   if (!c) return null;
   const best = c.bestPrior != null && c.bestLast != null ? `, median best rank #${c.bestPrior} → #${c.bestLast}` : "";
   const when = readWindowsText(m.series.map((s) => s.date));
-  return `${where(m)}: ${atLeast(c.slotsPrior ?? 0)} → ${atLeast(c.slotsLast ?? 0)} slots a day (medians), the last 7 reads vs the 7 before${when ? ` (${when})` : ""}${best}`;
+  return `${where(m)}: ${atLeast(c.slotsPrior ?? 0)} → ${atLeast(c.slotsLast ?? 0)} slots a day (medians), the 7 reads before vs the last 7${when ? ` (${when})` : ""}${best}`;
 }
 
 /** `readTime` is when the node is read each day (`readTimeOf` in nodes.ts):
@@ -133,10 +135,11 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
 
   const clauses = [heroLine(main), moveLine(main)].filter((x): x is string => !!x).map((x) => `${x.charAt(0).toUpperCase()}${x.slice(1)}.`);
   // Every market's listings, as in Shows — so its scope is named: the clauses before it read the main market alone.
-  // Every titled listing transient: "1 of ≥1 titled listing" read as "one of at least one", so the whole is named instead.
+  // Every titled listing transient: "1 of ≥1 titled listing" read as "one of at least one", so the whole is named instead —
+  // for one, from the floored count ("≥1 titled listing" in Shows): the one seen, never "its only".
   const transientPart =
-    transient < listings ? `${transient} of ${titled}` : listings === 1 ? "its only titled listing is" : `all ${titled}`;
-  if (transient) clauses.push(`${ms.length > 1 ? `Across ${plural(ms.length, "market")}` : `In ${where(ms[0])}`}, ${transientPart} at ≤ ${pct(TRANSIENT_RESIDENCY)} residency.`);
+    transient < listings ? `${transient} of ${titled}` : listings === 1 ? "the one titled listing seen is" : `all ${titled}`;
+  if (transient) clauses.push(`${ms.length > 1 ? `Across ${plural(ms.length, "market")}` : `In ${where(ms[0])}`}, ${transientPart} at ≤\u00a0${pct(TRANSIENT_RESIDENCY)} residency.`);
   const watch = clauses.length ? clauses.join(" ") : null;
 
   return { shows, cannot: channel + ownership, watch };
@@ -270,12 +273,11 @@ export const TURNOVER_CONTEXT: Readonly<Record<string, string>> = {
 };
 
 /**
- * The card's reading of its own table (framing points 2 and 4): a rise on the
- * day is not K-brands selling more, and a window holding the day is read in
- * two halves; nothing is excluded.
+ * The card's reading of its own table (framing points 2 and 4): the change on
+ * the day, in the agreed words (SLOT_CHANGE_CAVEAT), and a window holding the
+ * day read in two halves; nothing is excluded.
  */
-export const TURNOVER_CARD_NOTE =
-  "A rise in K-brand slots on the day can come from other listings leaving the top 100 as well as from K listings gaining; it does not show that K-brands sold more. Read any figure whose days hold this one in two halves, before it and from it; nothing is excluded.";
+export const TURNOVER_CARD_NOTE = `On the day, ${SLOT_CHANGE_CAVEAT.charAt(0).toLowerCase()}${SLOT_CHANGE_CAVEAT.slice(1)} Read any figure whose days hold this one in two halves, before it and from it; nothing is excluded.`;
 
 /** A turnover on the card, rounded down so it never reads as under the rule: "47%", or ">25%" when the whole percent would not clear it. */
 export function churnText(churn: number): string {

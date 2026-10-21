@@ -39,10 +39,10 @@ export const RANK_SHORT =
 
 /** Points 1–2 for a rank MOVE between two daily reads (Movement, the Overview's Brands tile). */
 export const MOVE_CAVEAT =
-  "A rank is Amazon's own relative ranking, recalculated about hourly from sales and read here once a day: a climb can come from the listing gaining or from others slowing, and is not units, revenue or market share.";
+  "A rank is Amazon's own relative ranking, recalculated about hourly from sales and read here once a day: a climb can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.";
 
 /** Point 2 for a listing's move, after `snapshotLine` has said what a rank and a read are (Shelf · Today's coloured ▲/▼, new and re-entries). */
-export const MOVE_SHORT = "A climb or an entry can come from the listing gaining or from others slowing, and is not units, revenue or market share.";
+export const MOVE_SHORT = "A climb or an entry can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.";
 
 /**
  * Point 2 in one sentence, worded as the framing words it ("gaining"): every
@@ -83,4 +83,15 @@ export function snapshotLine(time: string): string {
 export function atLeast(n: number, digits?: number): string {
   const t = digits == null ? String(n) : n.toFixed(digits);
   return n > 0 ? `≥${t}` : t;
+}
+
+/**
+ * A part of a floored whole: "4 of ≥7" — or the whole, "all ≥7", when the part
+ * is all of it ("4 of ≥4" read as "four of at least four"). `floorPart` marks
+ * the part as a floor too ("≥4 of ≥7"), where a view prints every count as one
+ * (Who holds); `sep` is " / " in a table cell.
+ */
+export function partOfFloor(part: number, whole: number, { floorPart = false, sep = " of " }: { floorPart?: boolean; sep?: string } = {}): string {
+  if (whole > 0 && part === whole) return `all ${atLeast(whole)}`;
+  return `${floorPart ? atLeast(part) : part}${sep}${atLeast(whole)}`;
 }

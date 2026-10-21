@@ -273,7 +273,8 @@ function TopListing({ l }: { l: LaneRead }) {
   if (!t) return null;
   const url = productUrl(l.market, t.asin);
   const title = `${t.title ?? t.asin} · ${t.brand} · on ${t.days} of ${l.days} days read${t.censored ? " · on the list since the first banked day" : ""}`;
-  const value = t.single ? "the only listing" : t.bound ? `≤${pct0(t.share)}` : `${pct0(t.share)}`;
+  // One listing: worded from the floored count beside it ("≥1"), never "the only listing".
+  const value = t.single ? "the one titled listing seen" : t.bound ? `≤${pct0(t.share)}` : `${pct0(t.share)}`;
   const qual = t.single || t.bound ? "" : "among titled";
   const body = (
     <>

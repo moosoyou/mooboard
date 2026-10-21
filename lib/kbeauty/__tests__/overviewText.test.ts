@@ -308,7 +308,7 @@ describe("the Brands tile's sentence", () => {
     const r = brandsText(brands())!;
     expect(r.text).toBe("medicube moved most between 30 Sep and 1 Oct: +1 listing · 2 climbing · 1 falling across 2 markets. New or returning listings: Biodance (2). Largest single climb: medicube, up 55 ranks.");
     expect(r.limit).toContain('"Moved most" is the Shelf lede\'s order — rank moves plus 12 per listing in or out — a sort, not a score.');
-    expect(r.limit).toContain("a climb can come from the listing gaining or from others slowing, and is not units, revenue or market share.");
+    expect(r.limit).toContain("a climb can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.");
     expect(r.limit).toContain("the markets read on both days of the pair");
   });
 

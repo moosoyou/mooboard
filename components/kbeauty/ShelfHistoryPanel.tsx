@@ -30,7 +30,7 @@ import {
   turnoverText,
 } from "@/lib/kbeauty/historyText";
 import { SALE_QUORUM_MARKETS } from "@/lib/kbeauty/shelf";
-import { atLeast } from "@/lib/kbeauty/amazonTerms";
+import { atLeast, partOfFloor } from "@/lib/kbeauty/amazonTerms";
 import { MARKET_LABEL, MARKETS, productUrl } from "@/lib/kbeauty/marketplaces";
 import { collectedSince, NODES, readTimeOf } from "@/lib/kbeauty/nodes";
 import { MARKET_NAME } from "@/lib/kbeauty/overview";
@@ -202,10 +202,10 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
 /** The market-wide turnovers a market's 7-vs-7 label names (the strips', the scorecard's and the owner cards' — the same days). */
 const sevenSevenTurnovers = (data: HistoryPayload, m: string) => spansTurnover(sevenSevenWindows(data.calendar[m]?.observed ?? []), data.marketEvents, m);
 
-/** One section's clause over the 7-vs-7 readings it shows (`markets`), the date named once: "the comparisons of the last 7 reads with the 7 before in US and UK span …", or null. */
+/** One section's clause over the 7-vs-7 readings it shows (`markets`), the date named once: "the comparisons of the 7 reads before the last 7 with the last 7 in US and UK span …", or null — earlier window first, as the arrows and dates run. */
 function sevenSevenText(data: HistoryPayload, markets: Iterable<string>, sentence = false): string | null {
   const spans = orderMarkets([...new Set(markets)]).map((m) => ({ who: MARKET_NAME[m] ?? m, ...sevenSevenTurnovers(data, m) }));
-  return (sentence ? turnoverSentence : turnoverText)(spans, spans.length, ["the comparison of the last 7 reads with the 7 before", "the comparisons of the last 7 reads with the 7 before"]);
+  return (sentence ? turnoverSentence : turnoverText)(spans, spans.length, ["the comparison of the 7 reads before the last 7 with the last 7", "the comparisons of the 7 reads before the last 7 with the last 7"]);
 }
 
 /**
@@ -404,7 +404,7 @@ function Strip({
 }
 
 /**
- * Last 7 reads vs the 7 before — the same windows the scorecard uses, so
+ * The 7 reads before the last 7 vs the last 7 — the same windows the scorecard uses, so
  * the two surfaces cannot disagree. Shown only where the windows pass the
  * gates (14 days read, no break inside them, steady untitled slots).
  */
@@ -509,7 +509,7 @@ function Scorecard({ data, onSelect }: { data: HistoryPayload; nodeLabel: string
               <th className="px-2 py-1.5 font-semibold">Where · how much<small className="block font-normal normal-case tracking-normal">days present / days read · slots on latest day (≥ a floor)</small></th>
               <th className="px-2 py-1.5 font-semibold">How durable<small className="block font-normal normal-case tracking-normal">listings {DURABLE_LABEL} / titled listings · top-10 listing-days</small></th>
               <th className="px-2 py-1.5 font-semibold">How concentrated<small className="block font-normal normal-case tracking-normal">top listing’s bounded share of rank-weighted slot-days, main market</small></th>
-              <th className="px-2 py-1.5 font-semibold">Did it move<small className="block font-normal normal-case tracking-normal">slots a day (medians), last 7 reads vs the 7 before, main market</small></th>
+              <th className="px-2 py-1.5 font-semibold">Did it move<small className="block font-normal normal-case tracking-normal">slots a day (medians), the 7 reads before vs the last 7, main market</small></th>
               <th className="px-2 py-1.5 font-semibold">Who owns it</th>
             </tr>
           </thead>
@@ -618,16 +618,16 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
         </div>
       </td>
       <td className="px-2 py-2">
-        {/* The titled-listings total is a floor (≥), as on the owner card's stat and its SHOWS line; durable, a part of it, bare. */}
-        <b className="num font-semibold text-text">{durable} / {atLeast(listings)}</b>
+        {/* The titled-listings total is a floor (≥), as on the owner card's stat and its SHOWS line; durable, a part of it, bare — or "all ≥N" when it is all of them, never "1 / ≥1". */}
+        <b className="num font-semibold text-text">{partOfFloor(durable, listings, { sep: " / " })}</b>
         <span className="num block text-micro text-text-faint">{top10} top-10 listing-days</span>
       </td>
       <td className="px-2 py-2">
         {main.listingCount < 2 ? (
-          <><b className="font-semibold text-text">single visible listing</b><span className="block text-micro text-text-faint">{label(main.marketplace)}</span></>
+          <><b className="font-semibold text-text">one titled listing seen</b><span className="block text-micro text-text-faint">{label(main.marketplace)}</span></>
         ) : !heroBoundEstablished(main) ? null : (
           <>
-            <b className="num font-semibold text-text">≤ {Math.round((main.heroShare ?? 0) * 100)}%</b>
+            <b className="num font-semibold text-text">≤{"\u00a0"}{Math.round((main.heroShare ?? 0) * 100)}%</b>
             <span className="block text-micro text-text-faint">{label(main.marketplace)}</span>
             {heroUrl ? (
               <a href={heroUrl} target="_blank" rel="noopener noreferrer" className="block max-w-[26ch] truncate text-micro text-text-faint hover:text-text hover:underline" title={`${main.heroTitle ?? main.heroAsin} · ${label(main.marketplace)}`}>{main.heroTitle ?? main.heroAsin}</a>
@@ -701,9 +701,20 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
       {/* Only the stats that pass their gates: a top listing's share only as an established bound, a 7-vs-7 only where comparable. */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Present" value={<>{mk.presenceDays}<small className="text-label font-normal text-text-faint"> / {mk.observed} days read</small></>} sub={`${label(mk.marketplace)}${lastRead ? ` · to ${nice(lastRead)}` : ""}`} />
-        <Stat label="Durable listings" value={<>{mk.durable}<small className="text-label font-normal text-text-faint"> / {atLeast(mk.listingCount)}</small></>} sub={`${DURABLE_LABEL} · ${mk.top10Days} top-10 days`} />
+        {/* Durable, a part of the floored titled listings, bare — or "all ≥N" when it is all of them, never "1 / ≥1". */}
+        <Stat
+          label="Durable listings"
+          value={
+            mk.listingCount > 0 && mk.durable === mk.listingCount ? (
+              <>all<small className="text-label font-normal text-text-faint"> {atLeast(mk.listingCount)}</small></>
+            ) : (
+              <>{mk.durable}<small className="text-label font-normal text-text-faint"> / {atLeast(mk.listingCount)}</small></>
+            )
+          }
+          sub={`${DURABLE_LABEL} · ${mk.top10Days} top-10 days`}
+        />
         {mk.listingCount < 2 ? (
-          <Stat label="Concentration" value={<>single<small className="text-label font-normal text-text-faint"> listing</small></>} sub={label(mk.marketplace)} />
+          <Stat label="Concentration" value={<>one<small className="text-label font-normal text-text-faint"> titled listing seen</small></>} sub={label(mk.marketplace)} />
         ) : (
           bound && <Stat label="Top listing" value={<>≤{Math.round((mk.heroShare ?? 0) * 100)}%</>} sub="of rank-weighted slot-days, not sales" />
         )}

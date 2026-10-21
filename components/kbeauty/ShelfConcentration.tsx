@@ -5,7 +5,7 @@ import type { ShelfHistory } from "@/lib/kbeauty/history";
 import { spanText, turnoverSentence } from "@/lib/kbeauty/historyText";
 import { SHELF_WINDOW_DAYS } from "@/lib/kbeauty/overview";
 import { slotChange } from "@/lib/kbeauty/overviewText";
-import { atLeast } from "@/lib/kbeauty/amazonTerms";
+import { atLeast, partOfFloor } from "@/lib/kbeauty/amazonTerms";
 import { INCUMBENCY_DAYS, shelfConcentration, type LaneConcentration } from "@/lib/kbeauty/shelfConcentration";
 import { SHELF_CONCENTRATION_LIMIT, concentrationChangeTone, laneConcentrationText, ownerTone } from "@/lib/kbeauty/signalsText";
 import { TICKER_CHIP } from "@/lib/kbeauty/signal";
@@ -281,13 +281,9 @@ function Change({ l }: { l: LaneConcentration }) {
   );
 }
 
-/** "12 of ≥18" of today's listings first charted 30 or more days earlier — today's attributed listings, a floor; blank while the market is too newly collected. */
+/** "≥12 of ≥18" of today's listings first charted 30 or more days earlier — both floors, as every count in Who holds is (its header), and "all ≥17" when every one has; blank while the market is too newly collected. */
 function Incumbency({ l }: { l: LaneConcentration }) {
   const i = l.incumbency;
   if (i.state !== "ok") return null;
-  return (
-    <span className="num text-label text-text">
-      {i.charted} of {atLeast(i.of)}
-    </span>
-  );
+  return <span className="num text-label text-text">{partOfFloor(i.charted, i.of, { floorPart: true })}</span>;
 }

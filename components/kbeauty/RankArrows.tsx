@@ -187,6 +187,7 @@ export function RankArrows({
     }
     return c;
   }, [shown]);
+  const moveTotal = counts.up + counts.down + counts.new + counts.exit;
 
   const selected = roster.find((r) => r.brand === brand);
 
@@ -303,9 +304,16 @@ export function RankArrows({
             </p>
           )}
 
+          {/* The moves' total is a floor (≥), as on the rail ("All brands ≥43"); its parts print bare beside it, as each rail row's ▲/▼ do. */}
           <p className="mt-0.5 text-data text-text-dim">
             Each row is one listing on a <b className="text-text">#1 → #100</b> track. Sorted by size of
-            move. <span className="text-up">{counts.up} climbing</span> ·{" "}
+            move.{" "}
+            {moveTotal > 0 && (
+              <>
+                {atLeast(moveTotal)} {moveTotal === 1 ? "move" : "moves"}:{" "}
+              </>
+            )}
+            <span className="text-up">{counts.up} climbing</span> ·{" "}
             <span className="text-down">{counts.down} falling</span> ·{" "}
             <span className="text-up">{counts.new} new</span>
             {counts.exit > 0 && <span className="text-down"> · {counts.exit} dropped</span>}
