@@ -1,6 +1,6 @@
 import { andList } from "./companiesView";
 import { atLeast } from "./amazonTerms";
-import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, type BackdropDay, type MarketCalendar, type MarketEvent, type MarketPresence, type OwnerHistory, type WindowComparison } from "./history";
+import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, type BackdropDay, type MarketCalendar, type MarketEvent, type MarketPresence, type OwnerHistory, type TurnoverLabel, type WindowComparison } from "./history";
 import { MARKET_LABEL } from "./marketplaces";
 import { MARKET_NAME } from "./overview";
 import { SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
@@ -103,9 +103,11 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
   const bestWhere = ms.filter((m) => m.best === best).map((m) => m.marketplace).join("/");
   const main = mainMarket(o);
 
+  // The listings total is a floor (≥), as on the card's stat and the scorecard; its parts (durable, transient) print bare, as On Amazon prints them.
+  const titled = `${atLeast(listings)} titled listing${listings === 1 ? "" : "s"}`;
   const shows =
     `${o.brands.join(", ")} held an attributed slot on ${presence} of ${observed} market-days read across ${plural(ms.length, "market")}: ` +
-    `${plural(listings, "titled listing")}, ${durable} durable (${DURABLE_LABEL}), best rank #${best} (${bestWhere}).`;
+    `${titled}, ${durable} durable (${DURABLE_LABEL}), best rank #${best} (${bestWhere}).`;
 
   // The agreed framing (amazonTerms): a rank is Amazon's relative ranking, read once a day; a read is a snapshot, many reads a track record — neither is sales.
   const channel =
@@ -131,7 +133,7 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
 
   const clauses = [heroLine(main), moveLine(main)].filter((x): x is string => !!x).map((x) => `${x.charAt(0).toUpperCase()}${x.slice(1)}.`);
   // Every market's listings, as in Shows — so its scope is named: the clauses before it read the main market alone.
-  if (transient) clauses.push(`${ms.length > 1 ? `Across ${plural(ms.length, "market")}` : `In ${where(ms[0])}`}, ${transient} of ${plural(listings, "titled listing")} at ≤ ${pct(TRANSIENT_RESIDENCY)} residency.`);
+  if (transient) clauses.push(`${ms.length > 1 ? `Across ${plural(ms.length, "market")}` : `In ${where(ms[0])}`}, ${transient} of ${titled} at ≤ ${pct(TRANSIENT_RESIDENCY)} residency.`);
   const watch = clauses.length ? clauses.join(" ") : null;
 
   return { shows, cannot: channel + ownership, watch };
@@ -149,8 +151,8 @@ export interface TurnoverReading {
   who: string;
   dates: readonly string[];
   after?: string | null;
-  /** Its one turnover falls on its first day: "starts on …, with no day before it". */
-  starts?: boolean;
+  /** Its one turnover falls on its first day: "starts on …, with no day before it" — for a comparison ("earlier"), its earlier window opens on it. */
+  starts?: TurnoverLabel["starts"];
 }
 
 /** "5 weeks", from the horizon the label is decided by. */
@@ -172,8 +174,11 @@ const HORIZON_WORDS = TURNOVER_HORIZON_DAYS % 7 === 0 ? `${TURNOVER_HORIZON_DAYS
  * the market-wide turnover of 8 Oct; those in US and Spain also span that of
  * 10 Oct". A reading whose one turnover falls on its first day (`starts`)
  * "starts on the market-wide turnover of 8 Oct, with no day before it": it
- * spans the date, but has no "before" half to read. Null when none is
- * labelled.
+ * spans the date, but has no "before" half to read. A comparison says which
+ * of its windows that is — "starts on the market-wide turnover of 8 Oct: its
+ * earlier window opens on it, with no day before it" — so a change "vs 8–14
+ * Oct" is read as measured against the turnover's own days, not an ordinary
+ * week before them. Null when none is labelled.
  */
 export function turnoverText(spans: readonly TurnoverReading[], shown = spans.length, subject: TurnoverSubject = COMPARISON): string | null {
   type Kind = "span" | "start" | "after";
@@ -182,14 +187,17 @@ export function turnoverText(spans: readonly TurnoverReading[], shown = spans.le
   const datesOf = (s: TurnoverReading, kind: Kind) =>
     kind === "span" ? (starts(s) ? [] : new Set(s.dates)) : kind === "start" ? (starts(s) ? s.dates : []) : s.after ? [s.after] : [];
   // The dates by the readings they label (null: every reading shown), per kind: spans first, then starts, then "after"; within each, that group first, then by date.
-  const groups = new Map<string, { kind: Kind; who: string[] | null; dates: string[] }>();
+  const groups = new Map<string, { kind: Kind; who: string[] | null; dates: string[]; earlier: boolean }>();
   for (const kind of ["span", "start", "after"] as const) {
-    const byDate = new Map<string, string[]>();
-    for (const s of spans) for (const d of datesOf(s, kind)) byDate.set(d, [...(byDate.get(d) ?? []), s.who]);
+    const byDate = new Map<string, TurnoverReading[]>();
+    for (const s of spans) for (const d of datesOf(s, kind)) byDate.set(d, [...(byDate.get(d) ?? []), s]);
     for (const d of [...byDate.keys()].sort()) {
-      const who = byDate.get(d)!.length >= shown ? null : byDate.get(d)!;
-      const key = `${kind}\n${who?.join("\n") ?? ""}`;
-      groups.set(key, { kind, who, dates: [...(groups.get(key)?.dates ?? []), d] });
+      const on = byDate.get(d)!;
+      const who = on.length >= shown ? null : on.map((s) => s.who);
+      // Its earlier window opens on the date: said only when every reading it names compares windows.
+      const earlier = kind === "start" && on.every((s) => s.starts === "earlier");
+      const key = `${kind}\n${who?.join("\n") ?? ""}\n${earlier}`;
+      groups.set(key, { kind, who, earlier, dates: [...(groups.get(key)?.dates ?? []), d] });
     }
   }
   if (!groups.size) return null;
@@ -198,17 +206,18 @@ export function turnoverText(spans: readonly TurnoverReading[], shown = spans.le
   const verb = (g: { kind: Kind; who: string[] | null }) =>
     g.kind === "span" ? (many(g.who) ? "span" : "spans") : g.kind === "start" ? (many(g.who) ? "start on" : "starts on") : many(g.who) ? "include days within" : "includes days within";
   const rel = (kind: Kind) => (kind === "after" ? `${HORIZON_WORDS} after ` : "");
-  const tail = (kind: Kind) => (kind === "start" ? ", with no day before it" : "");
+  const tail = (g: { kind: Kind; who: string[] | null; earlier: boolean }) =>
+    g.kind !== "start" ? "" : g.earlier ? `: ${many(g.who) ? "their earlier windows open" : "its earlier window opens"} on it, with no day before it` : ", with no day before it";
   const days = (dates: string[]) => andList(dates.map(dayMonthLabel));
   const named = new Set(first.who ?? spans.map((s) => s.who));
   const lead = [subject[many(first.who) ? 1 : 0], first.who && `in ${andList(first.who)}`, verb(first)].filter(Boolean).join(" ");
-  const clauses = [`${lead} ${rel(first.kind)}the market-wide ${first.dates.length > 1 ? "turnovers" : "turnover"} of ${days(first.dates)}${tail(first.kind)}`];
+  const clauses = [`${lead} ${rel(first.kind)}the market-wide ${first.dates.length > 1 ? "turnovers" : "turnover"} of ${days(first.dates)}${tail(first)}`];
   for (const g of rest) {
     const who = g.who!;
     // A reading named already spans another date too ("also"); a reading after a turnover spans none, so is never named twice.
     const also = g.kind === "span" && who.every((w) => named.has(w)) ? " also" : "";
     for (const w of who) named.add(w);
-    clauses.push(`${many(who) ? "those" : "the one"} in ${andList(who)}${also} ${verb(g)} ${rel(g.kind)}${g.dates.length > 1 ? "those" : "that"} of ${days(g.dates)}${tail(g.kind)}`);
+    clauses.push(`${many(who) ? "those" : "the one"} in ${andList(who)}${also} ${verb(g)} ${rel(g.kind)}${g.dates.length > 1 ? "those" : "that"} of ${days(g.dates)}${tail(g)}`);
   }
   return clauses.join("; ");
 }
@@ -217,6 +226,33 @@ export function turnoverText(spans: readonly TurnoverReading[], shown = spans.le
 export function turnoverSentence(...args: Parameters<typeof turnoverText>): string | null {
   const t = turnoverText(...args);
   return t && `${t.charAt(0).toUpperCase()}${t.slice(1)}.`;
+}
+
+/**
+ * Two readings' labels, said once where they say the same of the same dates:
+ * "The 30-day shares span the market-wide turnover of 8 Oct, and so do the
+ * changes vs the 30 days before." Two sentences that differed only in their
+ * subject read as one clause printed twice (APR's On Amazon footer). `so` is
+ * the second subject with its verb, [singular, plural], number taken from the
+ * second reading's own label. A label of several clauses (";") or one that
+ * differs in any word but its subject is printed as two sentences, as before.
+ */
+export function turnoverSentences(
+  first: Parameters<typeof turnoverText>,
+  second: Parameters<typeof turnoverText>,
+  so: TurnoverSubject,
+): string | null {
+  const a = turnoverSentence(...first);
+  const b = turnoverSentence(...second);
+  if (a && b) {
+    const bare = (args: Parameters<typeof turnoverText>) => turnoverText(args[0], args[1], ["", ""]);
+    const same = bare(first);
+    if (same && !same.includes(";") && same === bare(second)) {
+      const plural = !!second[2] && b.toLowerCase().startsWith(`${second[2][1].toLowerCase()} `);
+      return `${a.slice(0, -1)}, and so ${so[plural ? 1 : 0]}.`;
+    }
+  }
+  return [a, b].filter(Boolean).join(" ") || null;
 }
 
 /** The History card's one clause on the rule (history.ts rule 2): churn is the share of a market's previous top 100 gone from the next read — the same read for every market counted. The reads show the turnover, never its cause. */

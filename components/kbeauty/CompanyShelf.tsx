@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import type { CompanyEntry } from "@/lib/kbeauty/companyFold";
 import { COMPANY_SHELF_NODES, COMPANY_SHELF_WINDOW_DAYS, companyShelf, type LaneRead } from "@/lib/kbeauty/companyShelf";
-import { spanText, turnoverSentence } from "@/lib/kbeauty/historyText";
+import { spanText, turnoverSentences } from "@/lib/kbeauty/historyText";
 import { productUrl } from "@/lib/kbeauty/marketplaces";
 import { slotChange } from "@/lib/kbeauty/overviewText";
 import { atLeast } from "@/lib/kbeauty/amazonTerms";
@@ -15,7 +15,7 @@ import { Fold, TONE_TEXT, useDisplayed } from "./SignalBits";
 
 /**
  * On Amazon · last 30 days (Release 2, R2.1) — one listed company's read of
- * the Amazon ladders, lane by lane: its share of attributed K-brand slots and
+ * the Amazon ladders, lane by lane: its share of attributed K-brand slot-days and
  * the change against the 30 days before, its listings and how many are
  * durable, how much rests on its top listing and top brand, its best rank.
  * lib/kbeauty/companyShelf.ts folds it from the Shelf tab's own histories.
@@ -74,27 +74,29 @@ function Loaded({ e, wide }: { e: CompanyEntry; wide: boolean }) {
   if (!t.text && !lanes.length) return null;
   // One sentence for every change shown that spans a market-wide turnover, the date named once.
   const changed = lanes.filter((l) => !l.change.why && l.change.delta != null);
-  const turnover = turnoverSentence(
-    changed.map((l) => ({ who: `${l.marketLabel} · ${l.nodeLabel}`, ...l.turnovers })),
-    changed.length,
-    [`the change vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`, `the changes vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`],
-  );
   // The 30-day shares themselves, labelled by their own windows (framing point 4): a month that holds a turnover is read in two halves.
-  const levels = turnoverSentence(
-    lanes.map((l) => ({ who: `${l.marketLabel} · ${l.nodeLabel}`, ...l.levelTurnovers })),
-    lanes.length,
-    [`the ${COMPANY_SHELF_WINDOW_DAYS}-day share`, `the ${COMPANY_SHELF_WINDOW_DAYS}-day shares`],
+  // Shares first, then changes; where both say the same of the same dates, one sentence ("…, and so do the changes vs the 30 days before").
+  const turnover = turnoverSentences(
+    [
+      lanes.map((l) => ({ who: `${l.marketLabel} · ${l.nodeLabel}`, ...l.levelTurnovers })),
+      lanes.length,
+      [`the ${COMPANY_SHELF_WINDOW_DAYS}-day share`, `the ${COMPANY_SHELF_WINDOW_DAYS}-day shares`],
+    ],
+    [
+      changed.map((l) => ({ who: `${l.marketLabel} · ${l.nodeLabel}`, ...l.turnovers })),
+      changed.length,
+      [`the change vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`, `the changes vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`],
+    ],
+    [`does the change vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`, `do the changes vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`],
   );
   return (
     <Fold title={FOLD_TITLE} defaultOpen={wide}>
       <div className="space-y-2">
         {t.text && <p className="max-w-[110ch] text-data leading-snug text-text">{t.text}</p>}
         {lanes.length > 0 && <Lanes lanes={lanes} />}
-        {(levels || turnover) && (
+        {turnover && (
           <p className="max-w-[110ch] text-label leading-snug text-text-dim">
-            {levels && <TurnoverTerm text={levels} />}
-            {levels && turnover ? " " : ""}
-            {turnover && <TurnoverTerm text={turnover} />}
+            <TurnoverTerm text={turnover} />
           </p>
         )}
         <Notes notes={t.notes} />
@@ -145,7 +147,7 @@ function Lanes({ lanes }: { lanes: LaneRead[] }) {
           <tr className="border-b border-border align-bottom text-micro uppercase tracking-wider text-text-faint">
             <th scope="col" className="py-1 pr-2 font-semibold">Market · list</th>
             <th scope="col" className="py-1 pr-2 text-right font-semibold">
-              Share of K-brand slots
+              Share of K-brand slot-days
               <span className="block font-normal normal-case tracking-normal">slots a day</span>
             </th>
             <th scope="col" className="py-1 pr-2 font-semibold">
@@ -207,7 +209,7 @@ function Lanes({ lanes }: { lanes: LaneRead[] }) {
               <LaneLabel l={l} />
             </div>
               <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-                <dt className="text-text-faint">Share of K-brand slots</dt>
+                <dt className="text-text-faint">Share of K-brand slot-days</dt>
                 <dd className="num text-text">
                   {pct0(l.share)} {l.meanSlots != null && <span className="whitespace-nowrap text-text-faint">· {atLeast(l.meanSlots, 1)} a day</span>}
                 </dd>

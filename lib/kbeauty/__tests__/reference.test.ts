@@ -422,10 +422,12 @@ describe("About the data", () => {
     expect(MARKET_WIDE_TURNOVER_RULE).toBe(
       "A market-wide turnover is a read on which at least 3 of the 5 Western markets (US, UK, DE, FR and ES) each had more than 25% of the listings on the same previous read of a list leave its top 100 (the reads show the turnover, not its cause); each is dated on its own card in Shelf · History. " +
         "A turnover is labelled, never excluded: nothing is adjusted for it, it withholds nothing by itself, moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose two windows' mean untitled slots a day then differ by 2.5 or more is blank). " +
-        "A reading in any Western market says so, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one (a reading whose first day is the turnover's says it starts on it, with no day before it), or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
+        // How a figure that holds one is read, beside the rule it follows from, and the aid that shows the halves (the dashed rule).
+        "A figure whose days span a turnover is read in two halves, before the turnover and from it: the strips and tenure ribbons in Shelf · History mark the day with a dashed rule, and its card gives each market's K-brand slots on the read before and on the day. " +
+        "A reading in any Western market is labelled, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one (a reading whose first day is the turnover's says it starts on it, with no day before it, and a comparison that its earlier window opens on it), or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
         "A reading whose days all fall after the latest turnover says so while they include a day within 35 days (5 weeks) of it, whether or not the lists have returned to their earlier levels: a change, a pair of days, or a 7- or 30-day level, never one read's snapshot; how long a turnover's effect lasts is not inferred. " +
-        // Framing point 4 (21 Oct 2026): which way the levels leaned, dated and measured, and how a window that holds one is read.
-        "In the reads to 21 Oct 2026, K-brand slots ran higher in the week from the turnover of 8 Oct than in the weeks before it, on every list and market the turnover counted (France was not read on 8 Oct on Facial skin care, so is not one of them), and fell back toward their earlier levels in the week after. A figure whose days span a turnover is read in two halves, before the turnover and from it; each card in Shelf · History gives each market's K-brand slots on the read before and on the day. " +
+        // Framing point 4 (21 Oct 2026): which way the levels leaned, dated and measured — last, before JP.
+        "In the reads to 21 Oct 2026, K-brand slots ran higher in the week from the turnover of 8 Oct than in the weeks before it, on every list and market the turnover counted (France was not read on 8 Oct on Facial skin care, so is not one of them), and fell back toward their earlier levels in the week after. " +
         "JP, whose Amazon store runs its own event calendar, is never counted toward one or labelled by one; a JP turnover past 25% is a reshuffle (below).",
     );
     // The horizon is the one the labels use, and the reshuffle the JP clause points to is the leaves-out list's.
@@ -1573,7 +1575,7 @@ describe("the map's dates name every change", () => {
   it("lists each later change, oldest first, in the header's tooltip, its newest date on its face, and in the DART cadence", () => {
     // Each is dated by the day it reaches main, not by its branch commits: the 13 Oct cut and the 16 Oct rewording
     // reach the board in one merge, so they are one change.
-    expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-16", "2026-10-20", "2026-10-21"]);
+    expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-16", "2026-10-20", "2026-10-22"]);
     // Each reads as an action, with its verb.
     for (const x of UNIVERSE_CHANGES) expect(x.what, x.on).toMatch(/^(added|cut|changed|reworded|removed|moved) /);
     const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
@@ -1768,9 +1770,14 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
 
   it("states, dated, which way the levels leaned around the 8 Oct turnover, and how a window that holds one is read: two halves, labelled, never excluded", () => {
     expect(MARKET_WIDE_TURNOVER_RULE).toContain(
-      "In the reads to 21 Oct 2026, K-brand slots ran higher in the week from the turnover of 8 Oct than in the weeks before it, on every list and market the turnover counted (France was not read on 8 Oct on Facial skin care, so is not one of them), and fell back toward their earlier levels in the week after. A figure whose days span a turnover is read in two halves, before the turnover and from it;",
+      "In the reads to 21 Oct 2026, K-brand slots ran higher in the week from the turnover of 8 Oct than in the weeks before it, on every list and market the turnover counted (France was not read on 8 Oct on Facial skin care, so is not one of them), and fell back toward their earlier levels in the week after. JP,",
     );
     expect(MARKET_WIDE_TURNOVER_RULE).toContain("A turnover is labelled, never excluded:");
+    // Two halves sits right after "labelled, never excluded", and names the aid that draws them.
+    const rule = MARKET_WIDE_TURNOVER_RULE;
+    expect(rule.indexOf("A figure whose days span a turnover is read in two halves")).toBeGreaterThan(rule.indexOf("A turnover is labelled, never excluded:"));
+    expect(rule.indexOf("A figure whose days span a turnover is read in two halves")).toBeLessThan(rule.indexOf("A reading in any Western market is labelled"));
+    expect(rule).toContain("mark the day with a dashed rule");
     expect(MARKET_WIDE_TURNOVER_RULE).toContain("(the reads show the turnover, not its cause)");
     // The reads show a turnover, not a sale: no sale length, no sale calendar.
     expect(MARKET_WIDE_TURNOVER_RULE).not.toMatch(/\bsale\b/);
@@ -1797,11 +1804,13 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
 
   it("dates the map change that added BIOHEAL BOH's Japanese name and reworded the notes that read a slot as demand, sales or revenue", () => {
     expect(UNIVERSE_CHANGES.at(-1)).toEqual({
-      on: "2026-10-21",
-      what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), by which its Amazon.co.jp listing is titled (in Latin only as 'BOH', too short to match), and reworded CJ Olive Young's note, which said the Amazon shelf cannot see it, and the notes of Amorepacific, LG H&H, Hugel, Dongkook Pharmaceutical and six ODMs, so that no Amazon slot reads as demand, sales or revenue",
+      on: "2026-10-22",
+      what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), by which its Amazon.co.jp listing is titled (its only Latin text is 'BOH', three letters too common elsewhere to be a key), and reworded CJ Olive Young's note, which said the Amazon shelf cannot see it, and the notes of Amorepacific, Amorepacific Holdings, LG H&H, Hugel, Dongkook Pharmaceutical and six ODMs, so that no Amazon slot reads as demand, sales or revenue",
     });
     const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
-    expect(filings.cadence).toContain("; on 2026-10-21, added BIOHEAL BOH's Japanese name (バイオヒールボ)");
+    expect(filings.cadence).toContain("; on 2026-10-22, added BIOHEAL BOH's Japanese name (バイオヒールボ)");
+    // The matcher's own rule (attribution.ts MIN_ALIAS_LENGTH is 3): 'BOH' is long enough to be a key; it is left out as too common.
+    expect(UNIVERSE_CHANGES.at(-1)!.what).not.toMatch(/too short/);
   });
 });
 

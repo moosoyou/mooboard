@@ -230,19 +230,24 @@ describe("turnoverText — the one wording", () => {
 
   it("says a reading whose one turnover is its first day starts on it, with no day before it — never that it spans it", () => {
     const CH = ["the top owner's change", "the top owners' changes"] as const;
-    // Who holds on 21 Oct: 8–14 Oct against 15–21 Oct in every market — the earlier window starts on the turnover read.
-    expect(turnoverSentence([{ who: "US", dates: ["2026-10-08"], starts: true }, { who: "Spain", dates: ["2026-10-08"], starts: true }], 2, CH)).toBe(
-      "The top owners' changes start on the market-wide turnover of 8 Oct, with no day before it.",
+    // Who holds on 21 Oct: 8–14 Oct against 15–21 Oct in every market — the earlier window starts on the turnover read, and the
+    // label says so: a red "−4.3 vs 8–14 Oct" is measured against the turnover's own days, not an ordinary week before them.
+    expect(turnoverSentence([{ who: "US", dates: ["2026-10-08"], starts: "earlier" }, { who: "Spain", dates: ["2026-10-08"], starts: "earlier" }], 2, CH)).toBe(
+      "The top owners' changes start on the market-wide turnover of 8 Oct: their earlier windows open on it, with no day before it.",
+    );
+    expect(turnoverSentence([{ who: "US", dates: ["2026-10-08"], starts: "earlier" }], 1, CH)).toBe(
+      "The top owner's change starts on the market-wide turnover of 8 Oct: its earlier window opens on it, with no day before it.",
     );
     // The History strips: UK's read-count windows reach back before 8 Oct, US's and Spain's start on it.
     expect(
       turnoverSentence(
-        [{ who: "US", dates: ["2026-10-08"], starts: true }, { who: "UK", dates: ["2026-10-08"] }, { who: "Spain", dates: ["2026-10-08"], starts: true }],
+        [{ who: "US", dates: ["2026-10-08"], starts: "earlier" }, { who: "UK", dates: ["2026-10-08"] }, { who: "Spain", dates: ["2026-10-08"], starts: "earlier" }],
         3,
         ["the 7 vs 7 comparison", "the 7 vs 7 comparisons"],
       ),
-    ).toBe("The 7 vs 7 comparison in UK spans the market-wide turnover of 8 Oct; those in US and Spain start on that of 8 Oct, with no day before it.");
-    expect(turnoverText([{ who: "", dates: ["2026-10-08"], starts: true }], 1, ["this 7-day level", "these 7-day levels"])).toBe(
+    ).toBe("The 7 vs 7 comparison in UK spans the market-wide turnover of 8 Oct; those in US and Spain start on that of 8 Oct: their earlier windows open on it, with no day before it.");
+    // A level is read over one window: it starts on the turnover, and has no earlier window to name.
+    expect(turnoverText([{ who: "", dates: ["2026-10-08"], starts: "window" }], 1, ["this 7-day level", "these 7-day levels"])).toBe(
       "this 7-day level starts on the market-wide turnover of 8 Oct, with no day before it",
     );
   });
@@ -250,7 +255,8 @@ describe("turnoverText — the one wording", () => {
   it("marks a reading that starts on its one turnover, and never a pair, whose first day is the read before it", () => {
     const ev = (date: string): MarketEvent => ({ kind: "market_event", date, from: "2026-10-07", markets: ["US", "UK", "DE"], churn: { US: 0.4, UK: 0.4, DE: 0.4 } });
     const events = [ev("2026-10-08")];
-    expect(spansTurnover([{ from: "2026-10-15", to: "2026-10-21" }, { from: "2026-10-08", to: "2026-10-14" }], events, "US")).toEqual({ dates: ["2026-10-08"], after: null, starts: true });
+    expect(spansTurnover([{ from: "2026-10-15", to: "2026-10-21" }, { from: "2026-10-08", to: "2026-10-14" }], events, "US")).toEqual({ dates: ["2026-10-08"], after: null, starts: "earlier" });
+    expect(spansTurnover([{ from: "2026-10-08", to: "2026-10-14" }], events, "US")).toEqual({ dates: ["2026-10-08"], after: null, starts: "window" });
     expect(spansTurnover([{ from: "2026-10-07", to: "2026-10-13" }], events, "US")).toEqual({ dates: ["2026-10-08"], after: null });
     // A pair 7 → 8 Oct spans it: its days run after the prior read and by the newest, and 8 Oct is the second.
     expect(brandsTurnovers({ latestDate: "2026-10-08", priorDate: "2026-10-07", markets: ["US"] }, events)).toEqual({ dates: ["2026-10-08"], after: null });
@@ -412,7 +418,7 @@ describe("the edge cases", () => {
     // Japan, collected on the root ladder from 20 Sep, has a 30-day change from mid-October on: never labelled.
     const west = (t: TurnoverLabel) => ({ ...Object.fromEntries(WEST.map((m) => [m, t])), JP: NO_TURNOVER });
     // 30-day change on 13 Nov: 8–14 Oct against 7–13 Nov — the earlier window starts on the turnover read, so it "starts on" it.
-    expect(labels(all(sale, {}, "2026-11-13")).thirtyDay.US).toEqual({ ...span("2026-10-08"), starts: true });
+    expect(labels(all(sale, {}, "2026-11-13")).thirtyDay.US).toEqual({ ...span("2026-10-08"), starts: "earlier" });
     // On 14 Nov: 9–15 Oct against 8–14 Nov — every day after it, though the ladders never changed back: the earlier window is within 5 weeks of it.
     const l = labels(all(sale, {}, "2026-11-14"));
     expect(l.thirtyDay).toEqual(west(after("2026-10-08")));

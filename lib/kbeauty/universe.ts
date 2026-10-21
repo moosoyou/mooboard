@@ -77,11 +77,11 @@ export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
     on: "2026-10-20",
     what: "changed Silicon2's note to say the two CVC Capital Partners executives nominated for the 2026-10-01 EGM were elected non-executive directors",
   },
-  // ready/kbeauty-amazon-alignment. Dated for a merge on 2026-10-21; whoever merges it on a later day moves this date,
-  // and the one reference.test.ts pins, to the merge day.
+  // ready/kbeauty-amazon-alignment. Dated for a merge on 2026-10-22; whoever merges it on a later day moves this date,
+  // and the two reference.test.ts pins (the entry and the dates list), to the merge day.
   {
-    on: "2026-10-21",
-    what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), by which its Amazon.co.jp listing is titled (in Latin only as 'BOH', too short to match), and reworded CJ Olive Young's note, which said the Amazon shelf cannot see it, and the notes of Amorepacific, LG H&H, Hugel, Dongkook Pharmaceutical and six ODMs, so that no Amazon slot reads as demand, sales or revenue",
+    on: "2026-10-22",
+    what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), by which its Amazon.co.jp listing is titled (its only Latin text is 'BOH', three letters too common elsewhere to be a key), and reworded CJ Olive Young's note, which said the Amazon shelf cannot see it, and the notes of Amorepacific, Amorepacific Holdings, LG H&H, Hugel, Dongkook Pharmaceutical and six ODMs, so that no Amazon slot reads as demand, sales or revenue",
   },
 ];
 
@@ -405,8 +405,8 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "minor",
     channelNote:
-      "A holding company: it reaches the shelf through the opco it consolidates and its own subsidiaries' " +
-      "brands, so its read is indirect.",
+      "A holding company: its brands reach Amazon through the opco it consolidates and its own subsidiaries, " +
+      "so its link to any slot is indirect.",
     brands: [
       { brand: "Innisfree", brandJa: "イニスフリー", brandKo: "이니스프리", stakePct: 90.4, consolidated: true, confidence: "verified" },
       {
@@ -1744,9 +1744,9 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // with no shelf fact by hand: the profile reads where its brands held a slot live (shelfPresence.ts).
     channelNote:
       "Korea's dominant beauty retailer and the channel most private brands on this board sell " +
-      "through. Its business is its own stores, not Amazon: its house brands can hold Amazon slots, " +
-      "but those are places in Amazon's ranking, not sales, and a small side of the retailer. Here so " +
-      "the board can say that out loud rather than leaving the retail tier empty.",
+      "through. Its business is its own stores: its house brands can hold Amazon slots — places in " +
+      "Amazon's ranking, not sales — but Amazon is a small side of the retailer. Here so the board can " +
+      "say that out loud rather than leaving the retail tier empty.",
     source: "https://corp.oliveyoung.com/ko/business/brand",
     revenueNote:
       "Unlisted; ~51% held by CJ Corp (001040.KS), which is the only listed door to it. Its private " +

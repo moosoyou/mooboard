@@ -618,7 +618,8 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
         </div>
       </td>
       <td className="px-2 py-2">
-        <b className="num font-semibold text-text">{durable} / {listings}</b>
+        {/* The titled-listings total is a floor (≥), as on the owner card's stat and its SHOWS line; durable, a part of it, bare. */}
+        <b className="num font-semibold text-text">{durable} / {atLeast(listings)}</b>
         <span className="num block text-micro text-text-faint">{top10} top-10 listing-days</span>
       </td>
       <td className="px-2 py-2">
@@ -736,7 +737,7 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
           </span>
         )}
         <span>count before title = days present (≥: on the list since the first read day, so possibly longer)</span>
-        {mk.listingCount > rows.length && <span className="num">{rows.length} of {mk.listingCount} listings shown, by rank-weighted slot-days</span>}
+        {mk.listingCount > rows.length && <span className="num">{rows.length} of {atLeast(mk.listingCount)} listings shown, by rank-weighted slot-days</span>}
       </p>
 
       <dl className="grid grid-cols-[6.5rem_1fr] gap-x-2 gap-y-1 border-t border-border pt-2 text-data">

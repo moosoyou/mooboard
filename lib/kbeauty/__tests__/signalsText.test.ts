@@ -86,7 +86,7 @@ describe("R2.1 On Amazon · last 30 days", () => {
       // 64 of 154 K slot-days (MC1 30 + MC2 29 + AG1 5, of AN1, MC1, CX1, EQ1 every day plus MC2 and AG1);
       // MC1's weight 96 × 30 of 96 × 30 + 81 × 29 + 61 × 5, and #5 outranks the bare #70 every day.
       // That untitled slots make the counts floors is the limit's, once — not a clause in the sentence.
-      "On Amazon US · Beauty, APR Corp held 42% of attributed K-brand slots over the last 30 days, across ≥3 listings of 2 brands (1 durable); its top listing was ≤52% of its rank-weighted slot-days.",
+      "On Amazon US · Beauty, APR Corp held 42% of attributed K-brand slot-days over the last 30 days, across ≥3 listings of 2 brands (1 durable); its top listing was ≤52% of its rank-weighted slot-days.",
     );
     expect(r.limit).toBe(COMPANY_SHELF_LIMIT);
     expect(r.limit).toContain("Every count is a floor: untitled slots, brands outside the map and titles the matcher misses are not counted.");
@@ -117,7 +117,7 @@ describe("R2.1 On Amazon · last 30 days", () => {
     expect(held.lanes.map((l) => l.state)).toEqual(["held"]);
     expect(companyShelfText("APR Corp", "brand", held).text).toBeNull();
     const short = companyShelf({ beauty: ledgerOf("2026-09-10", TO, { US: usDay }) }, { companyId: "apr", ticker: "278470.KS" });
-    expect(companyShelfText("APR Corp", "brand", short).text).toMatch(/^On Amazon US · Beauty, APR Corp held 42% of attributed K-brand slots over 10 Sep – 29 Sep, /);
+    expect(companyShelfText("APR Corp", "brand", short).text).toMatch(/^On Amazon US · Beauty, APR Corp held 42% of attributed K-brand slot-days over 10 Sep – 29 Sep, /);
   });
 
   it("words a share taken on fewer days than the span as what it is — never 'the last 30 days'", () => {
@@ -128,7 +128,7 @@ describe("R2.1 On Amazon · last 30 days", () => {
     expect(lane.span.full).toBe(true);
     expect(lane.days).toBe(28);
     const text = companyShelfText("APR Corp", "brand", { ...read, lanes: [lane] }).text!;
-    expect(text).toMatch(/^On Amazon US · Beauty, APR Corp held \d+% of attributed K-brand slots on the 28 days read in the last 30, /);
+    expect(text).toMatch(/^On Amazon US · Beauty, APR Corp held \d+% of attributed K-brand slot-days on the 28 days read in the last 30, /);
     expect(text).not.toMatch(/over the last 30 days/);
     // A shorter lane with a gap: its own span, and the days read inside it.
     const shortGappy = companyShelf(
@@ -136,7 +136,7 @@ describe("R2.1 On Amazon · last 30 days", () => {
       { companyId: "apr", ticker: "278470.KS" },
     );
     const sl = shortGappy.lanes.find((l) => l.market === "US")!;
-    expect(companyShelfText("APR Corp", "brand", { ...shortGappy, lanes: [sl] }).text).toMatch(/slots on the 19 days read from 10 Sep to 29 Sep, /);
+    expect(companyShelfText("APR Corp", "brand", { ...shortGappy, lanes: [sl] }).text).toMatch(/slot-days on the 19 days read from 10 Sep to 29 Sep, /);
   });
 
   it("carries Amorepacific's standing note on the Holdings brands", () => {

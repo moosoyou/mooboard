@@ -305,7 +305,8 @@ export function OverviewPanel({
         {slot.shelf.state !== "omitted" && (
         <Tile
           kicker="Shelf"
-          source="Amazon Best Sellers · Beauty · top 100"
+          // "top 100" kept together (a no-break space): at 320 the heading left "100" alone on its own line.
+          source={"Amazon Best Sellers · Beauty · top\u00a0100"}
           asOf={markets ? newest(markets) : undefined}
           asOfTitle={`Newest read, once a day at ${readTimeOf(SHELF_NODE)}: one day's snapshot of a ranking Amazon recalculates about hourly. A market read on an earlier day says so in its row.`}
           open={go("shelf", "history")}
@@ -694,7 +695,8 @@ function ShelfTable({ markets, owners, onSelect }: { markets: ShelfMarketRead[];
           <tr className="border-b border-border text-micro uppercase tracking-wider text-text-faint">
             <th scope="col" className="py-1 pr-2 font-semibold">Market</th>
             <th scope="col" className="py-1 pr-2 text-right font-semibold" title="Attributed K-brand slots of the top 100 on the latest read day — a floor">
-              K-brand slots
+              {/* "K-brand" as one unit: at 320 the header broke "K-" / "BRAND" / "SLOTS". */}
+              <span className="whitespace-nowrap">K-brand</span> slots
             </th>
             <th scope="col" className="py-1 pr-2 text-right font-semibold" title={SHELF_RULE}>
               30-day
@@ -881,11 +883,12 @@ function Ticker({ brand, asOf, onSelect }: { brand: string; asOf?: string; onSel
   if (ticker) {
     return (
       <>
-        {via && <span className="text-micro text-text-faint">via </span>}
+        {/* The listed group named, as everywhere a ticker is a parent's ("via CJ Corp"); the title printed "[object Object]". */}
+        {via && <span className="whitespace-nowrap text-micro text-text-faint">via {via.nameEn} </span>}
         <button
           type="button"
           onClick={onSelect ? () => onSelect(ticker) : undefined}
-          title={`${res.company.nameEn}${via ? ` (via ${via})` : ""} — open the chart`}
+          title={`${res.company.nameEn}${via ? ` (via ${via.nameEn})` : ""} — open the chart`}
           className={`num rounded-full border px-1 text-micro font-semibold ${TICKER_CHIP}`}
         >
           {ticker}

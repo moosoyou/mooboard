@@ -58,7 +58,7 @@ export const CONFIDENCE_DOT: Record<Confidence, string> = {
 };
 
 /**
- * How much of a company the Amazon shelf can see — a DECLARED judgement, so it
+ * How much of a company's business runs through Amazon — a DECLARED judgement, so it
  * is rendered for every company including the ones nobody has judged. Absence
  * of a slot is otherwise ambiguous: Olive Young, duty-free and China are the
  * channels much of this sector actually sells through, and none of them are
@@ -73,7 +73,7 @@ export const MATERIALITY: Record<ChannelMateriality, { label: string; cls: strin
   minor: {
     label: "shelf minor",
     cls: "border-border text-text-dim",
-    title: "Amazon is a real but small channel for this company; its slots are places in Amazon's ranking, not a read of its results.",
+    title: "Amazon is a real but small channel for this company.",
   },
   not_applicable: {
     label: "not this channel",

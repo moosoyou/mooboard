@@ -14,6 +14,7 @@ import { SHELF_NODE } from "@/lib/kbeauty/overview";
 import { ownPairTurnover } from "@/lib/kbeauty/overviewText";
 import { poolablePair } from "@/lib/kbeauty/shelfLede";
 import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
+import { ExposureTicker } from "./ExposureTicker";
 import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 
 /**
@@ -189,7 +190,7 @@ export function ShelfGallery({
             </span>
           </button>
           {roster.map((r) => {
-            const { ticker } = exposureOf(r.res);
+            const { ticker, via } = exposureOf(r.res);
             const active = brand === r.brand;
             return (
               <button
@@ -207,7 +208,7 @@ export function ShelfGallery({
                   </span>
                   <span className="mt-px flex flex-wrap items-baseline gap-1 text-meta">
                     {ticker ? (
-                      <span className="num text-tradable">{ticker}</span>
+                      <ExposureTicker ticker={ticker} via={via} />
                     ) : ownerEstablished(r.res) && r.res ? (
                       <span
                         className={`rounded-full border px-1 ${EXPRESSION_CHIP[r.res.expression].cls}`}
@@ -247,7 +248,15 @@ export function ShelfGallery({
             </h2>
             <span className="text-label uppercase tracking-wider text-text-faint">
               {LADDER_LABEL}
-              {!brand && captures[market] ? ` · ${market} ${dayMonthLabel(captures[market].date)}` : ""}
+              {/* The market and its date as one unit: at 320 "DE 21" / "OCT" split the date. */}
+              {!brand && captures[market] ? (
+                <>
+                  {" · "}
+                  <span className="whitespace-nowrap">
+                    {market} {dayMonthLabel(captures[market].date)}
+                  </span>
+                </>
+              ) : null}
             </span>
           </div>
 
@@ -269,8 +278,8 @@ export function ShelfGallery({
                 if (!ticker) return null;
                 return (
                   <>
-                    {via && <span className="text-text-faint"> via</span>}
-                    <span className="num text-tradable"> {ticker}</span>
+                    {" "}
+                    <ExposureTicker ticker={ticker} via={via} />
                   </>
                 );
               })()}
@@ -351,7 +360,8 @@ export function ShelfGallery({
                 <ul className="divide-y divide-border/30">
                   {group.items.map(({ row, res }) => {
                     const tone = rankTone(row.rank);
-                    const { ticker } = exposureOf(res, group.market);
+                    // `via` too: BIOHEAL BOH's row read "CJ Olive Young · 001040.KS", as if the retailer were listed.
+                    const { ticker, via } = exposureOf(res, group.market);
                     // Back to the source listing this rank was read from.
                     const href = productUrl(group.market, row.asin);
                     return (
@@ -443,7 +453,7 @@ export function ShelfGallery({
                               </CompanyName>
                             )}
                             {ticker ? (
-                              <span className="num text-tradable">{ticker}</span>
+                              <ExposureTicker ticker={ticker} via={via} />
                             ) : ownerEstablished(res) && res ? (
                               <span
                                 className={`rounded-full border px-1 text-micro font-semibold tracking-wider ${EXPRESSION_CHIP[res.expression].cls}`}

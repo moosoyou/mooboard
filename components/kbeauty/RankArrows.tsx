@@ -13,6 +13,7 @@ import { SHELF_NODE } from "@/lib/kbeauty/overview";
 import { ownPairTurnover } from "@/lib/kbeauty/overviewText";
 import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
 import { MOVE_CAVEAT, atLeast } from "@/lib/kbeauty/amazonTerms";
+import { ExposureTicker } from "./ExposureTicker";
 import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 
 /**
@@ -58,6 +59,16 @@ interface Move {
   delta: number | null;
   kind: "up" | "down" | "flat" | "new" | "exit" | "unknown";
   market: string;
+}
+
+/** A floored count with its ≥ small and faint, so the count column stays narrow (Today's rail does the same); 0 prints bare. */
+function FloorCount({ n }: { n: number }) {
+  return (
+    <>
+      {n > 0 && <span className="text-micro font-normal text-text-faint">≥</span>}
+      {n}
+    </>
+  );
 }
 
 export function RankArrows({
@@ -200,16 +211,16 @@ export function RankArrows({
             type="button"
             onClick={() => setBrand(null)}
             aria-current={brand === null ? "true" : undefined}
-            className={`flex w-full items-baseline gap-2 border-b border-border/30 px-3 py-1.5 text-left ${brand === null ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
+            className={`flex w-full items-baseline gap-2 border-b border-border/30 px-3 py-1.5 text-left max-[359px]:gap-1 max-[359px]:pr-2 ${brand === null ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
           >
             <span className="flex-1 text-data font-semibold text-text">All brands</span>
-            {/* Faint falls under 4.5:1 on the selected row's panel-2: dim there. */}
-            <span className={`num text-data ${brand === null ? "text-text-dim" : "text-text-faint"}`}>
-              {atLeast(moves.filter((m) => m.kind !== "flat").length)}
+            {/* Faint falls under 4.5:1 on the selected row's panel-2: dim there. The floor mark small, as on Today's rail: at 320 a full-size "≥43" put "All brands" on two lines. */}
+            <span className={`num shrink-0 text-data ${brand === null ? "text-text-dim" : "text-text-faint"}`}>
+              <FloorCount n={moves.filter((m) => m.kind !== "flat").length} />
             </span>
           </button>
           {roster.map((r) => {
-            const { ticker } = exposureOf(r.res);
+            const { ticker, via } = exposureOf(r.res);
             const active = brand === r.brand;
             const movers = r.up + r.down + r.entries + r.exits;
             return (
@@ -218,14 +229,15 @@ export function RankArrows({
                 type="button"
                 onClick={() => setBrand(active ? null : r.brand)}
                 aria-current={active ? "true" : undefined}
-                className={`flex w-full items-start gap-2 border-b border-border/30 px-3 py-1.5 text-left ${active ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
+                // Under 360px a tighter gap and right edge, as on Today's rail, so a name fits beside its floored count.
+                className={`flex w-full items-start gap-2 border-b border-border/30 px-3 py-1.5 text-left max-[359px]:gap-1 max-[359px]:pr-2 ${active ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-data font-semibold text-text">{r.brand}</span>
                   {ownerEstablished(r.res) && r.res && <span className="mt-px block truncate text-meta text-text-dim">{r.res.company.nameEn}</span>}
                   <span className="mt-px flex flex-wrap items-baseline gap-1 text-meta">
                     {ticker ? (
-                      <span className="num text-tradable">{ticker}</span>
+                      <ExposureTicker ticker={ticker} via={via} />
                     ) : ownerEstablished(r.res) && r.res ? (
                       <span
                         className={`rounded-full border px-1 ${EXPRESSION_CHIP[r.res.expression].cls}`}
@@ -247,7 +259,10 @@ export function RankArrows({
                     {r.entries > 0 && <span className="text-up">+{r.entries}</span>}
                   </span>
                 </span>
-                <span className="num shrink-0 text-sm font-semibold text-text">{movers}</span>
+                {/* A brand's moves are a floor too (its untitled or missed listings are not counted): ≥, small, as Today's rail marks each brand. */}
+                <span className="num shrink-0 text-sm font-semibold text-text">
+                  <FloorCount n={movers} />
+                </span>
               </button>
             );
           })}
@@ -278,8 +293,8 @@ export function RankArrows({
                 if (!ticker) return null;
                 return (
                   <>
-                    {via && <span className="text-text-faint"> via</span>}
-                    <span className="num text-tradable"> {ticker}</span>
+                    {" "}
+                    <ExposureTicker ticker={ticker} via={via} />
                   </>
                 );
               })()}

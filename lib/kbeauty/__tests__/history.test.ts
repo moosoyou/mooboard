@@ -483,9 +483,11 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
     const fr = { ...market, marketplace: "FR", listingCount: 7, transient: 4, slotDays: 30 };
     const es = { ...market, marketplace: "ES", listingCount: 9, transient: 8, slotDays: 10 };
     const two = ownerRead(owner({ expression: "direct", markets: { FR: fr, ES: es } }), "Beauty · Top 100");
-    expect(two.watch).toContain("Across 2 markets, 12 of 16 titled listings at ≤ 25% residency.");
+    expect(two.watch).toContain("Across 2 markets, 12 of ≥16 titled listings at ≤ 25% residency.");
     const one = ownerRead(owner({ expression: "direct", markets: { FR: fr } }), "Beauty · Top 100");
-    expect(one.watch).toContain("In Amazon France, 4 of 7 titled listings at ≤ 25% residency.");
+    expect(one.watch).toContain("In Amazon France, 4 of ≥7 titled listings at ≤ 25% residency.");
+    // One rule in the card: the listings total is a floor (≥) wherever it prints, its parts bare.
+    expect(one.shows).toMatch(/: ≥7 titled listings, \d+ durable \(/);
   });
 });
 

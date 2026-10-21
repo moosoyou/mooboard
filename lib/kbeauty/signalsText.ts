@@ -140,7 +140,7 @@ export function companyShelfText(name: string, kind: CompanyKind, read: CompanyS
   const l = largestLane(read);
   if (!l) return { text: null, limit, notes };
   const text =
-    `On Amazon ${l.marketLabel} · ${l.nodeLabel}, ${name} held ${pct0(l.share ?? 0)} of attributed K-brand slots ${laneShareSpanText(l)}, ` +
+    `On Amazon ${l.marketLabel} · ${l.nodeLabel}, ${name} held ${pct0(l.share ?? 0)} of attributed K-brand slot-days ${laneShareSpanText(l)}, ` +
     `across ${listingsPhrase(l)} (${l.durable} durable)${topListingClause(l)}.`;
   return { text, limit, notes };
 }

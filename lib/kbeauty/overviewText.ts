@@ -32,7 +32,7 @@ import {
   snapBreadth,
   topOwnerAsOf,
 } from "./overview";
-import type { ShelfCapture } from "./shelf";
+import { TAXONOMY_BREAK_CHURN, type ShelfCapture } from "./shelf";
 import { describeMovement } from "./shelfLede";
 import { MOVE_CAVEAT, RANK_SHORT, SLOT_CHANGE_CAVEAT, atLeast } from "./amazonTerms";
 import { breadthCountPhrase, residualBeside } from "./signalsText";
@@ -160,7 +160,7 @@ export function breadthLine(d: DemandRead | null): string | null {
 
 // ─── Shelf (Amazon K-brand slots) ───────────────────────────────────────────
 
-export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only); flat when it moved less than ${FLAT_SLOTS} slot either way. Shown where each window has at least ${WINDOW_OK_DAYS} days read, the list was not reshuffled between them in one market alone (a market-wide turnover is labelled, never excluded), and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`;
+export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only); flat when it moved less than ${FLAT_SLOTS} slot either way. Shown where each window has at least ${WINDOW_OK_DAYS} days read, the list was not reshuffled between them (more than ${TAXONOMY_BREAK_CHURN * 100}% of its listings turned over in one or two markets alone, or in JP; a market-wide turnover is labelled, never excluded), and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`;
 
 /**
  * Release 2: who holds the most attributed K-brand slots, market by market —

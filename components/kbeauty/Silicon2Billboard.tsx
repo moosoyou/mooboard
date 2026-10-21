@@ -16,6 +16,7 @@ import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import type { BrandResolution, Expression } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, ownerEstablished, railShadow } from "@/lib/kbeauty/signal";
+import { ExposureTicker } from "./ExposureTicker";
 import { BrandName, CompanyName } from "./ReferenceLinks";
 import { todayIso } from "@/lib/kbeauty/localDate";
 
@@ -221,7 +222,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                     // here would show an unlisted owner as though it were
                     // listed — under its manufacturer's code. ODM links are
                     // manufacturing margin, never ownership.
-                    const { ticker } = known ? exposureOf(res) : { ticker: undefined };
+                    const { ticker, via } = known ? exposureOf(res) : { ticker: undefined, via: undefined };
                     const owned = known && ownerEstablished(res);
                     const rail = owned && res ? railShadow(res.expression) : undefined;
                     return (
@@ -249,7 +250,7 @@ export function Silicon2Billboard({ onSelect }: { onSelect?: (symbol: string) =>
                                 {res.company.nameEn}
                               </CompanyName>
                               {ticker ? (
-                                <span className="num text-tradable">{ticker}</span>
+                                <ExposureTicker ticker={ticker} via={via} />
                               ) : (
                                 <span
                                   className={`rounded-full border px-1 ${EXPRESSION_CHIP[res.expression].cls}`}

@@ -238,7 +238,7 @@ function TopOwner({ l, card = false }: { l: LaneConcentration; card?: boolean })
           {card && <span className="text-text-faint"> of K-brand slot-days</span>} <span className="text-text-faint">· {atLeast(t.meanSlots, 1)} of {atLeast(t.meanK, 1)} a day</span>
         </span>
       </div>
-      {card && <span className="block text-micro text-text-faint">a share of K-brand slots, not of sales</span>}
+      {card && <span className="block text-micro text-text-faint">a share of K-brand slot-days, not of sales</span>}
       <ShareBar share={t.share} prior={prior?.share ?? null} tradable={tone === "tradable"} label={label} className="mt-1 max-w-[16rem]" />
     </div>
   );
@@ -252,7 +252,8 @@ function Change({ l }: { l: LaneConcentration }) {
   return (
     <span className="text-label">
       <span className={`num font-semibold ${TONE_TEXT[tone]}`}>{slotChange(c.delta)}</span>
-      {c.sharePp != null && <span className="num text-text-faint"> · {formatPp(c.sharePp, 0)} of K-brand slots</span>}
+      {/* "K-brand" as one unit: at 320 "+8pp of K-" / "brand slots" broke at the hyphen. */}
+      {c.sharePp != null && <span className="num text-text-faint"> · {formatPp(c.sharePp, 0)} of <span className="whitespace-nowrap">K-brand</span> slot-days</span>}
       <span className="num block text-micro text-text-faint">
         vs {spanText(l.priorWindow.from, l.priorWindow.to)}
         {readOf(l.priorWindow)}

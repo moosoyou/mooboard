@@ -5,6 +5,7 @@ import { ShelfGallery } from "./ShelfGallery";
 import { RankArrows } from "./RankArrows";
 import { ShelfHistoryPanel } from "./ShelfHistoryPanel";
 import { Silicon2Billboard } from "./Silicon2Billboard";
+import { ExposureTicker } from "./ExposureTicker";
 import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 import { useLadders } from "@/lib/kbeauty/useLadders";
 import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
@@ -165,8 +166,8 @@ function ShelfLedeBar({
             </CompanyName>
             {ticker ? (
               <>
-                {via && <span className="text-text-faint"> via</span>}
-                <span className="num text-tradable"> {ticker}</span>
+                {" "}
+                <ExposureTicker ticker={ticker} via={via} />
               </>
             ) : (
               <>

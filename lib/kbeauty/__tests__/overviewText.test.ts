@@ -290,10 +290,13 @@ describe("the Shelf tile's sentence", () => {
     expect(BARE_TOLERANCE).toBe(2.5);
     expect(SHELF_RULE).toContain(`Shown where each window has at least ${WINDOW_OK_DAYS} days read`);
     expect(SHELF_RULE).toContain(`differ by less than ${BARE_TOLERANCE}`);
-    // The gate in the Reference's own words (aboutData's Amazon limit), not a second phrasing of it.
+    // The gate in the Reference's own words (aboutData's reshuffle: "in one or two markets alone, or in JP"), not a second
+    // phrasing of it: a turnover in two Western markets is a reshuffle in each and blanks the change; three or more is the
+    // market-wide turnover, labelled. "In one market alone" read as if two were market-wide.
     expect(SHELF_RULE).toContain(
-      `the list was not reshuffled between them in one market alone (a market-wide turnover is labelled, never excluded), and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`,
+      `the list was not reshuffled between them (more than 25% of its listings turned over in one or two markets alone, or in JP; a market-wide turnover is labelled, never excluded), and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`,
     );
+    expect(SHELF_RULE).not.toMatch(/in one market alone/);
     expect(SHELF_RULE).not.toMatch(/withheld|amber/i);
   });
 });

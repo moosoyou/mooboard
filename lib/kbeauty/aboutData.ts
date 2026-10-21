@@ -361,7 +361,8 @@ export function deniedNamesSentence(): string {
  * once, among the Amazon entry's Limits (it leaves nothing out, so it is not
  * under the leaves-out heading): what one is and where it is dated, that it
  * is labelled, never excluded (adjusted for nowhere, withholding nothing by
- * itself, while the gates below still apply), which readings are labelled —
+ * itself, while the gates below still apply) and read in two halves, where the
+ * dashed rule marks it; which readings are labelled —
  * spanning it, or including days within TURNOVER_HORIZON_DAYS after it, pairs
  * of days too, never one read's snapshot — and that how long its effect lasts
  * is not inferred; what the reads to 21 Oct 2026 showed around 8 Oct, dated;
@@ -370,13 +371,14 @@ export function deniedNamesSentence(): string {
 export const MARKET_WIDE_TURNOVER_RULE =
   `A market-wide turnover is a read on which at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}) each had more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the listings on the same previous read of a list leave its top 100 (the reads show the turnover, not its cause); each is dated on its own card in Shelf · History. ` +
   `A turnover is labelled, never excluded: nothing is adjusted for it, it withholds nothing by itself, moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose two windows' mean untitled slots a day then differ by ${BARE_TOLERANCE} or more is blank). ` +
-  "A reading in any Western market says so, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one (a reading whose first day is the turnover's says it starts on it, with no day before it), or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
+  "A figure whose days span a turnover is read in two halves, before the turnover and from it: the strips and tenure ribbons in Shelf · History mark the day with a dashed rule, and its card gives each market's K-brand slots on the read before and on the day. " +
+  "A reading in any Western market is labelled, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one (a reading whose first day is the turnover's says it starts on it, with no day before it, and a comparison that its earlier window opens on it), or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
   `A reading whose days all fall after the latest turnover says so while they include a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, whether or not the lists have returned to their earlier levels: a change, a pair of days, or a 7- or 30-day level, never one read's snapshot; how long a turnover's effect lasts is not inferred. ` +
   // Measured on the banked reads (scratchpad amz-compare, 21 Oct 2026): mean K-brand slots a read, 22 Sep–7 Oct → 8–14 Oct → 15–21 Oct —
   // Beauty US 15.3 → 29.1 → 16.0, UK 11.0 → 26.8 → 13.5, DE 16.5 → 23.4 → 16.5, FR 17.1 → 25.0 → 16.3, ES 21.4 → 35.3 → 23.1;
   // Facial skin care US 31.2 → 43.6 → 34.6, UK 31.3 → 39.8 → 33.3, DE 36.7 → 42.2 → 40.0, ES 33.9 → 43.0 → 37.6. France's Facial skin care list
   // was read on 6 Oct and then 11 Oct, so the turnover did not count it (31.1 before, 31.5 from it). Dated, so it cannot drift as reads accumulate.
-  "In the reads to 21 Oct 2026, K-brand slots ran higher in the week from the turnover of 8 Oct than in the weeks before it, on every list and market the turnover counted (France was not read on 8 Oct on Facial skin care, so is not one of them), and fell back toward their earlier levels in the week after. A figure whose days span a turnover is read in two halves, before the turnover and from it; each card in Shelf · History gives each market's K-brand slots on the read before and on the day. " +
+  "In the reads to 21 Oct 2026, K-brand slots ran higher in the week from the turnover of 8 Oct than in the weeks before it, on every list and market the turnover counted (France was not read on 8 Oct on Facial skin care, so is not one of them), and fell back toward their earlier levels in the week after. " +
   `JP, whose Amazon store runs its own event calendar, is never counted toward one or labelled by one; a JP turnover past ${pctOf(TAXONOMY_BREAK_CHURN)} is a reshuffle (below).`;
 
 /** The Amazon and Shelf omissions, from the constants that decide them. */
@@ -771,7 +773,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     limits: [
       "Curated: a record is only as current as its review date; past it, its confidence is shown downgraded.",
       "A relation that was reported but not disclosed is marked so, and is never shown with the weight of a disclosed one.",
-      "Channel materiality — how much of a company the Amazon shelf can see — is a declared judgement, not a measurement.",
+      "Channel materiality — how much of a company's business runs through Amazon — is a declared judgement, not a measurement.",
     ],
     leavesOut: [
       "A relation that was reported but not disclosed is shown only here, in the Reference, never on the board's face.",

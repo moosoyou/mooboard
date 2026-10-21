@@ -988,9 +988,9 @@ describe("channel materiality is declared, never inferred", () => {
   it("a note never reads a slot as demand or sales (the agreed Amazon framing, 21 Oct 2026)", () => {
     // Cosmax's note called a customer's slots "a demand read", Genic's a Biodance slot "demand for its owner": a slot is a
     // place in Amazon's ranking, never demand, sales or market share.
-    // "A real read" (Dongkook), "slots read … the business" (Amorepacific, LG H&H) and "a customer's shelf move" (four ODMs) framed a
-    // slot as a reading of the business or a customer's revenue.
-    const SALES_READ = /\bdemand\b|\bbest[- ]selling\b|\bsells? most\b|\bmarket share\b|\bsales growth\b|\breal read\b|\bshelf move\b|\bslots read\b/i;
+    // "A real read" (Dongkook), "slots read … the business" (Amorepacific, LG H&H), "its read is indirect" (Amorepacific Holdings)
+    // and "a customer's shelf move" (four ODMs) framed a slot as a reading of the business or a customer's revenue.
+    const SALES_READ = /\bdemand\b|\bbest[- ]selling\b|\bsells? most\b|\bmarket share\b|\bsales growth\b|\breal read\b|\bshelf move\b|\bslots read\b|\bits read\b|\bread is\b/i;
     for (const c of KBEAUTY_COMPANIES) {
       if (c.channelNote) expect(c.channelNote, c.nameEn).not.toMatch(SALES_READ);
       for (const b of c.brands) if (b.note) expect(b.note, `${c.nameEn} · ${b.brand}`).not.toMatch(SALES_READ);
@@ -1005,9 +1005,19 @@ describe("channel materiality is declared, never inferred", () => {
     expect(cj.brands.some((b) => b.brand === "BIOHEAL BOH")).toBe(true);
     expect(cj.channelMateriality).toBe("not_applicable");
     expect(cj.channelNote).toBe(
-      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business is its own stores, not Amazon: its house brands can hold Amazon slots, but those are places in Amazon's ranking, not sales, and a small side of the retailer. Here so the board can say that out loud rather than leaving the retail tier empty.",
+      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business is its own stores: its house brands can hold Amazon slots — places in Amazon's ranking, not sales — but Amazon is a small side of the retailer. Here so the board can say that out loud rather than leaving the retail tier empty.",
     );
     expect(cj.channelNote).not.toMatch(/cannot see/);
+    // "Small" is said of Amazon as a channel, never of the slots: a place in a ranking is not a part of the business.
+    expect(cj.channelNote).not.toMatch(/those are places/);
+  });
+
+  it("Amorepacific Holdings' note says how its brands reach Amazon, never that its slots are a read of it", () => {
+    const h = KBEAUTY_COMPANIES.find((c) => c.id === "amorepacific-holdings")!;
+    expect(h.channelMateriality).toBe("minor");
+    expect(h.channelNote).toBe(
+      "A holding company: its brands reach Amazon through the opco it consolidates and its own subsidiaries, so its link to any slot is indirect.",
+    );
   });
 
   it("a channel note naming a brand whose link to the company is reported, not disclosed, says so", () => {
