@@ -1,4 +1,5 @@
 import { andList } from "./companiesView";
+import { atLeast } from "./amazonTerms";
 import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, type BackdropDay, type MarketCalendar, type MarketEvent, type MarketPresence, type OwnerHistory, type WindowComparison } from "./history";
 import { MARKET_LABEL } from "./marketplaces";
 import { MARKET_NAME } from "./overview";
@@ -61,12 +62,32 @@ export function shownMove(m: MarketPresence): WindowComparison | null {
   return c && c.comparable && ((c.slotsPrior ?? 0) > 0 || (c.slotsLast ?? 0) > 0) ? c : null;
 }
 
-/** The 7-vs-7 clause, where `shownMove` shows one; null otherwise. */
+/** "8–14 Oct", "29 Sep – 5 Oct": a span of days in the board's date style. */
+export function spanText(from: string, to: string): string {
+  if (from === to) return dayMonthLabel(to);
+  return from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8, 10))}–${dayMonthLabel(to)}` : `${dayMonthLabel(from)} – ${dayMonthLabel(to)}`;
+}
+
+/**
+ * The two read-count windows a 7-vs-7 reading compares, by their dates: "8–14
+ * Oct vs 15–21 Oct" — the 7 reads before the last 7, and the last 7 — so a
+ * reader sees where each falls (a market-wide turnover can sit in either).
+ * Null under 14 reads.
+ */
+export function readWindowsText(dates: readonly string[]): string | null {
+  if (dates.length < 14) return null;
+  const prior = dates.slice(-14, -7);
+  const last = dates.slice(-7);
+  return `${spanText(prior[0], prior[6])} vs ${spanText(last[0], last[6])}`;
+}
+
+/** The 7-vs-7 clause, where `shownMove` shows one; null otherwise. Medians of the owner's slots a read — floors (≥) — over the last 7 reads against the 7 before, dated. */
 export function moveLine(m: MarketPresence): string | null {
   const c = shownMove(m);
   if (!c) return null;
   const best = c.bestPrior != null && c.bestLast != null ? `, median best rank #${c.bestPrior} → #${c.bestLast}` : "";
-  return `${where(m)}: ${c.slotsPrior} → ${c.slotsLast} slots, last 7 against prior 7 observed days${best}`;
+  const when = readWindowsText(m.series.map((s) => s.date));
+  return `${where(m)}: ${atLeast(c.slotsPrior ?? 0)} → ${atLeast(c.slotsLast ?? 0)} slots a read (medians), the last 7 reads vs the 7 before${when ? ` (${when})` : ""}${best}`;
 }
 
 /** `readTime` is when the node is read each day (`readTimeOf` in nodes.ts):
@@ -83,12 +104,13 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
   const main = mainMarket(o);
 
   const shows =
-    `${o.brands.join(", ")} held an attributed slot on ${presence} of ${observed} observed market-days across ${plural(ms.length, "market")}: ` +
+    `${o.brands.join(", ")} held an attributed slot on ${presence} of ${observed} market-days read across ${plural(ms.length, "market")}: ` +
     `${plural(listings, "titled listing")}, ${durable} durable (${DURABLE_LABEL}), best rank #${best} (${bestWhere}).`;
 
+  // The agreed framing (amazonTerms): a rank is Amazon's relative ranking, read once a day; a read is a snapshot, many reads a track record — neither is sales.
   const channel =
-    `Revenue, units or growth. Rank is relative unit velocity in one channel (Amazon ${nodeLabel}, ${readTime} snapshot), ` +
-    `and every count is a floor (≥) while untitled slots exist.`;
+    `Revenue, units or growth. A rank is Amazon's own relative ranking in one category on one marketplace (Amazon ${nodeLabel}), recalculated about hourly from sales and read here once a day at ${readTime}: ` +
+    `each read is a snapshot, and days present and top-10 days are a track record, still not sales. Every count is a floor (≥): untitled slots and titles the matcher misses are not counted.`;
   // `via` is named wherever a ticker or a filing belongs to an ANCESTOR rather
   // than to this owner. Without it the sentence asserts something the owner's
   // own record denies: Craver reads "listing reported" on the map while its
@@ -186,10 +208,23 @@ export function turnoverSentence(...args: Parameters<typeof turnoverText>): stri
   return t && `${t.charAt(0).toUpperCase()}${t.slice(1)}.`;
 }
 
-/** The History card's one clause on the rule (history.ts rule 2): churn is the share of a market's previous top 100 gone from the next read — the same read for every market counted. */
+/** The History card's one clause on the rule (history.ts rule 2): churn is the share of a market's previous top 100 gone from the next read — the same read for every market counted. The reads show the turnover, never its cause. */
 export const TURNOVER_RULE = `${SALE_QUORUM} or more of the ${SALE_QUORUM_MARKETS.length} Western markets (${andList(SALE_QUORUM_MARKETS.map((m) => MARKET_NAME[m] ?? m))}) each had more than ${
   TAXONOMY_BREAK_CHURN === 0.25 ? "a quarter" : pct(TAXONOMY_BREAK_CHURN)
-} of the listings on the same previous read leave the top 100, as during a store-wide sale.`;
+} of the listings on the same previous read leave the top 100. The reads show the turnover, not its cause.`;
+
+/** Context for a dated turnover, named as context only — never as its cause. */
+export const TURNOVER_CONTEXT: Readonly<Record<string, string>> = {
+  "2026-10-08": "8 Oct 2026 fell in Amazon's October Prime event.",
+};
+
+/**
+ * The card's reading of its own table (framing points 2 and 4): a rise on the
+ * day is not K-brands selling more, and a window holding the day is read in
+ * two halves; nothing is excluded.
+ */
+export const TURNOVER_CARD_NOTE =
+  "A rise in K-brand slots on the day can come from other listings leaving the top 100 as well as from K listings climbing; it does not show that K-brands sold more. Read any figure whose days hold this one in two halves, before it and from it; nothing is excluded.";
 
 /** A turnover on the card, rounded down so it never reads as under the rule: "47%", or ">25%" when the whole percent would not clear it. */
 export function churnText(churn: number): string {

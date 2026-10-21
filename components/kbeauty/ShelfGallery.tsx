@@ -1,14 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { diffShelf, floorLine, marketWideTurnover, type ShelfCapture, type ShelfRow } from "@/lib/kbeauty/shelf";
+import { diffShelf, floorLines, marketWideTurnover, type ShelfCapture, type ShelfRow } from "@/lib/kbeauty/shelf";
+import { RATINGS_TITLE, atLeast, snapshotLine } from "@/lib/kbeauty/amazonTerms";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { MARKET_LABEL, productUrl } from "@/lib/kbeauty/marketplaces";
 import type { BrandResolution } from "@/lib/kbeauty/types";
 import { EXPRESSION_CHIP, isTradable, ownerEstablished } from "@/lib/kbeauty/signal";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
-import { nodeByKey } from "@/lib/kbeauty/nodes";
+import { nodeByKey, readTimeOf } from "@/lib/kbeauty/nodes";
 import { SHELF_NODE } from "@/lib/kbeauty/overview";
 import { ownPairTurnover } from "@/lib/kbeauty/overviewText";
 import { poolablePair } from "@/lib/kbeauty/shelfLede";
@@ -16,10 +17,12 @@ import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
 import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 
 /**
- * Charting SKUs — pick a brand, see its products.
+ * Today — pick a brand, see its listings on the latest read of each list.
  *
- * Left rail is the brand roster with its SKU count (the same "브랜드별 품목 수"
- * roll-up a desk analyst reads first). Selecting a brand shows ITS products
+ * Left rail is the brand roster with its listing count (the same "브랜드별 품목 수"
+ * roll-up a desk analyst reads first). A listing is one ASIN on one
+ * marketplace, so a product in two stores is two listings; every count is a
+ * floor (≥), and the read is one day's snapshot (amazonTerms). Selecting a brand shows ITS products
  * grouped by marketplace, because a brand's story is cross-market: d'Alba owns
  * Spain and barely registers in the US, and that only shows when its markets
  * sit next to each other.
@@ -39,8 +42,8 @@ import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
  * one line says so (as in Movement).
  */
 
-/** The ladder the ladders route reads (the root node), by its board name. */
-const LADDER_LABEL = nodeByKey(SHELF_NODE)?.label ?? "Beauty · Top 100";
+/** The list the ladders route reads (the root node), by its board name. */
+const LADDER_LABEL = nodeByKey(SHELF_NODE)?.label ?? "Beauty · top 100";
 
 /**
  * Rank band as a NEUTRAL ramp — prominent = high rank.
@@ -158,7 +161,7 @@ export function ShelfGallery({
   return (
     <div className="flex h-full overflow-hidden">
       {/* ── Brand rail ───────────────────────────────────────────────────── */}
-      {/* 224px was over half a 375px phone, leaving ~150px for the SKU rows
+      {/* 224px was over half a 375px phone, leaving ~150px for the listing rows
           and clipping them by 61px. Narrower rail on small screens, and
           narrower again under 360px, where a row's brand was cut to two letters. */}
       <aside className="flex w-36 shrink-0 flex-col border-r border-border max-[359px]:w-28 sm:w-56">
@@ -166,8 +169,9 @@ export function ShelfGallery({
           <h3 className="text-label font-semibold uppercase tracking-wider text-text-dim">
             Brands charting
           </h3>
+          {/* Floors (≥): a listing is one ASIN on one marketplace, so the total counts each store's list. */}
           <p className="mt-0.5 text-label text-text-faint">
-            {roster.length} brands · {all.length} SKUs
+            {atLeast(roster.length)} K-brands · {atLeast(all.length)} listings on {markets.length} {markets.length === 1 ? "list" : "lists"}
           </p>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -179,7 +183,7 @@ export function ShelfGallery({
           >
             <span className="flex-1 text-data font-semibold text-text">All brands</span>
             {/* Faint falls under 4.5:1 on the selected row's panel-2: dim there. */}
-            <span className={`num text-data ${brand === null ? "text-text-dim" : "text-text-faint"}`}>{all.length}</span>
+            <span className={`num text-data ${brand === null ? "text-text-dim" : "text-text-faint"}`}>{atLeast(all.length)}</span>
           </button>
           {roster.map((r) => {
             const { ticker } = exposureOf(r.res);
@@ -218,7 +222,7 @@ export function ShelfGallery({
                     <span className="num text-text-faint">best #{r.best}</span>
                   </span>
                 </span>
-                <span className="num shrink-0 text-sm font-semibold text-text">{r.total}</span>
+                <span className="num shrink-0 text-sm font-semibold text-text">≥{r.total}</span>
               </button>
             );
           })}
@@ -230,7 +234,7 @@ export function ShelfGallery({
         <header className="shrink-0 border-b border-border px-4 py-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <h2 className="text-sm font-semibold text-text">
-              {brand ? `${brand} · charting SKUs` : "K-beauty SKUs in the Amazon Top 100"}
+              {brand ? `${brand} · listings` : "K-brand listings in the Amazon Best Sellers top 100"}
             </h2>
             <span className="text-label uppercase tracking-wider text-text-faint">
               {LADDER_LABEL}
@@ -240,7 +244,7 @@ export function ShelfGallery({
 
           {selected ? (
             <p className="mt-0.5 text-data text-text-dim">
-              <b className="num text-text">{selected.total}</b> SKUs across{" "}
+              <b className="num text-text">≥{selected.total}</b> {selected.total === 1 ? "listing" : "listings"} across{" "}
               <b className="num text-text">{Object.keys(selected.byMarket).length}</b> markets
               {ownerEstablished(selected.res) && selected.res && (
                 <>
@@ -264,7 +268,7 @@ export function ShelfGallery({
               {" · "}
               {markets
                 .filter((m) => selected.byMarket[m])
-                .map((m) => `${m} ${selected.byMarket[m]}`)
+                .map((m) => `${m} ≥${selected.byMarket[m]}`)
                 .join(" · ")}
             </p>
           ) : (
@@ -289,7 +293,7 @@ export function ShelfGallery({
                       <span className="hidden max-[359px]:inline">{ownDates(m)!.short}</span>
                     </span>
                   )}{" "}
-                  · {perMarket[m].rows.filter((r) => r.brand).length}
+                  · {atLeast(perMarket[m].rows.filter((r) => r.brand).length)}
                 </button>
               ))}
             </div>
@@ -309,11 +313,12 @@ export function ShelfGallery({
           })}
 
           {(() => {
-            // Generated from the ladder's own coverage (shelf.floorLine): one market's, or each charted market's.
-            const lines = (brand ? shown.map((g) => g.market) : [market]).map((m) => floorLine(perMarket[m].coverage)).filter((x): x is string => !!x);
-            const line = brand && lines.length ? `${lines[0].split(":")[0]}: some slots on these ladders carry no title and are not attributed.` : lines[0];
+            // Generated from each list's own coverage (shelf.floorLines): one market's, or one line for the brand's markets. Always a floor.
+            const line = floorLines((brand ? shown.map((g) => g.market) : [market]).filter((m) => perMarket[m]).map((m) => perMarket[m].coverage));
             return line ? <p className="mt-1 text-label text-text-dim">{line}</p> : null;
           })()}
+          {/* Framing point 3: one read is a snapshot; the track record is History's. */}
+          <p className="mt-1 text-label text-text-faint">{snapshotLine(readTimeOf(SHELF_NODE))}</p>
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -326,7 +331,7 @@ export function ShelfGallery({
                     {ownDates(group.market) && <span className="num font-normal normal-case tracking-normal"> · {ownDates(group.market)!.full}</span>}
                   </span>
                   <span className="num text-label text-text-dim">
-                    {group.items.length} SKU{group.items.length === 1 ? "" : "s"}
+                    ≥{group.items.length} {group.items.length === 1 ? "listing" : "listings"}
                   </span>
                 </h3>
               )}
@@ -445,14 +450,24 @@ export function ShelfGallery({
                             <span className="num text-text-faint">{row.asin}</span>
                           </div>
                         </div>
-                        <div className="hidden shrink-0 text-right sm:block">
+                        {/* Framing point 6: Amazon's global count for the listing's variation family — never this market's sales. */}
+                        <div
+                          className="hidden shrink-0 text-right sm:block"
+                          title={row.rating != null || row.reviews != null ? RATINGS_TITLE : undefined}
+                          aria-label={
+                            row.rating != null || row.reviews != null
+                              ? `${row.rating != null ? `Rating ${row.rating.toFixed(1)} of 5` : "No rating"}${row.reviews != null ? `, ${row.reviews.toLocaleString()} ratings` : ""}, counted across Amazon's stores`
+                              : undefined
+                          }
+                        >
                           {row.rating != null && (
                             <div className="num text-data text-text-dim">★ {row.rating.toFixed(1)}</div>
                           )}
                           {row.reviews != null && (
-                            <div className="num text-label text-text-faint">
-                              {row.reviews.toLocaleString()}
-                            </div>
+                            <>
+                              <div className="num text-label text-text-faint">{row.reviews.toLocaleString()}</div>
+                              <div className="text-micro text-text-faint">ratings · all stores</div>
+                            </>
                           )}
                         </div>
                       </li>

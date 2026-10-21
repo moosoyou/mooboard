@@ -89,7 +89,8 @@ describe("R2.1 On Amazon · last 30 days", () => {
       "On Amazon US · Beauty, APR Corp held 42% of attributed K-brand slots over the last 30 days, across 3 listings of 2 brands (1 durable); its top listing was ≤52% of its rank-weighted presence.",
     );
     expect(r.limit).toBe(COMPANY_SHELF_LIMIT);
-    expect(r.limit).toMatch(/untitled slots make every count a floor/);
+    expect(r.limit).toContain("Every count is a floor: untitled slots, brands outside the map and titles the matcher misses are not counted.");
+    expect(r.limit).toContain("read once a day — Amazon's own relative ranking, not sales; a change in slots can come from other listings slowing.");
     expect(r.notes).toContain("Equity-accounted, not counted: Equity Co.");
     expect(r.notes.at(-1)).toMatch(/^Ownership map reviewed \d{1,2} [A-Z][a-z]{2} 20\d\d\.$/);
   });
@@ -106,7 +107,7 @@ describe("R2.1 On Amazon · last 30 days", () => {
     expect(companyShelfText("Cosmax", "odm", null).text).toBe(NO_OWN_BRANDS);
     expect(companyShelfText("Silicon2", "distributor", null).text).toBe(NO_OWN_BRANDS);
     const none = companyShelf({ beauty: ROOT }, { companyId: "lg-hnh", ticker: "051900.KS" });
-    expect(companyShelfText("LG H&H", "conglomerate", none).text).toBe("LG H&H held no K-brand slot on the Beauty or Facial skin care ladders on the days read in the last 30 days.");
+    expect(companyShelfText("LG H&H", "conglomerate", none).text).toBe("LG H&H held no K-brand slot on the Beauty or Facial skin care lists on the days read in the last 30 days.");
     // "No slot" is a fact only when every ladder was read.
     expect(companyShelfText("LG H&H", "conglomerate", none, { allRead: false }).text).toBeNull();
   });
@@ -262,7 +263,7 @@ describe("R2.3 Who holds the K-beauty shelf", () => {
     expect(laneConcentrationText(lanes[0]).text).toBe(
       // 23–29 Sep: APR 15 slots (MC1 7, MC2 6, AG1 2) of 36 K slots; on 29 Sep AN1, MC1, CX1 and EQ1, all there since 1 Aug.
       // "At least 30 days" is a floor the Reference states once — no censoring clause on the face.
-      "On Amazon US · Beauty, at least 4 K-brands from at least 4 owners charted on the median read day of the 7 days to 29 Sep; APR Corp held the most K-brand slots, 2.1 of 5.1 a day (42%). 4 of 4 listings on the latest ladder first charted 30 or more days earlier.",
+      "On Amazon US · Beauty, at least 4 K-brands from at least 4 owners charted on the median read day of the 7 days to 29 Sep; APR Corp held the most K-brand slots, 2.1 of 5.1 a day (42%). 4 of 4 listings on the latest read first charted 30 or more days earlier.",
     );
     expect(lanes[1].state).toBe("held");
     expect(laneConcentrationText(lanes[0]).limit).toBe(SHELF_CONCENTRATION_LIMIT);

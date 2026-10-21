@@ -553,10 +553,11 @@ export function ImportMethod({ weighed, usWeighed, au }: { weighed: boolean; usW
             </p>
           )}
           <p>
-            <b className="font-medium text-text-dim">Amazon top 100</b> K-brand slots in Amazon’s Beauty top 100, from the board’s own daily read: Amazon Japan for Japan;
-            Amazon Germany, France and Spain for the EU-27, one line each, never summed; Amazon US for the US. Each line is the mean over the days read in the{" "}
-            {SHELF_WINDOW_DAYS} days to the store’s newest read day, with their number when fewer (a floor, ≥, while some slots carry no title), and its change on the{" "}
-            {SHELF_WINDOW_DAYS} days ending {SHELF_LOOKBACK_DAYS} days earlier where the Overview shows one. Slots are listings, not sales.
+            <b className="font-medium text-text-dim">Amazon top 100</b> K-brand slots in the Amazon Best Sellers Beauty top 100, from the board’s own read once a day: Amazon
+            Japan for Japan; Amazon Germany, France and Spain for the EU-27, one line each, never summed; Amazon US for the US. Each line is the mean over the days read
+            in the {SHELF_WINDOW_DAYS} days to the store’s newest read day, with their number when fewer (a floor, ≥: untitled slots, brands outside the map and titles
+            the matcher misses are not counted), and its change against the {SHELF_WINDOW_DAYS} days ending {SHELF_LOOKBACK_DAYS} days earlier where the Overview shows
+            one. Slots are listings, not sales: a change can come from K listings climbing or from other listings slowing, and does not show that K-brands sold more.
           </p>
           <p>
             <b className="font-medium text-text-dim">Code</b> Each importer’s customs assign the code; e.g. some Korean sheet masks sit in 3304 in EU data and in 3307 in

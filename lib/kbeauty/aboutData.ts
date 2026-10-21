@@ -9,6 +9,7 @@ import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN } from "./shelfConcentration";
 import { READ_COVERAGE_WARN } from "./signal";
 import { MARKETS, MARKET_LABEL } from "./marketplaces";
 import { normalizeAlias } from "./attribution";
+import { K_BRAND_DEFINITION, LISTING_DEFINITION, RANK_DEFINITION, RATINGS_DEFINITION, SLOT_DEFINITION } from "./amazonTerms";
 import { BATCH_SCHEDULE, NODES } from "./nodes";
 import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2Ranking";
 import { KBEAUTY_COMPANIES, UNIVERSE_CHANGES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
@@ -365,22 +366,25 @@ export function deniedNamesSentence(): string {
  * sale length is inferred; then Japan.
  */
 export const MARKET_WIDE_TURNOVER_RULE =
-  `A market-wide turnover is a read on which at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}) each had more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the listings on the same previous read of a ladder leave its top 100, as in a store-wide sale; each is dated on its own card in Shelf · History. ` +
+  `A market-wide turnover is a read on which at least ${SALE_QUORUM} of the ${SALE_QUORUM_MARKETS.length} Western markets (${listJoin([...SALE_QUORUM_MARKETS])}) each had more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the listings on the same previous read of a list leave its top 100 (the reads show the turnover, not its cause); each is dated on its own card in Shelf · History. ` +
   `Nothing is adjusted for it and it withholds nothing by itself: moves are shown as recorded, on a market's own pair of days too, and no run is cut; the gates below still apply (a turnover can bring in untitled listings, and a change whose two windows' mean untitled slots a day then differ by ${BARE_TOLERANCE} or more is blank). ` +
   "A reading in any Western market says so, read that day or not, when the date falls within the days it compares: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
-  `A reading whose days all fall after the latest turnover says so while they include a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, whether or not the ladders have returned to their earlier levels; no sale length is inferred. ` +
+  `A reading whose days all fall after the latest turnover says so while they include a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, whether or not the lists have returned to their earlier levels; no sale length is inferred. ` +
+  // Measured on the banked reads (scratchpad amz-compare, 21 Oct 2026): mean K-brand slots a read, before → on and after 8 Oct — Beauty US 15.3 → 22.6,
+  // UK 11 → 22.3, DE 16.5 → 21.4, FR 17.1 → 19.8, ES 21.4 → 29.2; Facial skin care US 31.3 → 39.1, UK 31.3 → 37.4, DE 36.7 → 41.6, ES 33.9 → 40.3.
+  "K-brand slots ran higher on and after the turnover of 8 Oct 2026 than before it, on every list and market it covered, so a figure whose days span a turnover mixes two levels: read it in two halves, before the turnover and from it. Each card in Shelf · History gives each market's K-brand slots on the read before and on the day. A turnover is labelled, never excluded. " +
   `JP, on Amazon Japan's own sale calendar, is never counted toward one or labelled by one; a JP turnover past ${pctOf(TAXONOMY_BREAK_CHURN)} is a reshuffle (below).`;
 
 /** The Amazon and Shelf omissions, from the constants that decide them. */
 const AMAZON_LEAVES_OUT: string[] = [
-  `A change between two windows is shown only where each ${SHELF_WINDOW_DAYS}-day window has at least ${WINDOW_OK_DAYS} days read (${MIN_HISTORY_DAYS} in each ${COMPANY_SHELF_WINDOW_DAYS}-day window of On Amazon), the ladder was not reshuffled between them, and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}; otherwise the cell is blank. A change of less than ${FLAT_SLOTS} slot either way is flat.`,
-  `A ladder with fewer than ${MIN_HISTORY_DAYS} banked days is not offered in History; a lane (one market on one ladder) with fewer than ${MIN_HISTORY_DAYS} days read is not shown in Who holds the K-beauty shelf or On Amazon, and a block with none is left out. Inside a ladder History offers, each market is read from its own first day, so a market read on fewer days appears there over the days it was read.`,
+  `A change between two windows is shown only where each ${SHELF_WINDOW_DAYS}-day window has at least ${WINDOW_OK_DAYS} days read (${MIN_HISTORY_DAYS} in each ${COMPANY_SHELF_WINDOW_DAYS}-day window of On Amazon), the list was not reshuffled between them (a reshuffle, below), and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}; otherwise the cell is blank. A change of less than ${FLAT_SLOTS} slot either way is flat.`,
+  `A list with fewer than ${MIN_HISTORY_DAYS} banked days is not offered in History; a lane (one market on one list) with fewer than ${MIN_HISTORY_DAYS} days read is not shown in Who holds the K-beauty shelf or On Amazon, and a block with none is left out. Inside a list History offers, each market is read from its own first day, so a market read on fewer days appears there over the days it was read.`,
   `No coverage chip is printed: a mean is shown whenever it passes the gates above, even when the days read are under ${pctOf(READ_COVERAGE_WARN)} of the days collected; it is a mean over the days read, never over days filled in, and On Amazon's sentence names the days it was read on. A market whose newest read is older than the others' prints its own date.`,
-  `A capture with fewer than ${pctOf(MIN_LADDER_COMPLETENESS)} of its slots is rejected: that market is left out of the day's views. ` +
-    `When more than ${pctOf(TAXONOMY_BREAK_CHURN)} of a ladder's listings turned over since a market's read before, in one or two markets alone, or in JP (a reshuffled node, or days not read in between), the ladder is shown but its movement (up, down, new, dropped) is not compared, History cuts runs there, and a change whose windows span that day is left out. ` +
+  `A read with fewer than ${pctOf(MIN_LADDER_COMPLETENESS)} of its slots is rejected: that market is left out of the day's views. ` +
+    `When more than ${pctOf(TAXONOMY_BREAK_CHURN)} of a list's listings turned over since a market's read before, in one or two markets alone, or in JP (a reshuffled list, or days not read in between), the list is shown but its movement (up, down, new, dropped) is not compared, History cuts runs there, and a change whose windows span that day is left out. ` +
     `A rank move under ${MOVE_THRESHOLD} places is flat.`,
-  `A market that joined a ladder late is read from its first day (${lateMarkets()}): the days before are not on its strip.`,
-  "Day-over-day reads (the Shelf lede, Movement's ALL, the Overview's Brands tile) pool only the markets captured on both days of the newest pair; a market on another pair of days is read under its own chip, with its own dates. A market with no usable prior capture is left out of them.",
+  `A market that joined a list late is read from its first day (${lateMarkets()}): the days before are not on its strip.`,
+  "Day-over-day reads (the Shelf lede, Movement's ALL, the Overview's Brands tile) pool only the markets read on both days of the newest pair; a market on another pair of days is read under its own chip, with its own dates. A market with no usable prior read is left out of them.",
   "A top listing's share is shown in History only as an upper bound (≤), where it outranked every untitled slot on every day; On Amazon names a share among titled listings as such.",
   `'Charted ${INCUMBENCY_DAYS} days or more' is counted from the first banked day, and opens once a market has ${INCUMBENCY_MIN_SPAN} days of collection; a listing already on the first banked day may have charted earlier.`,
   `Brands whose parent is not established show no owner, chip, ticker, rail or lane: ${listJoin(unestablishedBrands()) || "none"}.`,
@@ -506,21 +510,25 @@ function importStoresSentence(): string {
 const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
     id: "amazon",
-    name: "Amazon best-seller ladders",
+    name: "Amazon Best Sellers lists",
     feeds:
       "Shelf — Today, Movement and History; the Overview's Shelf and Brands tiles and its exports-and-shelf rows; Exports — Korea's share (its Amazon top 100 rows); " +
-      "Reference profiles (the ladders and markets where a company's own brands held an attributed slot, over the days read)",
+      "Reference profiles (the lists and markets where a company's own brands held an attributed slot, over the days read)",
     measures:
-      `The order of Amazon's best-seller Top 100 on ${SHELF_LANES} ladders: ${ladderSentence()}. ` +
-      "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it.",
+      `The order of Amazon's Best Sellers top 100 on ${SHELF_LANES} lists: ${ladderSentence()}. ` +
+      "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it. " +
+      K_BRAND_DEFINITION,
     cadence:
       `Read once a day at ${readTimesSentence()}; the board's reads are cached for 15 minutes, and a copy up to an hour older may be shown while it refreshes. ` +
       `History reads a window of the last ${SHELF_HISTORY_WINDOW_DAYS} calendar days of banked reads. A day that failed to read is a gap — never filled in.`,
     limits: [
-      "A rank orders a listing's recent unit sales against the others on one marketplace at the moment of the read — not revenue, a unit count or market share.",
-      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive bare (rank and ASIN, no title). A bare slot takes its title from an earlier read of the same ASIN where there is one; a slot never seen with a title stays uncounted, so brand counts are floors, marked ≥.",
-      "Only Amazon is read. Olive Young, duty-free and China are not, so a company absent from a ladder may simply sell elsewhere — each company's channel materiality is a declared judgement, shown on its profile.",
-      `Amazon sometimes answers the collector with its automated-access check, or with a short or empty page — most often in Japan, often in France and Germany too. Those days are gaps, and a ladder joins the History view only once one of its markets has ${MIN_HISTORY_DAYS} banked days.`,
+      RANK_DEFINITION,
+      SLOT_DEFINITION,
+      "Amazon renders full detail for about 60 of the 100 slots on each read; the rest arrive untitled (rank and ASIN, no title). An untitled slot takes its title from an earlier read of the same ASIN where there is one; a slot never seen with a title stays uncounted, so K-brand counts are floors, marked ≥.",
+      LISTING_DEFINITION,
+      RATINGS_DEFINITION,
+      "Only Amazon is read. Olive Young, duty-free and China are not, so a company absent from a list may simply sell elsewhere — each company's channel materiality is a declared judgement, shown on its profile.",
+      `Amazon sometimes answers the collector with its automated-access check, or with a short or empty page — most often in Japan, often in France and Germany too. Those days are gaps, and a list joins the History view only once one of its markets has ${MIN_HISTORY_DAYS} banked days.`,
       "A wrong attribution is worse than none: a name too short or too common to match safely is left unattributed, so attribution undercounts rather than credits the wrong ticker.",
       MARKET_WIDE_TURNOVER_RULE,
     ],
@@ -576,7 +584,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       `Shares that fell most: the other origins whose printed share fell most over the same two years as the long-run share and over the latest 12 months against a year earlier — up to ${FELL_MAX}, more only where a printed tie falls at the cut, none under ${FELL_MIN_PP.toFixed(1)}pp — from the same windows and printed shares as Korea's. ` +
       `${WEIGHT_ROW_LABEL}: imports from Korea over the latest 12 months against the same months a year earlier — the growth of their value, of their weight and of their value per kg, the same value-per-kg growth for all other origins in that importer's count combined (its total less Korea; for the EU-27, imports from outside the EU less Korea's), and Korea's share by weight beside its share by value. Each value and value-per-kg growth rate is of the importer's own yen, euros or dollars, as the row names, and is never converted. ` +
       "Weight is the kilograms each importer publishes beside the value: for Japan from the same e-Stat files, for the EU-27 from the same Comext call (quantity in hundreds of kilograms), and for the US from a second call to the Census Bureau's API, by ten-digit line summed to HS 3304, whose values must add up to the first call's month by month, or that month has no weight. " +
-      `Amazon top 100: K-brand slots in the board's own Beauty top-100 read (Amazon best-seller ladders) — ${importStoresSentence()} — each store on its own line: the mean over the days read in the ${SHELF_WINDOW_DAYS} days to its newest read day, with their number when fewer.`,
+      `Amazon top 100: K-brand slots in the board's own read of the Amazon Best Sellers Beauty top 100 (Amazon Best Sellers lists) — ${importStoresSentence()} — each store on its own line: the mean over the days read in the ${SHELF_WINDOW_DAYS} days to its newest read day, with their number when fewer.`,
     cadence:
       "Monthly. Japan's file for a month appears on e-Stat near the end of the following month; Comext publishes around the middle of the month, about six weeks after the month ends; the Census Bureau publishes a month on its monthly trade release day, about five weeks after the month ends. " +
       "Japan's newest month is provisional until its detailed release a month later, which replaces it. The US revises its months once a year: each June the Census Bureau recompiles the three years before. " +
@@ -641,7 +649,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // The Census Bureau's API answers 0 kg, still reading KG, for every month before Jan 2020; why, from CBP (importRules.US_KG_FROM).
       // Census also serves shipping weights (AIR_WGT_MO, VES_WGT_MO) for every month, but only for goods arriving by air or vessel.
       `The US weight is its quantity in kilograms, the tariff schedule's unit of quantity, published from ${monthLabel(US_KG_FROM)}, when the schedule gave HS 3304's lines that unit where they had none (CBP publication 0866-0319); the API reports zero before then. The Census Bureau's shipping weights, recorded only for goods arriving by air or vessel, are not used.`,
-      "Amazon rows count K-brands, wherever their goods are made — not the goods made in Korea that the import rows count; each store is read on its own, and its slots are listings, not sales.",
+      "Amazon rows count K-brands, wherever their goods are made — not the goods made in Korea that the import rows count; each store is read on its own, and its slots are listings, not sales: a change in them can come from other listings slowing as well as from K listings gaining.",
       relatedPartySentence(),
     ],
     leavesOut: [
@@ -691,7 +699,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       // Pinned to Cosmax's declaration (companyHistory/cosmax.ts: the export line ends at 2Q25) by reference.test.ts.
       "Korean ODMs' direct exports as one national figure: Cosmax has not disclosed its parent company's split of sales in Korea and abroad after 2Q25, so a total would be incomplete; Cosmax's (to 2Q25) and Kolmar Korea's own sales abroad are in Companies' 10-year view.",
       "A share of retail sales ('penetration'): no official statistic measures it, and the board does not estimate one.",
-      `Amazon top 100: a store with no read, or one whose newest read is ${SHELF_STALE_DAYS} days or more behind the ladder's newest day, has no line; its 30-day change is left out wherever the Overview leaves it blank, as when either week has fewer than ${WINDOW_OK_DAYS} of its ${SHELF_WINDOW_DAYS} days read (Amazon best-seller ladders). Amazon UK has no line: the UK has no import block.`,
+      `Amazon top 100: a store with no read, or one whose newest read is ${SHELF_STALE_DAYS} days or more behind the list's newest day, has no line; its 30-day change is left out wherever the Overview leaves it blank, as when either week has fewer than ${WINDOW_OK_DAYS} of its ${SHELF_WINDOW_DAYS} days read (Amazon Best Sellers lists). Amazon UK has no line: the UK has no import block.`,
       // Pinned to the fold's rule (importShare.weightRow) and US_KG_FROM by reference.test.ts.
       `${WEIGHT_ROW_LABEL}: a market's row is left out unless Korea's change in share is shown and every month of both 12-month windows has a weight for Korea and for the total — so for the US it starts with the 12 months to ${monthLabel(addMonths(US_KG_FROM, 23))}.`,
       // The files' weight (tonnes) and quantity (kg) columns: many rows with a value weigh 0, and quantity is "Not Recorded" in most (importSource.nfdhParser).
@@ -711,7 +719,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     cadence:
       "Transcribed by hand from each results deck; the latest column is from the 2Q26 results deck of 2026-08-13. Each new deck replaces its current-period column; earlier columns are kept.",
     limits: [
-      "One distributor's book — not an Amazon rank and not market share. A brand can lead here and be absent from every Amazon ladder, and the other way round.",
+      "One distributor's book — not an Amazon rank and not market share. A brand can lead here and be absent from every Amazon list, and the other way round.",
       "Ranks only, no values: a move of one place says nothing about how large the change was.",
       `Movement is derived from consecutive ranks, never copied from the slide's arrows. ${silicon2Step()}`,
     ],
@@ -861,7 +869,7 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     "Contributions: each destination's change over the window in percentage points of World's year-earlier window, plus one residual slot (World minus every destination drawn), so the bars add up to World's growth exactly.",
     `Volume and unit value: on the All cosmetics basis, in buckets of at most ${MAX_UNIT_VALUE_LINES} customs lines only (Skincare, Functional & sun care, Sheet masks), value YoY split exactly as (1 + kilograms YoY) × (1 + dollars per kilogram YoY).`,
     RECORDS_RULE,
-    `Who holds the K-beauty shelf: per market and ladder, the median K-brands, owners and owners buyable today a read day over the ${SHELF_WINDOW_DAYS} days to the newest read day, the owner with the most attributed K-brand slot-days and its share, and how many listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier.`,
+    `Who holds the K-beauty shelf: per market and list, the median K-brands, owners and owners buyable today a read day over the ${SHELF_WINDOW_DAYS} days to the newest read day, the owner with the most attributed K-brand slot-days and its share, and how many listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier.`,
     `On Amazon · last ${COMPANY_SHELF_WINDOW_DAYS} days: a company's share of attributed K-brand slot-days per lane, counting only owners consolidated into its own ticker; listings durable at ${pctOf(DURABLE_RESIDENCY)} residency or more (on the ladder on that share of the window's days read, not counting days it was credited to another owner) and on the newest day, transient at ${pctOf(TRANSIENT_RESIDENCY)} or less; the top listing's share of rank-weighted slot-days (weight 101 − rank).`,
     "Concentration: the largest customer (or the top three or five) and the largest disclosed region line, as filed for one period pair.",
   ],
@@ -870,8 +878,8 @@ export const DERIVED_SIGNALS: DataSourceNote = {
   limits: [
     `The named destination contributing most is named only when World rose more than ${pctOf(FLAT_YOY)} and every destination was drawn; Rest of world, a residual of many countries, is never the one named, however large its bar; when it added at least as much as the named destination (to 0.1pp), the sentence gives its pp beside it.`,
     `The Overview's year to date gives up to ${YTD_ADDED_MOST} named destinations that added most to World's growth, in pp of World's year-earlier total; Rest of world, a residual, is never one of them — its pp follows in brackets when it added and would rank among them: at least as much as the last one given (to 0.1pp), or fewer than ${YTD_ADDED_MOST} given.`,
-    `Who holds the K-beauty shelf reads calendar windows — the ${SHELF_WINDOW_DAYS} days to the newest read day against the ${SHELF_WINDOW_DAYS} days before them — so a day not read shortens a window rather than reaching further back; the owner scorecard beside it compares the last ${SHELF_WINDOW_DAYS} read days, so the two can cover different days.`,
-    "Shelf counts are floors while any slot is untitled, marked ≥; equity-accounted owners are named and never counted.",
+    `Two kinds of ${SHELF_WINDOW_DAYS}-day window, each named where it is shown. Calendar windows — the reads in the ${SHELF_WINDOW_DAYS} days to a date — are read by the Overview, Korea's share and Who holds the K-beauty shelf (the ${SHELF_WINDOW_DAYS} days to the newest read day against the ${SHELF_WINDOW_DAYS} days before them), so a day not read shortens a window rather than reaching further back. Read-count windows — the last ${SHELF_WINDOW_DAYS} reads against the ${SHELF_WINDOW_DAYS} before them — are read by the History strips (means), the owner scorecard and the owner cards (medians), so the two kinds can cover different days, and each prints its dates.`,
+    "Shelf counts are always floors, marked ≥: untitled slots, brands outside the map and titles the matcher misses are never counted; equity-accounted owners are named and never counted.",
     "Customer shares are as filed: 'none at 10% or more' only where the note says so; a percentage derived from a ₩ amount uses the same filing's revenue on the same basis.",
     "Nothing is combined into a composite figure or estimated: each reading stands on its own, and a record sets a reading only against its own series' history.",
   ],

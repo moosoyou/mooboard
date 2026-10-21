@@ -109,7 +109,7 @@ export const ROOT_NODE_KEY = "beauty";
 export const NODES: ShelfNode[] = [
   {
     key: ROOT_NODE_KEY,
-    label: "Beauty · Top 100",
+    label: "Beauty · top 100",
     paths: { US: "beauty", UK: "beauty", DE: "beauty", FR: "beauty", ES: "beauty", JP: "beauty" },
     batch: "a",
     kind: "broad",
@@ -119,7 +119,7 @@ export const NODES: ShelfNode[] = [
   },
   {
     key: "beauty/face",
-    label: "Facial skin care · Top 100",
+    label: "Facial skin care · top 100",
     // Discovered from each site's own best-seller navigation on 2026-09-19:
     // Skin Care → Face / Gesicht / Visage / Cara. Japan added 2026-09-20: its
     // tree is ビューティー → スキンケア・ボディケア → スキンケア・基礎化粧品,
@@ -139,7 +139,7 @@ export const NODES: ShelfNode[] = [
   },
   {
     key: "beauty/makeup",
-    label: "Makeup · Top 100",
+    label: "Makeup · top 100",
     // JAPAN ONLY, and that is the finding rather than an omission. A one-day
     // probe of the makeup ladder read 0% Korean titles in the US and 0% in
     // Spain, against 13% in Japan — where it surfaced rom&nd (iFamily SC
@@ -199,7 +199,7 @@ const sinceFor = (markets: string[]) => Object.fromEntries(markets.map((m) => [m
 export const CATEGORY_LISTS: ShelfNode[] = [
   {
     key: "beauty/face-sun",
-    label: "Face sun care · Top 50",
+    label: "Face sun care · top 50",
     category: "Face sun care",
     paths: { UK: "beauty/2805370031", DE: "beauty/591316031", ES: "beauty/6398007031" },
     // The UK sidebar names this link "Face" (as it does the face self-tanner
@@ -211,7 +211,7 @@ export const CATEGORY_LISTS: ShelfNode[] = [
   },
   {
     key: "beauty/face-serums",
-    label: "Serums · Top 50",
+    label: "Serums · top 50",
     category: "Serums",
     paths: { DE: "beauty/2987387031", ES: "beauty/20623706031" },
     siteLabel: { DE: "Seren", ES: "Sérums" },
@@ -220,7 +220,7 @@ export const CATEGORY_LISTS: ShelfNode[] = [
   },
   {
     key: "beauty/face-treatments",
-    label: "Treatments & masks · Top 50",
+    label: "Treatments & masks · top 50",
     // Not the same scope as Serums: these lists hold serums AND masks.
     category: "Treatments & masks (serums + masks)",
     paths: { US: "beauty/11062031", UK: "beauty/18918424031" },
@@ -230,7 +230,7 @@ export const CATEGORY_LISTS: ShelfNode[] = [
   },
   {
     key: "beauty/face-moisturisers",
-    label: "Moisturisers · Top 50",
+    label: "Moisturisers · top 50",
     category: "Moisturisers",
     paths: {
       US: "beauty/11061301",

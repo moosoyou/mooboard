@@ -2,13 +2,14 @@
 
 import { useMemo } from "react";
 import type { ShelfHistory } from "@/lib/kbeauty/history";
-import { turnoverSentence } from "@/lib/kbeauty/historyText";
-import { slots } from "@/lib/kbeauty/overviewText";
+import { spanText, turnoverSentence } from "@/lib/kbeauty/historyText";
+import { SHELF_WINDOW_DAYS } from "@/lib/kbeauty/overview";
+import { slotChange } from "@/lib/kbeauty/overviewText";
+import { atLeast } from "@/lib/kbeauty/amazonTerms";
 import { INCUMBENCY_DAYS, shelfConcentration, type LaneConcentration } from "@/lib/kbeauty/shelfConcentration";
 import { SHELF_CONCENTRATION_LIMIT, concentrationChangeTone, laneConcentrationText, ownerTone } from "@/lib/kbeauty/signalsText";
 import { TICKER_CHIP } from "@/lib/kbeauty/signal";
 import { formatPp } from "@/lib/kbeauty/tradeFormat";
-import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import { AboutLink, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 import { ShareBar, TONE_TEXT } from "./SignalBits";
 
@@ -23,8 +24,10 @@ import { ShareBar, TONE_TEXT } from "./SignalBits";
  * HUE: the top owner's share bar is blue only when that owner can be bought
  * today (direct or diluted) — The Founders, private, is grey. The change is
  * green/red on the slot band, shown only where the two windows pass the gates
- * (otherwise blank, and the bar has no prior tick). Counts are floors ("≥")
- * while any slot was untitled. One market per row, never pooled. A market
+ * (otherwise blank, and the bar has no prior tick). Every K count is a floor
+ * ("≥"), whatever the untitled slots. Each window prints its dates and the
+ * days read in it, and a 7-day level that spans or follows a market-wide
+ * turnover is labelled as well as its change. One market per row, never pooled. A market
  * with too few banked days is not on the block, and with none on it the block
  * is left out; the Reference states the rules.
  */
@@ -36,14 +39,16 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
   // One sentence for every change shown that spans a market-wide turnover, the date named once.
   const changed = shown.filter((l) => !l.change.why && l.change.delta != null);
   const turnover = turnoverSentence(changed.map((l) => ({ who: l.marketLabel, ...l.turnovers })), changed.length, ["the top owner's change", "the top owners' changes"]);
+  // The levels themselves, labelled by their own windows (framing point 4): a 7-day level holding a turnover is read in two halves too.
+  const levels = turnoverSentence(shown.map((l) => ({ who: l.marketLabel, ...(l.levelTurnovers ?? { dates: [], after: null }) })), shown.length, ["the 7-day level", "the 7-day levels"]);
   if (!shown.length) return null;
   return (
     <section className="border-b border-border px-4 pb-3 pt-4">
       <header className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">Who holds the K-beauty shelf</h3>
         <p className="max-w-[110ch] text-label text-text-faint">
-          Per market on this ladder, over the 7 days to its newest read: the median K-brands, owners and owners you can buy on a day, the owner with the most attributed K-brand
-          slots, and how many of today’s listings first charted {INCUMBENCY_DAYS} or more days earlier.
+          Per market on this list, over the reads in the 7 days to its newest read (dated, with the days read): the median K-brands, owners and owners you can buy on a read day, the
+          owner with the most attributed K-brand slots, and how many of today’s listings first charted {INCUMBENCY_DAYS} or more days earlier. Every count is a floor (≥).
         </p>
       </header>
         <>
@@ -84,10 +89,10 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
                   <tr key={l.market} className="border-b border-border align-top" title={laneConcentrationText(l).text}>
                     <th scope="row" className="py-2 pr-3 font-semibold text-text">
                       {l.marketLabel}
-                      <span className="num block whitespace-nowrap text-micro font-normal text-text-faint">to {dayMonthLabel(l.window.to)}</span>
+                      <WindowLine l={l} />
                     </th>
-                    <td className="num py-2 pr-3 text-right text-text">{count(l.counts.brands, l.counts.floor)}</td>
-                    <td className="num py-2 pr-3 text-right text-text">{count(l.counts.owners, l.counts.floor)}</td>
+                    <td className="num py-2 pr-3 text-right text-text">{count(l.counts.brands)}</td>
+                    <td className="num py-2 pr-3 text-right text-text">{count(l.counts.owners)}</td>
                     <td className="py-2 pr-3">
                       <Buyable l={l} onSelect={onSelect} />
                     </td>
@@ -114,17 +119,17 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
               <li key={l.market} className="rounded-lg border border-border bg-panel p-2.5 text-data">
                 <div className="flex items-baseline justify-between gap-2">
                   <b className="font-semibold text-text">{l.marketLabel}</b>
-                  <span className="num whitespace-nowrap text-micro text-text-faint">to {dayMonthLabel(l.window.to)}</span>
+                  <WindowLine l={l} inline />
                 </div>
                 <div className="mt-1.5">
-                  <TopOwner l={l} />
+                  <TopOwner l={l} card />
                 </div>
                 <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-label">
                   {l.change.delta != null && (
                     <>
-                      {/* The period, as the table's header gives it: the Overview's top-owner change is against 30 days earlier. */}
+                      {/* The period is dated under the figure (Change): the Overview's top-owner change is against 30 days earlier. */}
                       <dt className="text-micro uppercase tracking-wider text-text-faint">
-                        Change<small className="block font-normal normal-case tracking-normal">vs the 7 days before</small>
+                        Change<small className="block font-normal normal-case tracking-normal">slots a day</small>
                       </dt>
                       <dd>
                         <Change l={l} />
@@ -133,7 +138,7 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
                   )}
                   <dt className="text-micro uppercase tracking-wider text-text-faint">K-brands · owners</dt>
                   <dd className="num text-text">
-                    {count(l.counts.brands, l.counts.floor)} · {count(l.counts.owners, l.counts.floor)} <span className="text-micro text-text-faint">median a day</span>
+                    {count(l.counts.brands)} · {count(l.counts.owners)} <span className="text-micro text-text-faint">median a day</span>
                   </dd>
                   <dt className="text-micro uppercase tracking-wider text-text-faint">You can buy</dt>
                   <dd>
@@ -152,9 +157,11 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
             ))}
           </ul>
         </>
-      {turnover && (
+      {(turnover || levels) && (
         <p className="mt-2 max-w-[120ch] text-label leading-snug text-text-dim">
-          <TurnoverTerm text={turnover} />
+          {levels && <TurnoverTerm text={levels} />}
+          {levels && turnover ? " " : ""}
+          {turnover && <TurnoverTerm text={turnover} />}
         </p>
       )}
       <p className="mt-2 max-w-[120ch] text-label leading-snug text-text-faint">
@@ -165,16 +172,30 @@ export function ShelfConcentration({ data, onSelect }: { data: ShelfHistory; onS
 }
 
 const median1 = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
-function count(n: number | null, floor: boolean): string {
+/** A K count: always a floor (≥) — untitled slots, brands outside the map and matcher misses are never counted (amazonTerms). */
+function count(n: number | null): string {
   if (n == null) return "";
-  return `${floor ? "≥" : ""}${median1(n)}`;
+  return n > 0 ? `≥${median1(n)}` : median1(n);
+}
+
+/** "· 2 of 7 days read" when a window was not read on every day — Korea's share's format; nothing when it was. */
+const readOf = (w: { days: number }) => (w.days < SHELF_WINDOW_DAYS ? ` · ${w.days} of ${SHELF_WINDOW_DAYS} days read` : "");
+
+/** A lane's window, dated — "15–21 Oct", with "· 2 of 7 days read" when fewer were read — on one line. */
+function WindowLine({ l, inline = false }: { l: LaneConcentration; inline?: boolean }) {
+  return (
+    <span className={`num whitespace-nowrap text-micro font-normal text-text-faint ${inline ? "" : "block"}`}>
+      {spanText(l.window.from, l.window.to)}
+      {readOf(l.window)}
+    </span>
+  );
 }
 
 /** The owners you can buy: a median a day, beside every ticker seen in the 7 days — two counts, so each is named (the table's header names them; a card says so itself). */
 function Buyable({ l, onSelect, card = false }: { l: LaneConcentration; onSelect?: (symbol: string) => void; card?: boolean }) {
   return (
     <span className="flex flex-wrap items-center gap-1">
-      <span className="num text-text">{count(l.counts.tradable, l.counts.floor)}</span>
+      <span className="num text-text">{count(l.counts.tradable)}</span>
       {card && <span className="text-micro text-text-faint">median a day{l.tradableOwners.some((o) => o.ticker) ? " · seen in the 7 days:" : ""}</span>}
       {l.tradableOwners.map((o) =>
         o.ticker ? (
@@ -193,7 +214,7 @@ function Buyable({ l, onSelect, card = false }: { l: LaneConcentration; onSelect
   );
 }
 
-function TopOwner({ l }: { l: LaneConcentration }) {
+function TopOwner({ l, card = false }: { l: LaneConcentration; card?: boolean }) {
   const t = l.top;
   if (!t) return <span className="text-text-faint">no K-brand charted</span>;
   const tone = ownerTone(t);
@@ -201,7 +222,7 @@ function TopOwner({ l }: { l: LaneConcentration }) {
   // The 7 days before are shown (tick and words) only with a change that passes the gates.
   const prior = l.change.delta != null ? l.prior : null;
   const second = l.second ? ` Second: ${l.second.name}, ${pct(l.second.share)} (${l.second.meanSlots.toFixed(1)} a day).` : "";
-  const label = `${t.name}: ${pct(t.share)} of attributed K-brand slot-days, ${t.meanSlots.toFixed(1)} of ${t.meanK.toFixed(1)} a day${prior ? `; ${pct(prior.share)} over the 7 days before` : ""}.${second}`;
+  const label = `${t.name}: ${pct(t.share)} of attributed K-brand slot-days (not a share of sales), ${atLeast(t.meanSlots, 1)} of ${atLeast(t.meanK, 1)} a day over ${spanText(l.window.from, l.window.to)}${prior ? `; ${pct(prior.share)} over ${spanText(l.priorWindow.from, l.priorWindow.to)}` : ""}.${second}`;
   return (
     <div title={label} className="min-w-0">
       <div className="flex flex-wrap items-baseline gap-x-1.5">
@@ -211,9 +232,12 @@ function TopOwner({ l }: { l: LaneConcentration }) {
         {l.tiedWith.length > 0 && <span className="text-micro text-text-faint">tied with {l.tiedWith.map((o) => o.name).join(", ")}</span>}
         {!t.tradable && <span className="text-micro text-text-faint">{t.expression === "none_private" ? "private" : t.expression === "ipo_pending" ? "IPO pending" : "not buyable"}</span>}
         <span className="num text-label text-text-dim">
-          {pct(t.share)} <span className="text-text-faint">· {t.meanSlots.toFixed(1)} of {t.meanK.toFixed(1)} a day</span>
+          {pct(t.share)}
+          {/* On a phone the column caption is not there: the unit rides with the figure. */}
+          {card && <span className="text-text-faint"> of K-brand slot-days</span>} <span className="text-text-faint">· {atLeast(t.meanSlots, 1)} of {atLeast(t.meanK, 1)} a day</span>
         </span>
       </div>
+      {card && <span className="block text-micro text-text-faint">a share of K-brand slots, not of sales</span>}
       <ShareBar share={t.share} prior={prior?.share ?? null} tradable={tone === "tradable"} label={label} className="mt-1 max-w-[16rem]" />
     </div>
   );
@@ -226,9 +250,13 @@ function Change({ l }: { l: LaneConcentration }) {
   if (c.why || c.delta == null) return null;
   return (
     <span className="text-label">
-      <span className={`num font-semibold ${TONE_TEXT[tone]}`}>{slots(c.delta)}</span>
+      <span className={`num font-semibold ${TONE_TEXT[tone]}`}>{slotChange(c.delta)}</span>
       {c.sharePp != null && <span className="num text-text-faint"> · {formatPp(c.sharePp, 0)} of K-brand slots</span>}
-      {c.previousTop && <span className="block text-micro text-text-faint">top over the 7 days before: {c.previousTop.name}</span>}
+      <span className="num block text-micro text-text-faint">
+        vs {spanText(l.priorWindow.from, l.priorWindow.to)}
+        {readOf(l.priorWindow)}
+      </span>
+      {c.previousTop && <span className="block text-micro text-text-faint">top over {spanText(l.priorWindow.from, l.priorWindow.to)}: {c.previousTop.name}</span>}
     </span>
   );
 }

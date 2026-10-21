@@ -49,7 +49,7 @@ const AFTER: Record<string, number> = {
   "arencia ES": 17, "arencia FR": 14, "arencia UK": 14,
   "arencia US": 18, "beauty-selection DE": 110, "beauty-selection ES": 188,
   "beauty-selection FR": 163, "beauty-selection UK": 152, "beauty-selection US": 159,
-  "benow JP": 15, "boosters US": 37, "craver DE": 13,
+  "benow JP": 15, "boosters US": 37, "cj-olive-young JP": 12, "craver DE": 13,
   "craver US": 14, "dalba-global DE": 165, "dalba-global ES": 325,
   "dalba-global FR": 16, "dalba-global JP": 19, "dalba-global UK": 37,
   "dalba-global US": 35, "dongkook DE": 16, "dongkook ES": 79,
@@ -82,6 +82,16 @@ const AFTER: Record<string, number> = {
  */
 const HEAD_MINUS_AFTER: Record<string, number> = { "goodai-global DE": 4 };
 
+/**
+ * What the 2026-10-21 pass gained (AFTER = before it + this): BIOHEAL BOH's
+ * Japanese name, バイオヒールボ, credits Amazon.co.jp B0D82F2CXR — titled by
+ * the brand in katakana only — to CJ Olive Young (via CJ Corp 001040.KS): 12
+ * slot-days to the export date (Beauty 2, Facial skin care 10). The only move:
+ * checked over every banked title (1,973 kb_asin, 149 earlier kb_asin_obs
+ * versions), 1 gained, 0 lost, 0 moved to another owner.
+ */
+const GAINED_2026_10_21: Record<string, number> = { "cj-olive-young JP": 12 };
+
 describe(`banked attributions (corpus exported ${CORPUS_EXPORTED_ON})`, () => {
   it("credits each owner on each marketplace exactly the pinned slot-days", () => {
     expect(ownerTable()).toEqual(AFTER);
@@ -96,9 +106,18 @@ describe(`banked attributions (corpus exported ${CORPUS_EXPORTED_ON})`, () => {
     const de = moved.find(([m]) => m === "DE")!;
     expect(de[4]).toMatch(/^WELEDA Skin Food Light/);
     expect(slotDays(de[3])).toBe(HEAD_MINUS_AFTER["goodai-global DE"]);
-    const total = Object.values(AFTER).reduce((a, b) => a + b, 0);
+    // Before the 2026-10-21 gain, as pinned on 2026-10-07.
+    const total = Object.values(AFTER).reduce((a, b) => a + b, 0) - Object.values(GAINED_2026_10_21).reduce((a, b) => a + b, 0);
     expect(total).toBe(8063);
     expect(total + Object.values(HEAD_MINUS_AFTER).reduce((a, b) => a + b, 0)).toBe(8067);
+  });
+
+  it("gained exactly one listing on 2026-10-21: BIOHEAL BOH on Amazon.co.jp, by its Japanese name", () => {
+    const gained = MATCHER_CORPUS.filter(([m, , , , t]) => attributeTitle(t, ALIASES, m)?.brand === "BIOHEAL BOH");
+    expect(gained.map(([m, asin]) => `${m} ${asin}`)).toEqual(["JP B0D82F2CXR"]);
+    expect(attributeTitle(gained[0][4], ALIASES, "JP")).toMatchObject({ basis: "prefix", matched: "バイオヒールボ" });
+    expect(slotDays(gained[0][3])).toBe(GAINED_2026_10_21["cj-olive-young JP"]);
+    expect(Object.values(AFTER).reduce((a, b) => a + b, 0)).toBe(8075);
   });
 
   it("banks no Physiogel listing yet, so its territory moves nothing today", () => {

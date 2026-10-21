@@ -4,7 +4,8 @@ import { IMPORT_AMAZON_STORES } from "./importRules";
 import type { ImportReporter } from "./importSource";
 import { MARKET_LABEL } from "./marketplaces";
 import { MARKET_NAME, SHELF_LOOKBACK_DAYS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS, shelfDirection, type Direction, type ShelfMarketRead } from "./overview";
-import { slots } from "./overviewText";
+import { slotChange } from "./overviewText";
+import { atLeast } from "./amazonTerms";
 import { dayMonthLabel } from "./tradePeriods";
 
 /**
@@ -116,7 +117,8 @@ export function amazonLines(reporter: ImportReporter, markets: readonly ShelfMar
  */
 export function amazonLevelParts(l: AmazonLine): { lead: string; mean: string; when: string; read: string | null } {
   return {
-    lead: `${l.store}, Beauty top 100: ${l.floor ? "≥" : ""}${l.k.toFixed(1)} K-brand slots a day`,
+    // Always a floor (≥): untitled slots, brands outside the map and matcher misses are never counted (amazonTerms).
+    lead: `${l.store}, Beauty top 100: ${atLeast(l.k, 1)} K-brand slots a day`,
     mean: `${SHELF_WINDOW_DAYS}-day mean`,
     when: daySpan(l.window),
     read: l.days < SHELF_WINDOW_DAYS ? `${l.days} of ${SHELF_WINDOW_DAYS} days read` : null,
@@ -131,7 +133,7 @@ export function amazonLevel(l: AmazonLine): string {
 
 /** The change clause after the level: the figure ("+2.1", the Overview's form) and its words; null when left out. */
 export function amazonChange(l: AmazonLine): { value: string; words: string } | null {
-  return l.delta == null ? null : { value: slots(l.delta), words: `vs ${SHELF_LOOKBACK_DAYS} days earlier` };
+  return l.delta == null ? null : { value: slotChange(l.delta), words: `vs ${SHELF_LOOKBACK_DAYS} days earlier` };
 }
 
 /** The readings the turnover sentence names: each change by the Overview's own name for it, each level by its measure. */

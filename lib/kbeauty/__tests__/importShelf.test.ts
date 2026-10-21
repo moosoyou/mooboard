@@ -66,8 +66,8 @@ describe("a store's line", () => {
     expect(de.direction).toBe("up");
     const [us] = amazonLines("US", [read("US", { k: 20, then: 20.4 })], []);
     // No untitled slot: no floor mark. A move under one slot is flat.
-    expect(amazonLevel(us)).toBe("Amazon US, Beauty top 100: 20.0 K-brand slots a day (7-day mean, 10–16 Oct)");
-    expect(amazonChange(us)).toEqual({ value: "−0.4", words: "vs 30 days earlier" });
+    expect(amazonLevel(us)).toBe("Amazon US, Beauty top 100: ≥20.0 K-brand slots a day (7-day mean, 10–16 Oct)");
+    expect(amazonChange(us)).toEqual({ value: "flat (−0.4)", words: "vs 30 days earlier" });
     expect(us.direction).toBe("flat");
     // Never a percent of the shelf, never a sum across stores.
     const eu = amazonLines("EU27", ALL, []);
@@ -80,7 +80,7 @@ describe("a store's line", () => {
       const [l] = amazonLines("US", [read("US", { why })], []);
       expect(l.delta, why).toBeNull();
       expect(amazonChange(l), why).toBeNull();
-      expect(amazonLevel(l), why).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (7-day mean, 10–16 Oct)");
+      expect(amazonLevel(l), why).toBe("Amazon US, Beauty top 100: ≥17.3 K-brand slots a day (7-day mean, 10–16 Oct)");
     }
   });
 
@@ -103,11 +103,11 @@ describe("a store's line", () => {
     expect(amazonLevelParts(jp)).toEqual({ lead: "Amazon Japan, Beauty top 100: ≥12.7 K-brand slots a day", mean: "7-day mean", when: "9–15 Oct", read: "3 of 7 days read" });
     expect(amazonChange(jp)).toBeNull();
     // One day read is still a reading of that day, and says so; every day read names no count.
-    expect(amazonLevel(amazonLines("US", [read("US", { days: 1, why: "thin" })], [])[0])).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (7-day mean, 10–16 Oct, 1 of 7 days read)");
+    expect(amazonLevel(amazonLines("US", [read("US", { days: 1, why: "thin" })], [])[0])).toBe("Amazon US, Beauty top 100: ≥17.3 K-brand slots a day (7-day mean, 10–16 Oct, 1 of 7 days read)");
     expect(amazonLevelParts(amazonLines("US", [read("US")], [])[0]).read).toBeNull();
     // Four days or more: the change may show; the count is still named under seven.
     const [four] = amazonLines("US", [read("US", { days: WINDOW_OK_DAYS })], []);
-    expect(amazonLevel(four)).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (7-day mean, 10–16 Oct, 4 of 7 days read)");
+    expect(amazonLevel(four)).toBe("Amazon US, Beauty top 100: ≥17.3 K-brand slots a day (7-day mean, 10–16 Oct, 4 of 7 days read)");
     expect(amazonChange(four)).toEqual({ value: "+2.1", words: "vs 30 days earlier" });
   });
 
@@ -183,9 +183,9 @@ describe("on the Overview's own read of a real ledger", () => {
     const ms = shelfMarkets(h);
     const eu = amazonLines("EU27", ms, h.marketEvents);
     expect(eu.map((l) => `${amazonLevel(l)}${amazonChange(l) ? ` · ${amazonChange(l)!.value} ${amazonChange(l)!.words}` : ""}`)).toEqual([
-      "Amazon Germany, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct) · 0.0 vs 30 days earlier",
-      "Amazon France, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct) · 0.0 vs 30 days earlier",
-      "Amazon Spain, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct) · 0.0 vs 30 days earlier",
+      "Amazon Germany, Beauty top 100: ≥4.0 K-brand slots a day (7-day mean, 10–16 Oct) · flat (0.0) vs 30 days earlier",
+      "Amazon France, Beauty top 100: ≥4.0 K-brand slots a day (7-day mean, 10–16 Oct) · flat (0.0) vs 30 days earlier",
+      "Amazon Spain, Beauty top 100: ≥4.0 K-brand slots a day (7-day mean, 10–16 Oct) · flat (0.0) vs 30 days earlier",
     ]);
     expect(amazonTurnoverSentence(eu)).toBe("The 30-day changes span the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after that of 8 Oct.");
     // Each label is the fold's own: the change's the Overview's, the level's from its own window.
@@ -194,7 +194,7 @@ describe("on the Overview's own read of a real ledger", () => {
       expect(l.levelTurnovers).toEqual({ dates: [], after: "2026-10-08" });
     }
     const [jp] = amazonLines("JP", ms, h.marketEvents);
-    expect(amazonLevel(jp)).toBe("Amazon Japan, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct)");
+    expect(amazonLevel(jp)).toBe("Amazon Japan, Beauty top 100: ≥4.0 K-brand slots a day (7-day mean, 10–16 Oct)");
     expect(amazonChange(jp)).toBeNull();
     // Every number is the Overview's: the level its window's mean, the change its 30-day change.
     for (const l of [...eu, jp]) {
@@ -206,7 +206,7 @@ describe("on the Overview's own read of a real ledger", () => {
 
   it("opens Japan's change with the read of 26 Oct, whose earlier window starts on 20 Sep", () => {
     expect(amazonChange(amazonLines("JP", shelfMarkets(ledger("2026-10-25")), [])[0])).toBeNull();
-    expect(amazonChange(amazonLines("JP", shelfMarkets(ledger("2026-10-26")), [])[0])).toEqual({ value: "0.0", words: "vs 30 days earlier" });
+    expect(amazonChange(amazonLines("JP", shelfMarkets(ledger("2026-10-26")), [])[0])).toEqual({ value: "flat (0.0)", words: "vs 30 days earlier" });
   });
 
   it("leaves out a store whose newest read is 3 days behind the ladder's newest day, and keeps the others", () => {

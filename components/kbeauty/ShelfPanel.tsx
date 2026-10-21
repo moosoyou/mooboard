@@ -85,7 +85,7 @@ export function ShelfPanel({
       <div className="min-h-0 flex-1">
         {latestPair &&
           (ladders.isPending ? (
-            <p className="px-4 py-6 text-xs text-text-dim">Loading captured ladders…</p>
+            <p className="px-4 py-6 text-xs text-text-dim">Loading the latest reads…</p>
           ) : ladders.isError || !latest || Object.keys(latest).length === 0 ? (
             <p className="px-4 py-6 text-data text-text-dim">{LADDERS_UNAVAILABLE}</p>
           ) : view === "today" ? (

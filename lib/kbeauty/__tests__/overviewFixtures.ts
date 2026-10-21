@@ -121,7 +121,7 @@ export function shelfRead(market: string, label: string, k: number | null, delta
     latest: k == null ? null : { date: "2026-10-01", k, kt: 0, bare: 2 },
     coverage: { read: 60, span: 68, low: false },
     lagDays: 0,
-    change: delta == null ? { delta: null, why: "bare", detail: "bare slots 1.0 → 6.0 a day, so the floor moved on its own", caution: true, now: win, then: win } : { delta, why: null, detail: null, caution: false, now: win, then: win },
+    change: delta == null ? { delta: null, why: "bare", detail: "untitled slots 1.0 → 6.0 a day, so the floor moved on its own", caution: true, now: win, then: win } : { delta, why: null, detail: null, caution: false, now: win, then: win },
     turnovers: { dates: [], after: null },
     brands: ["a", "b"],
     ...over,

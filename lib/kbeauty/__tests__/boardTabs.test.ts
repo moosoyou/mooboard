@@ -76,7 +76,10 @@ describe("the Shelf tab's views", () => {
 
   it("say which old tab each one is, so nobody loses a view in the move", () => {
     const titles = SHELF_VIEWS.map((v) => v.title.toLowerCase()).join(" | ");
-    for (const old of ["charting skus", "rank movement", "shelf history", "silicon2 brand ranking"]) expect(titles).toContain(old);
+    for (const old of ["rank movement", "shelf history", "silicon2 brand ranking"]) expect(titles).toContain(old);
+    // Today was the "Charting SKUs" tab; since 21 Oct 2026 the board says "listing" (one ASIN on one marketplace), never "SKU".
+    expect(titles).toContain("today — the k-brand listings on the latest read of each list");
+    expect(titles).not.toContain("sku");
   });
 
   it("put the latest-pair lede above the two views that read the latest pair, and only those", () => {

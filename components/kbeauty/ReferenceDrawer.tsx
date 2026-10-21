@@ -686,21 +686,21 @@ function ShelfCoverage() {
   return (
     <ul className="mt-1 list-disc space-y-0.5 pl-4 text-text-dim">
       <li>
-        On the Beauty ladder, {shelfDay(from, to)} to {dayMonthLabel(to)}: mapped K-brands hold <span className="num">{share}%</span> of banked slot-days; untitled slots by rank band 1–30{" "}
+        On the Beauty list, {shelfDay(from, to)} to {dayMonthLabel(to)}: K-brands hold <span className="num">≥{share}%</span> of banked slot-days; untitled slots by rank band 1–30{" "}
         <span className="num">{h.blindByBand["1-30"]}%</span> · 31–50 <span className="num">{h.blindByBand["31-50"]}%</span> · 51–80 <span className="num">{h.blindByBand["51-80"]}%</span> · 81–100{" "}
         <span className="num">{h.blindByBand["81-100"]}%</span>.
       </li>
       {/* The list says what it is itself; no static sentence above points at it, so nothing points at a list not shown. */}
       {ladders && absent.length > 0 && (
         <li>
-          Listed owners with no attributed slot on any ladder, in any market, on any day read to {dayMonthLabel(readTo(ladders))} ({laddersFrom(ladders)}) — a floor, not proof of absence:{" "}
+          Listed owners with no attributed slot on any list, in any market, on any day read to {dayMonthLabel(readTo(ladders))} ({laddersFrom(ladders)}) — a floor, not proof of absence:{" "}
           {absent.map((c) => `${c.nameEn}${c.ticker ? ` ${c.ticker}` : ""}`).join(" · ")}.
         </li>
       )}
       {held && <li>{held}</li>}
       {leftOut.length > 0 && (
         <li>
-          Companies › On Amazon · last {COMPANY_SHELF_WINDOW_DAYS} days is left out for {andList(leftOut)}: their only slots on the {andList(COMPANY_SHELF_NODES.map(nodeShortLabel))} ladders in
+          Companies › On Amazon · last {COMPANY_SHELF_WINDOW_DAYS} days is left out for {andList(leftOut)}: their only slots on the {andList(COMPANY_SHELF_NODES.map(nodeShortLabel))} lists in
           that window are on lanes read on fewer than {MIN_HISTORY_DAYS} of its days.
         </li>
       )}

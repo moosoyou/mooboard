@@ -175,6 +175,38 @@ describe("katakana — how Japan writes a Korean brand", () => {
 });
 
 /**
+ * BIOHEAL BOH's Japanese name (added 2026-10-21) — the one in-map brand the
+ * matcher missed across every banked title. Amazon.co.jp B0D82F2CXR spells the
+ * brand only in katakana, with "(BOH)" as its only Latin text, so no key could
+ * fire: 16 JP slot-days uncounted, including all 11 Facial skin care reads to
+ * 21 Oct (#7 on the latest). バイオヒールボ is the brand's own Japanese name
+ * (CJ OLIVE YOUNG Japan's press releases and official Qoo10 store). Checked
+ * over 2,122 banked titles: 1 gained, 0 lost, 0 moved. "BOH" (three letters,
+ * an ordinary token elsewhere) and bare バイオヒール ("bio-heal") are NOT keys.
+ */
+describe("BIOHEAL BOH's Japanese name", () => {
+  const A = aliasesFrom(KBEAUTY_COMPANIES);
+  // REAL — kb_asin, Amazon.co.jp, as banked.
+  const BANKED = "バイオヒールボ(BOH)プロバイオダーム 3Dリフティング クリーム 50mL タンタンクリーム | 高保湿,ハリ,弾力,リフトアップ,エイジングケア,ペプチド,フェイスクリーム";
+
+  it("reads the banked JP title by its katakana name, as a prefix", () => {
+    expect(attributeTitle(BANKED, A, "JP")).toEqual({ brand: "BIOHEAL BOH", basis: "prefix", matched: "バイオヒールボ" });
+  });
+
+  it("leaves the closest banked titles as they were: Biodance's and Mediheal's own katakana", () => {
+    // The only other banked JP titles near the key: バイオ… (Biodance) and …ヒール (Mediheal), each still its own brand's.
+    expect(attributeTitle("【バイオダンス】バイオコラーゲンリアルディープマスク(4枚入り)|100%ハイドロゲルマスク|超低分子コラーゲン|ヒアルロン酸|ガラクトミセス|毛穴・ハリ|無添加|フェイスパック|韓国コスメ", A, "JP")?.brand).toBe("Biodance");
+    expect(attributeTitle("MEDIHEAL(メディヒール) ティーツリー 30枚マスク 大容量 毎日使える 高保湿ケア うるおい肌 シートマスク フェイスマスク フェイスパック THE 365マスク", A, "JP")?.brand).toBe("Mediheal");
+  });
+
+  it("does not credit a generic bio-heal phrase, the bare letters BOH, or the name glued to the next word", () => {
+    expect(attributeTitle("バイオヒール 美容液 30mL", A, "JP")).toBeNull();
+    expect(attributeTitle("BOH Back of House Kitchen Towels, 12 Pack", A, "US")).toBeNull();
+    expect(attributeTitle("バイオヒールボディクリーム 200g", A, "JP")).toBeNull();
+  });
+});
+
+/**
  * Keeping katakana would have BROKEN the Latin matching beside it, because
  * Japanese titles run the two scripts together with no space. These shapes are
  * real, from live amazon.co.jp ladders — and every one of them matched before

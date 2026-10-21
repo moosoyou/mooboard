@@ -34,6 +34,7 @@ import {
 } from "./overview";
 import type { ShelfCapture } from "./shelf";
 import { describeMovement } from "./shelfLede";
+import { MOVE_CAVEAT, RANK_SHORT, SLOT_CHANGE_CAVEAT, atLeast } from "./amazonTerms";
 import { breadthCountPhrase, residualBeside } from "./signalsText";
 import { kstStamp, type TradeStatus } from "./trade";
 import { BLOCK_SLOTS_KEY, contributionsDrawn, hasBreadthReading } from "./tradeBreadth";
@@ -96,6 +97,11 @@ export function slots(delta: number): string {
   return `${delta > 0 ? "+" : "−"}${s}`;
 }
 
+/** A shown slot change, as a cell prints it: inside the flat band it says so, with the figure ("flat (+0.1)"); outside it, `slots`. */
+export function slotChange(delta: number): string {
+  return Math.abs(delta) < FLAT_SLOTS ? `flat (${slots(delta)})` : slots(delta);
+}
+
 // ─── Exports (Korea Customs; the Exports tile — identifiers say "demand") ────
 
 const EXPORTS_LIMIT = "FOB shipments leaving Korea, not sell-through or K-brand sales — they include ODM output for foreign brands";
@@ -154,7 +160,7 @@ export function breadthLine(d: DemandRead | null): string | null {
 
 // ─── Shelf (Amazon K-brand slots) ───────────────────────────────────────────
 
-export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only); flat when it moved less than ${FLAT_SLOTS} slot either way. Shown where each window has at least ${WINDOW_OK_DAYS} days read, the ladder was not reshuffled between them, and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`;
+export const SHELF_RULE = `30-day change: the mean of K-brand slots over the ${SHELF_WINDOW_DAYS} days to the newest read day, minus the mean over the ${SHELF_WINDOW_DAYS} days ending ${SHELF_LOOKBACK_DAYS} days earlier (days read only); flat when it moved less than ${FLAT_SLOTS} slot either way. Shown where each window has at least ${WINDOW_OK_DAYS} days read, the list was not reshuffled between them in one market alone (a market-wide turnover is labelled, never excluded), and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`;
 
 /**
  * Release 2: who holds the most attributed K-brand slots, market by market —
@@ -175,7 +181,12 @@ export function topOwnerClause(reads: TopOwnerRead[]): string | null {
     groups.set(r.now!.id, g);
   }
   const tieText = (t: { names: string; market: string }) => `${t.names} tie for the most in ${t.market}`;
-  if (!groups.size) return `${ties.map((t, i) => (i ? tieText(t) : `${t.names} tie for the most K-brand slots in ${t.market}`)).join("; ")} (7-day means)`;
+  // The basis, named: the reads in the 7 calendar days to each market's newest read — one date when they share it.
+  const ends = [...new Set(read.map((r) => r.window?.to).filter((d): d is string => !!d))];
+  const basis = ends.length
+    ? `(${SHELF_WINDOW_DAYS}-day means, reads in the ${SHELF_WINDOW_DAYS} days to ${ends.length === 1 ? dayMonthLabel(ends[0]) : "each market's newest read"})`
+    : `(${SHELF_WINDOW_DAYS}-day means)`;
+  if (!groups.size) return `${ties.map((t, i) => (i ? tieText(t) : `${t.names} tie for the most K-brand slots in ${t.market}`)).join("; ")} ${basis}`;
   const [first, ...rest] = [...groups.values()].sort((a, b) => b.markets.length - a.markets.length);
   const lead1 =
     read.length === 1
@@ -183,14 +194,29 @@ export function topOwnerClause(reads: TopOwnerRead[]): string | null {
       : first.markets.length === read.length
         ? `${first.name} holds the most K-brand slots in each of the ${read.length} markets with a named owner`
         : `${first.name} holds the most K-brand slots in ${first.markets.length} of the ${read.length} markets with a named owner`;
-  return `${lead1}${rest.map((g) => `; ${g.name} in ${andList(g.markets)}`).join("")}${ties.map((t) => `; ${tieText(t)}`).join("")} (7-day means)`;
+  return `${lead1}${rest.map((g) => `; ${g.name} in ${andList(g.markets)}`).join("")}${ties.map((t) => `; ${tieText(t)}`).join("")} ${basis}`;
 }
 
 export function shelfText(markets: ShelfMarketRead[], owners?: TopOwnerRead[]): ReadsAs | null {
   const r = shelfTextCore(markets);
   if (!r) return null;
   const clause = owners ? topOwnerClause(owners) : null;
-  return { text: [r.text, clause && `${clause}.`, shelfTurnoverSentence(markets, owners)].filter(Boolean).join(" "), limit: r.limit };
+  return { text: [r.text, clause && `${clause}.`, shelfTurnoverSentence(markets, owners), topOwnerLevelSentence(owners)].filter(Boolean).join(" "), limit: r.limit };
+}
+
+/**
+ * The top owners' 7-day LEVELS, labelled by their own windows (framing point
+ * 4): a level whose days span a market-wide turnover, or follow one within the
+ * horizon, says so as its change does — one clause, the date named once. Null
+ * when none is labelled, or no owner is named.
+ */
+export function topOwnerLevelSentence(owners?: TopOwnerRead[]): string | null {
+  const named = (owners ?? []).filter((r) => r.now);
+  return turnoverSentence(
+    named.map((r) => ({ who: r.label, ...(r.levelTurnovers ?? NO_TURNOVER) })),
+    named.length,
+    ["the top owner's 7-day level", "the top owners' 7-day levels"],
+  );
 }
 
 /**
@@ -210,17 +236,18 @@ function shelfTextCore(markets: ShelfMarketRead[]): ReadsAs | null {
   const read = markets.filter((m) => m.latest);
   if (!read.length) return null;
   const maxBare = Math.max(0, ...read.map((m) => m.latest!.bare));
-  const limit = `A floor (≥): untitled slots (up to ${maxBare} on a latest ladder) and brands the map does not know are not counted. Rank orders listings by recent unit sales on one Amazon node; it is not revenue or market share.`;
+  const limit = `A floor (≥): untitled slots (up to ${maxBare} on a latest read), brands outside the board's map and titles the matcher misses are not counted. ${RANK_SHORT} ${SLOT_CHANGE_CAVEAT}`;
   const ks = read.map((m) => m.latest!.k);
   const lo = Math.min(...ks);
   const hi = Math.max(...ks);
   const at = (k: number) => andList(read.filter((m) => m.latest!.k === k).map((m) => m.label));
+  // A count is always a floor (≥), and one read is one day's snapshot; the track record is in Shelf · History.
   let text =
     read.length === 1
-      ? `Mapped Korean brands held ${lo} of the top 100 Beauty ranks in ${read[0].label} on the latest ladder.`
+      ? `K-brands held ${atLeast(lo)} of the Amazon Beauty top 100 in ${read[0].label} on the latest read (one day's snapshot).`
       : lo === hi
-        ? `Mapped Korean brands held ${lo} of the top 100 Beauty ranks in each of ${read.length} marketplaces on the latest ladders.`
-        : `Mapped Korean brands held ${lo} (${at(lo)}) to ${hi} (${at(hi)}) of the top 100 Beauty ranks on the latest ladders.`;
+        ? `K-brands held ${atLeast(lo)} of the Amazon Beauty top 100 in each of ${read.length} marketplaces on each one's latest read (one day's snapshot).`
+        : `K-brands held ${atLeast(lo)} (${at(lo)}) to ${atLeast(hi)} (${at(hi)}) of the Amazon Beauty top 100 on each market's latest read (one day's snapshot).`;
 
   const d = (m: ShelfMarketRead) => m.change.delta;
   const rose = read.filter((m) => d(m) != null && d(m)! >= FLAT_SLOTS);
@@ -252,16 +279,16 @@ export function brandsText(b: BrandsRead, turnovers: TurnoverLabel = NO_TURNOVER
 
 function brandsTextCore(b: BrandsRead): ReadsAs | null {
   if (b.baseline) return null;
-  const limit = `Day over day on one Amazon node, the markets captured on both days of the pair. "Moved most" is the Shelf lede's order — rank moves plus 12 per SKU in or out — a sort, not a score. Rank orders listings by recent unit sales on one Amazon node; it is not revenue or market share.`;
-  const between = b.priorDate && b.latestDate ? `between ${dayMonthLabel(b.priorDate)} and ${dayMonthLabel(b.latestDate)}` : "between the last two captures";
-  if (!b.lede) return { text: `No mapped brand moved ${between}.`, limit };
+  const limit = `Day over day on one Amazon list, the markets read on both days of the pair. "Moved most" is the Shelf lede's order — rank moves plus 12 per listing in or out — a sort, not a score. ${MOVE_CAVEAT}`;
+  const between = b.priorDate && b.latestDate ? `between ${dayMonthLabel(b.priorDate)} and ${dayMonthLabel(b.latestDate)}` : "between the last two reads";
+  if (!b.lede) return { text: `No K-brand moved ${between}.`, limit };
   let text = `${b.lede.top.brand} moved most ${between}: ${describeMovement(b.lede.top)}.`;
   if (b.entrants.length) {
     const top = b.entrants.slice(0, 3).map((e) => `${e.brand} (${e.entries})`);
     const more = b.entrants.length - top.length;
-    text += ` New or returning SKUs: ${top.join(", ")}${more ? ` and ${plural(more, "more brand")}` : ""}.`;
+    text += ` New or returning listings: ${top.join(", ")}${more ? ` and ${plural(more, "more brand")}` : ""}.`;
   } else {
-    text += " No mapped brand added a SKU.";
+    text += " No K-brand added a listing.";
   }
   if (b.climb) text += ` Largest single climb: ${b.climb.brand}, up ${plural(b.climb.ranks, "rank")}.`;
   return { text, limit };
@@ -341,7 +368,7 @@ function odmClause(cmp: CompanyGroupEntry[]): string {
 
 /** The section's one line: what the two facts are, and that neither is read against the other. */
 export const EXPORTS_SHELF_LEDE =
-  "Two facts per market, each with its own dates: Korea's cosmetics exports there (Korea Customs, published about 15 days after each month ends) and mapped Korean brands' slots in its Amazon Beauty top 100 (read daily). The two windows differ in length and timing, and neither is read against the other.";
+  "Two facts per market, each with its own dates: Korea's cosmetics exports there (Korea Customs, published about 15 days after each month ends) and K-brands' slots in its Amazon Best Sellers Beauty top 100 (read once a day). The two windows differ in length and timing, and neither is read against the other: exports are shipments, and a change in slots can come from other listings slowing, so neither is K-brand sales.";
 
 /** "Jun–Aug 2026", "Nov 2025–Jan 2026" — three months to `end`. */
 function threeMonths(end: Period): string {
@@ -355,7 +382,7 @@ export function crossExportsFact(row: CrossRow): { label: string; value: string;
 }
 
 export interface CrossShelfFact {
-  /** "Amazon US K-brand slots, 7 days to 9 Oct vs 30 days earlier" — the market named here on a one-market row. */
+  /** "Amazon US K-brand slots a day, 7-day mean to 9 Oct vs 30 days earlier" — the market named here on a one-market row. */
   label: string;
   /** Each market's change; `name` only on a row of several markets. */
   values: { market: string; name: string | null; value: string; direction: Direction }[];
@@ -374,8 +401,8 @@ export function crossShelfFacts(row: CrossRow): CrossShelfFact[] {
   return [...groups.values()].map((cs) => {
     const who = one ? `Amazon ${cs[0].label}` : "Amazon";
     return {
-      label: `${who} K-brand slots, ${SHELF_WINDOW_DAYS} days to ${dayMonthLabel(cs[0].date)} vs ${SHELF_LOOKBACK_DAYS} days earlier`,
-      values: cs.map((c) => ({ market: c.market, name: one ? null : c.label, value: slots(c.delta), direction: c.direction })),
+      label: `${who} K-brand slots a day, ${SHELF_WINDOW_DAYS}-day mean to ${dayMonthLabel(cs[0].date)} vs ${SHELF_LOOKBACK_DAYS} days earlier`,
+      values: cs.map((c) => ({ market: c.market, name: one ? null : c.label, value: slotChange(c.delta), direction: c.direction })),
     };
   });
 }
@@ -425,17 +452,17 @@ export function exportsChangeLines(d: DemandRead | null, status: TradeStatus | n
 }
 
 /**
- * "Amazon: 7 new daily captures through 5 Oct." when every market has that
+ * "Amazon: 7 new daily reads through 5 Oct." when every market has that
  * many; "Amazon: up to 7 …" when they differ — the most any market has,
  * never worded as every market's count.
  */
 export function shelfChangeLines(h: ShelfHistory | null, sinceIso: string): ChangeLine[] {
   if (!h) return [];
   const c = capturesSince(h, shelfSeenThrough(sinceIso));
-  if (!c.max) return [{ source: "shelf", text: `Amazon: no new daily capture${c.latest ? ` (latest ${dayMonthLabel(c.latest)})` : ""}.` }];
+  if (!c.max) return [{ source: "shelf", text: `Amazon: no new daily read${c.latest ? ` (latest ${dayMonthLabel(c.latest)})` : ""}.` }];
   // "up to" when the markets' counts differ: the largest count is not every market's.
   const upTo = c.perMarket.some((p) => p.n < c.max) ? "up to " : "";
-  return [{ source: "shelf", text: `Amazon: ${upTo}${plural(c.max, "new daily capture")} through ${dayMonthLabel(c.latest!)}.` }];
+  return [{ source: "shelf", text: `Amazon: ${upTo}${plural(c.max, "new daily read")} through ${dayMonthLabel(c.latest!)}.` }];
 }
 
 /** The Brands tile's pair, as one line; `turnovers` as for `brandsText` (the same pair, so the same clause). */
@@ -444,7 +471,7 @@ export function brandsChangeLines(b: BrandsRead | null, sinceIso: string, turnov
   const pair = pairText(b)!;
   const t = turnoverText([{ who: "", ...turnovers }], 1, PAIR);
   const label = t ? `; ${t}` : "";
-  if (!b.lede) return [{ source: "brands", text: `Latest pair (${pair}): no mapped brand moved${label}.` }];
+  if (!b.lede) return [{ source: "brands", text: `Latest pair (${pair}): no K-brand moved${label}.` }];
   return [{ source: "brands", text: `Latest pair (${pair}): ${b.lede.top.brand} moved most — ${describeMovement(b.lede.top)}${label}.` }];
 }
 
@@ -609,7 +636,7 @@ export function breadthChangeLines(d: DemandRead | null, prev: OverviewSnapshot 
 }
 
 /**
- * Release 2: "{market}: top K-brand owner changed from {A} to {B}" — the owner
+ * Release 2: "{market}: the owner with the most K-brand slots (7-day mean) changed from {A} to {B}" — the owner
  * with the most K-brand slots over the 7 days to the newest read day the
  * reader could have seen, against now. Shelf captures are dated, so nothing is
  * stored: the earlier owner is read from the bank as of that day. Only on a
@@ -629,7 +656,7 @@ export function ownerChangeLines(h: ShelfHistory | null, sinceIso: string, label
       const was = (h.backdrop[m] ?? []).filter((d) => d.date <= seen).at(-1)!.date;
       const spans = spansTurnover([was, latest].map((to) => ({ from: addDays(to, -(SHELF_WINDOW_DAYS - 1)), to })), h.marketEvents, m);
       const turnover = turnoverText([{ who: labelOf(m), ...spans }], 1, COMPARISON);
-      out.push({ source: "shelf", text: stop(`${labelOf(m)}: top K-brand owner changed from ${before.name} to ${now.name}${turnover ? ` (${turnover})` : ""}`) });
+      out.push({ source: "shelf", text: stop(`${labelOf(m)}: the owner with the most K-brand slots (${SHELF_WINDOW_DAYS}-day mean) changed from ${before.name} to ${now.name}${turnover ? ` (${turnover})` : ""}`) });
     }
   }
   return out;

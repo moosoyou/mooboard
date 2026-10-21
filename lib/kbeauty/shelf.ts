@@ -90,16 +90,30 @@ export function detailCoverage(rows: { rank: number; title?: string }[], total: 
   return { titled: rows.length - blind.length, total, blindBands: bands, partial: blind.length > 0 };
 }
 
+/** Why a count stays a floor on a list where every slot carries a title (amazonTerms, framing point 5). */
+const FLOOR_ALWAYS = "brands outside the board's map or titles the matcher misses are not counted";
+
 /**
- * The Today view's Limit line, generated from the capture's own coverage:
- * "Counts are floors: 9 of 100 slots on this ladder carry no title and are not
- * attributed." Null when every slot carries a title (the counts are then not
- * floors). Read from the ladder, never a fixed rank band.
+ * The Today view's Limit line, generated from the read's own coverage. A K
+ * count is ALWAYS a floor (≥): "Counts are floors (≥): 9 of 100 slots on this
+ * list carry no title, and brands outside the board's map or titles the
+ * matcher misses are not counted." — and on a list with every slot titled,
+ * still a floor for the other two reasons. Read from the list, never a fixed
+ * rank band.
  */
-export function floorLine(c: DetailCoverage): string | null {
-  if (!c.partial) return null;
+export function floorLine(c: DetailCoverage): string {
+  if (!c.partial) return `Counts are floors (≥): every slot on this list carries a title, but ${FLOOR_ALWAYS}.`;
   const untitled = c.total - c.titled;
-  return `Counts are floors: ${untitled} of ${c.total} slot${c.total === 1 ? "" : "s"} on this ladder carry no title and are not attributed.`;
+  return `Counts are floors (≥): ${untitled} of ${c.total} slot${c.total === 1 ? "" : "s"} on this list carry no title, and ${FLOOR_ALWAYS}.`;
+}
+
+/** `floorLine` over several lists (a brand's markets in Today): one list's own line, or one line for them all. */
+export function floorLines(cs: readonly DetailCoverage[]): string | null {
+  if (!cs.length) return null;
+  if (cs.length === 1) return floorLine(cs[0]);
+  return cs.some((c) => c.partial)
+    ? `Counts are floors (≥): some slots on these lists carry no title, and ${FLOOR_ALWAYS}.`
+    : `Counts are floors (≥): every slot on these lists carries a title, but ${FLOOR_ALWAYS}.`;
 }
 
 export interface ShelfDiff {

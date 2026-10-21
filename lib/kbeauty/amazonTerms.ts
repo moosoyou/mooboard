@@ -1,0 +1,78 @@
+/**
+ * What an Amazon-derived figure on the K-beauty board is, worded once (the
+ * framing the owner approved on 21 Oct 2026). Every surface that prints a rank,
+ * a slot, a K-brand count or a ratings count takes its caveat from here, so the
+ * Reference, the limit lines and the tooltips cannot drift apart:
+ *
+ *  1. Rank, not sales: Amazon's own relative ranking within one category on one
+ *     marketplace, recalculated about hourly from its sales with recent sales
+ *     weighted more (no published formula); the board reads each list once a
+ *     day, so a listing can enter and leave between reads. Slots are listings,
+ *     not units, revenue or market share.
+ *  2. A change in K-brand slots can come from K listings gaining or from other
+ *     listings slowing; it does not show that K-brands sold more.
+ *  3. One read is a snapshot; consistency over many reads is the track record.
+ *     Neither is sales.
+ *  4. A window that holds a market-wide turnover is read in two halves
+ *     (aboutData.MARKET_WIDE_TURNOVER_RULE).
+ *  5. K-brand counts are floors, marked ≥, for three reasons; "K-brand" is a
+ *     brand in the universe map, Korean-founded brands owned abroad included.
+ *  6. Ratings counts are Amazon's global per-variation-family counts.
+ *
+ * Terms, one per concept across the tabs: "listing" (one ASIN on one
+ * marketplace — never "SKU"), "K-brand" (never "Korean brand" or "mapped
+ * brand"), "read" (never "capture" or "observed day"), "list" (never "node"
+ * or "ladder"), "Amazon Best Sellers … top 100", "top listing", "untitled".
+ */
+
+/** Point 1, for the Reference: the rank and how the board reads it. */
+export const RANK_DEFINITION =
+  "A rank is Amazon's own relative ranking of a listing within one category on one marketplace, recalculated about hourly from its sales, with recent sales weighted more; Amazon publishes no formula. The board reads each list once a day, so a listing can enter and leave the top 100 between reads.";
+
+/** Points 1–3, for the Reference: what a slot is, snapshot against track record, and what a change in slots can come from. */
+export const SLOT_DEFINITION =
+  "A slot is a listing, not units, revenue or market share. One read is a snapshot; how consistently a listing holds a place over many reads (days present, top-10 days) is its track record. Neither is sales, and a change in K-brand slots can come from K listings gaining or from other listings slowing: it does not show that K-brands sold more.";
+
+/** Point 1 in one sentence, for a limit line. */
+export const RANK_SHORT =
+  "A rank is Amazon's own relative ranking in one category on one marketplace, recalculated about hourly from sales and read here once a day; slots are listings, not units, revenue or market share.";
+
+/** Points 1–2 for a rank MOVE between two daily reads (Movement, the Overview's Brands tile). */
+export const MOVE_CAVEAT =
+  "A rank is Amazon's own relative ranking, recalculated about hourly from sales and read here once a day: a climb can come from the listing gaining or from others slowing, and is not units, revenue or market share.";
+
+/** Point 2 in one sentence, for a limit line beside a coloured slot change. */
+export const SLOT_CHANGE_CAVEAT = "A change in K-brand slots can come from K listings climbing or from other listings slowing; it does not show that K-brands sold more.";
+
+/** Point 5's three reasons, as a clause: "untitled slots, brands outside the board's map and titles the matcher misses are not counted". */
+export const FLOOR_REASONS = "untitled slots, brands outside the board's map and titles the matcher misses are not counted";
+
+/** Point 5, for the Reference: what a K-brand is, and why every count of them is a floor. */
+export const K_BRAND_DEFINITION =
+  "A K-brand is a brand in the board's universe map, which follows Korean founding and Korean listed exposure, so it includes Korean-founded brands now owned abroad (Erborian, majority-owned by L'Occitane Group since 2012). K-brand counts are always floors, marked ≥: untitled slots are never counted, brands outside the map are not counted, and the matcher can miss a brand the map holds.";
+
+/** A listing, for the Reference: tenure and "first seen" are per ASIN. */
+export const LISTING_DEFINITION =
+  "A listing is one ASIN on one marketplace: a new size or a renewal is a new listing with its own history, so a listing first seen this week can be a product that held a place before under another ASIN.";
+
+/** Point 6, for the Reference. */
+export const RATINGS_DEFINITION =
+  "Star ratings and ratings counts beside a listing (Shelf · Today) are Amazon's global counts for its variation family: nearly the same on every Amazon store, and liable to jump when Amazon regroups variations. They are never a market's sales.";
+
+/** Point 6, for the tooltip on a listing's rating. */
+export const RATINGS_TITLE = "Amazon's star rating and ratings count for this listing's variation family, nearly the same on every Amazon store — not this market's sales";
+
+/** Point 3, for a view of one read (Shelf · Today, the Overview's Shelf tile): `time` is the read time, "07:00 KST". */
+export function snapshotLine(time: string): string {
+  return `One read a day at ${time}: a snapshot of a ranking Amazon recalculates about hourly. The track record (days present, top-10 days) is in Shelf · History.`;
+}
+
+/**
+ * A K count as the board prints it: a floor, "≥12" — or "≥12.5" with
+ * `digits`. A zero prints bare: no attributed slot was read, and "≥0" says
+ * nothing a reader can use.
+ */
+export function atLeast(n: number, digits?: number): string {
+  const t = digits == null ? String(n) : n.toFixed(digits);
+  return n > 0 ? `≥${t}` : t;
+}

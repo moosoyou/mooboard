@@ -794,8 +794,8 @@ export function compareWindows(series: SeriesDay[], breaks: ContinuityBreak[] = 
     bareLast,
     comparable: !brk && Math.abs(bareLast - barePrior) < BARE_TOLERANCE,
   };
-  if (brk) out.reason = brk.kind === "reshuffle" ? `node reshuffled on ${brk.date}` : `continuity unobservable across a gap before ${brk.date}`;
-  else if (!out.comparable) out.reason = `bare slots ${barePrior.toFixed(1)} → ${bareLast.toFixed(1)} per day`;
+  if (brk) out.reason = brk.kind === "reshuffle" ? `list reshuffled on ${brk.date}` : `continuity unobservable across a gap before ${brk.date}`;
+  else if (!out.comparable) out.reason = `untitled slots ${barePrior.toFixed(1)} → ${bareLast.toFixed(1)} per day`;
   else if (!okPrior || !okLast) out.reason = `present fewer than ${WINDOW_OK_DAYS} of 7 days in a window`;
   return out;
 }

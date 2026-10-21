@@ -220,7 +220,7 @@ export function presenceLine(companyId: string, ladders: readonly LadderHistory[
     parts.push(`${l.label} (${spanText(l, last, markets)}): ${markets.join(", ")}`);
   }
   const own = ownBrandsOnly(children);
-  if (!parts.length) return `Read to ${to} (${laddersFrom(read)}): no attributed slot on any ladder — a floor, not proof of absence.${own}`;
+  if (!parts.length) return `Read to ${to} (${laddersFrom(read)}): no attributed slot on any list — a floor, not proof of absence.${own}`;
   const names = [...brands].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
   return `Read to ${to}: ${listJoin(names)} held an attributed slot on some day — ${parts.join("; ")}.${own}`;
 }

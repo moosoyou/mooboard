@@ -12,6 +12,7 @@ import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import { SHELF_NODE } from "@/lib/kbeauty/overview";
 import { ownPairTurnover } from "@/lib/kbeauty/overviewText";
 import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
+import { MOVE_CAVEAT } from "@/lib/kbeauty/amazonTerms";
 import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 
 /**
@@ -180,7 +181,7 @@ export function RankArrows({
 
   return (
     <div className="flex h-full overflow-hidden">
-      {/* ── Brand rail — same navigation as Charting SKUs ───────────────── */}
+      {/* ── Brand rail — same navigation as Today ──────────────────────── */}
       {/* 224px was over half a 375px phone, leaving ~150px for the SKU rows
           and clipping them by 61px. Narrower rail on small screens, and
           narrower again under 360px, where a row's brand was cut to two letters. */}
@@ -285,7 +286,7 @@ export function RankArrows({
           )}
 
           <p className="mt-0.5 text-data text-text-dim">
-            Each row is one SKU on a <b className="text-text">#1 → #100</b> track. Sorted by size of
+            Each row is one listing on a <b className="text-text">#1 → #100</b> track. Sorted by size of
             move. <span className="text-up">{counts.up} climbing</span> ·{" "}
             <span className="text-down">{counts.down} falling</span> ·{" "}
             <span className="text-up">{counts.new} new</span>
@@ -302,6 +303,8 @@ export function RankArrows({
             </span>
             <span>· climbing moves leftward, toward #1</span>
           </p>
+          {/* Framing points 1–2 (amazonTerms): what a move between two daily reads is, and is not. */}
+          <p className="mt-0.5 text-label text-text-faint">{MOVE_CAVEAT}</p>
 
           <div className="mt-1.5 flex flex-wrap items-center gap-1">
             {["ALL", ...markets].map((m) => (
@@ -310,7 +313,7 @@ export function RankArrows({
                 type="button"
                 onClick={() => setMarket(m)}
                 aria-current={m === market ? "true" : undefined}
-                title={m === "ALL" ? `The markets captured on ${pair.priorDate ? dayMonthLabel(pair.priorDate) : ""} and ${pair.latestDate ? dayMonthLabel(pair.latestDate) : ""}` : undefined}
+                title={m === "ALL" ? `The markets read on ${pair.priorDate ? dayMonthLabel(pair.priorDate) : ""} and ${pair.latestDate ? dayMonthLabel(pair.latestDate) : ""}` : undefined}
                 className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider ${m === market ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
               >
                 {m}
@@ -322,7 +325,7 @@ export function RankArrows({
               onClick={() => setMovedOnly((v) => !v)}
               className={`ml-2 rounded border px-2 py-0.5 text-label uppercase tracking-wider ${movedOnly ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
             >
-              {movedOnly ? "Movers only" : "All SKUs"}
+              {movedOnly ? "Movers only" : "All listings"}
             </button>
 
           </div>

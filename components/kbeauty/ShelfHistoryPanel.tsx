@@ -14,7 +14,23 @@ import {
   type MarketPresence,
   type OwnerHistory,
 } from "@/lib/kbeauty/history";
-import { DURABLE_LABEL, TURNOVER_RULE, churnText, heroBoundEstablished, mainMarket, ownerRead, shownMove, turnoverCards, turnoverSentence, turnoverText } from "@/lib/kbeauty/historyText";
+import {
+  DURABLE_LABEL,
+  TURNOVER_CARD_NOTE,
+  TURNOVER_CONTEXT,
+  TURNOVER_RULE,
+  churnText,
+  heroBoundEstablished,
+  mainMarket,
+  ownerRead,
+  readWindowsText,
+  shownMove,
+  turnoverCards,
+  turnoverSentence,
+  turnoverText,
+} from "@/lib/kbeauty/historyText";
+import { SALE_QUORUM_MARKETS } from "@/lib/kbeauty/shelf";
+import { atLeast } from "@/lib/kbeauty/amazonTerms";
 import { MARKET_LABEL, MARKETS, productUrl } from "@/lib/kbeauty/marketplaces";
 import { collectedSince, NODES, readTimeOf } from "@/lib/kbeauty/nodes";
 import { MARKET_NAME } from "@/lib/kbeauty/overview";
@@ -39,16 +55,19 @@ import { HISTORY_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
  * growth percentages, fitted curves, zero rows for companies the node never
  * reaches, and owners whose parent is not established. FACTS ONLY: a day not
  * read is a plain gap (a strip starts at the day its market joined the
- * ladder); a count under untitled slots is a floor, marked ≥; a hero share is
- * shown only as an established bound ("≤"); a 7-vs-7 change only where its
- * windows pass the gates. The gates, the owners not on the board and the
+ * list); every K-brand count is a floor, marked ≥ (untitled slots, brands
+ * outside the map and matcher misses are never counted); a top listing's share
+ * is shown only as an established bound ("≤"); a 7-vs-7 change only where its
+ * windows pass the gates, with the dates of its two read-count windows. The gates, the owners not on the board and the
  * coverage stats are stated in the Reference.
  *
  * A MARKET-WIDE TURNOVER (history.ts rule 2) is drawn as recorded and dated
  * on a card of its own; the 7-vs-7 readings that span its date say so in ONE
  * clause per section — under the strips, in the scorecard's header, above the
  * owner cards, under Who holds (`spansTurnover`, `turnoverText`) — not once
- * per card. Nothing is adjusted for it.
+ * per card — and is drawn as a dashed rule on the strips and the tenure
+ * ribbons of every Western market, so a window that holds it can be read in
+ * two halves. Nothing is adjusted for it.
  */
 
 /** Lanes by how the brand reaches a ticker. Owners whose parent is not established have no lane (and no row, no card). */
@@ -111,7 +130,7 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
     <div className="relative flex h-full flex-col overflow-y-auto">
       <div className="border-b border-border px-4 py-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="text-label uppercase tracking-wider text-text-faint">Browse node</span>
+          <span className="text-label uppercase tracking-wider text-text-faint">List</span>
           <div className="flex flex-wrap gap-1">
             {offers.shown.map((n) => (
               <button
@@ -129,7 +148,7 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
           </div>
           {data && data.window.dates.length > 0 && (
             <span className="num ml-auto text-label uppercase tracking-wider text-text-faint">
-              banked {nice(data.window.first)} → {nice(data.window.last)} · {data.markets.reduce((a, m) => a + data.calendar[m].observed.length, 0)} market-days observed
+              banked {nice(data.window.first)} → {nice(data.window.last)} · {data.markets.reduce((a, m) => a + data.calendar[m].observed.length, 0)} market-days read
             </span>
           )}
         </div>
@@ -138,8 +157,8 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
       {(!q && offers.pending.length > 0) || q?.isPending ? (
         <p className="px-4 py-6 text-xs text-text-dim">Folding the banked history…</p>
       ) : !q && !offers.shown.length && offers.pending.length === 0 && Object.values(reads).every((r) => r.state === "ok") ? (
-        // A standing count, not a failure: no ladder has banked enough days to read yet.
-        <p className="px-4 py-6 text-data text-text-dim">No ladder has {MIN_HISTORY_DAYS} banked days yet.</p>
+        // A standing count, not a failure: no list has banked enough days to read yet.
+        <p className="px-4 py-6 text-data text-text-dim">No list has {MIN_HISTORY_DAYS} banked days yet.</p>
       ) : !q || q.isError || !data || data.window.dates.length === 0 ? (
         <div className="px-4 py-6">
           <p className="text-data text-text-dim">{HISTORY_UNAVAILABLE}</p>
@@ -183,11 +202,20 @@ export function ShelfHistoryPanel({ onSelect }: { onSelect?: (symbol: string) =>
 /** The market-wide turnovers a market's 7-vs-7 label names (the strips', the scorecard's and the owner cards' — the same days). */
 const sevenSevenTurnovers = (data: HistoryPayload, m: string) => spansTurnover(sevenSevenWindows(data.calendar[m]?.observed ?? []), data.marketEvents, m);
 
-/** One section's clause over the 7-vs-7 readings it shows (`markets`), the date named once: "the 7 vs 7 comparisons in US and UK span …", or null. */
+/** One section's clause over the 7-vs-7 readings it shows (`markets`), the date named once: "the comparisons of the last 7 reads with the 7 before in US and UK span …", or null. */
 function sevenSevenText(data: HistoryPayload, markets: Iterable<string>, sentence = false): string | null {
   const spans = orderMarkets([...new Set(markets)]).map((m) => ({ who: MARKET_NAME[m] ?? m, ...sevenSevenTurnovers(data, m) }));
-  return (sentence ? turnoverSentence : turnoverText)(spans, spans.length, ["the 7 vs 7 comparison", "the 7 vs 7 comparisons"]);
+  return (sentence ? turnoverSentence : turnoverText)(spans, spans.length, ["the comparison of the last 7 reads with the 7 before", "the comparisons of the last 7 reads with the 7 before"]);
 }
+
+/**
+ * The market-wide turnover dates a market's strip and ribbon mark (framing
+ * point 4): every recorded event, on every Western market — the label applies
+ * "read that day or not" (aboutData.MARKET_WIDE_TURNOVER_RULE) — and never on
+ * Japan, which no event counts or labels.
+ */
+const turnoverDates = (data: Pick<HistoryPayload, "marketEvents">, m: string): string[] =>
+  (SALE_QUORUM_MARKETS as readonly string[]).includes(m) ? [...new Set((data.marketEvents ?? []).map((e) => e.date))].sort() : [];
 
 /** The owners' main markets whose 7 vs 7 is shown — the scorecard's "Did it move", each card's Watch line and Best rank. */
 const sevenSevenShown = (owners: OwnerHistory[]) =>
@@ -208,6 +236,7 @@ function CardsTurnover({ data }: { data: HistoryPayload }) {
 
 function Backdrop({ data }: { data: HistoryPayload }) {
   const dates = data.window.dates;
+  const hasTurnover = data.markets.some((m) => turnoverDates(data, m).some((d) => d >= dates[0] && d <= dates[dates.length - 1]));
   const maxY = Math.max(10, ...data.markets.flatMap((m) => data.backdrop[m].map((b) => b.k + b.bare)));
   // One clause for the strip pairs shown, the date named once.
   const turnover = sevenSevenText(
@@ -218,20 +247,28 @@ function Backdrop({ data }: { data: HistoryPayload }) {
   return (
     <section className="border-b border-border px-4 pb-3 pt-4">
       <header className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">K-beauty backdrop · slots held by mapped Korean brands, per market</h3>
-        <p className="text-label text-text-faint">A floor: bare slots (rank + ASIN, no title yet) are the shaded band above the line. A day without a capture is a gap, never interpolated.</p>
+        <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">K-beauty backdrop · K-brand slots per market</h3>
+        <p className="text-label text-text-faint">A floor: untitled slots (rank and ASIN, no title yet) are the shaded band above the line. A day without a read is a gap, never filled in.</p>
       </header>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {data.markets.map((m) => (
-          <Strip key={m} market={m} dates={dates} days={data.backdrop[m]} calendar={data.calendar[m]} maxY={maxY} since={collectedSince(data.node, m)} />
+          <Strip key={m} market={m} dates={dates} days={data.backdrop[m]} calendar={data.calendar[m]} maxY={maxY} since={collectedSince(data.node, m)} turnovers={turnoverDates(data, m)} />
         ))}
       </div>
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-micro text-text-faint">
         <span><i className="mr-1 inline-block h-0.5 w-3 bg-text-dim align-middle" />attributed K-brand slots (floor)</span>
         <span><i className="mr-1 inline-block h-0.5 w-3 bg-tradable-mark align-middle" />of which a listed owner you can buy</span>
-        <span><i className="mr-1 inline-block size-2.5 border border-border-strong bg-text/10 align-middle" />floor + bare (untitled) slots — not a ceiling: brands the map does not know are not counted</span>
-        <span>Top-30 is exact on a day when no slot in ranks 1–30 is bare.</span>
-        <span>Prior 7 · last 7: K-brand slots a day, the mean over the 7 read days before the last 7 and over the last 7 read days.</span>
+        <span><i className="mr-1 inline-block size-2.5 border border-border-strong bg-text/10 align-middle" />floor + untitled slots — not a ceiling: brands outside the map and titles the matcher misses are not counted</span>
+        {hasTurnover && (
+          <span>
+            <i className="mr-1 inline-block h-2.5 w-0 border-l border-dashed border-faint-mark align-middle" />
+            market-wide turnover: K-brand slots can sit at another level on each side, so a window that holds it is read in two halves
+          </span>
+        )}
+        <span>Top-30: K-brand slots in ranks 1–30, a floor too.</span>
+        <span>Prior 7 · last 7: K-brand slots a read, the mean over the 7 reads before the last 7 and over the last 7 reads, dated under each market — a count of reads, so the dates differ by market.</span>
+        {/* Framing point 5: what "K-brand" means, once, where the counts are drawn. */}
+        <span>K-brand: a brand in the board’s universe map, Korean-founded brands now owned abroad included (Erborian, L’Occitane Group).</span>
         {turnover && (
           <span className="text-text-dim">
             <TurnoverTerm text={turnover} />
@@ -242,8 +279,26 @@ function Backdrop({ data }: { data: HistoryPayload }) {
   );
 }
 
-function Strip({ market, dates: allDates, days, calendar, maxY, since }: { market: string; dates: string[]; days: BackdropDay[]; calendar: MarketCalendar; maxY: number; since?: string }) {
-  const W = 220, H = 64, PADL = 14, PADR = 26, PADT = 8, PADB = 4;
+function Strip({
+  market,
+  dates: allDates,
+  days,
+  calendar,
+  maxY,
+  since,
+  turnovers = [],
+}: {
+  market: string;
+  dates: string[];
+  days: BackdropDay[];
+  calendar: MarketCalendar;
+  maxY: number;
+  since?: string;
+  /** Market-wide turnover dates to mark (`turnoverDates`). */
+  turnovers?: string[];
+}) {
+  // PADB holds the first and last date under the plot; PADT a turnover's date above it.
+  const W = 220, H = 74, PADL = 14, PADR = 26, PADT = 10, PADB = 12;
   // The strip starts on the day its market joined the ladder (`ShelfNode.since`): the days before are not on it.
   const dates = useMemo(() => (since ? allDates.filter((d) => d >= since) : allDates), [allDates, since]);
   const byDate = useMemo(() => new Map(days.map((d) => [d.date, d])), [days]);
@@ -252,6 +307,8 @@ function Strip({ market, dates: allDates, days, calendar, maxY, since }: { marke
   const last = days[days.length - 1];
   const li = dates.indexOf(last?.date ?? "");
   const { prior7, last7, comparable } = stripPair(days, calendar);
+  const windows = readWindowsText(days.map((b) => b.date));
+  const marks = turnovers.filter((d) => dates.includes(d));
 
   let path = "";
   let tradablePath = "";
@@ -270,7 +327,7 @@ function Strip({ market, dates: allDates, days, calendar, maxY, since }: { marke
     if (b.bare) bars.push(<rect key={`b${d}`} x={x(i) - 1.6} y={y(b.k + b.bare)} width={3.2} height={Math.max(0, y(b.k) - y(b.k + b.bare))} className="fill-text/10" />);
     hits.push(
       <rect key={`h${d}`} x={x(i) - 2} y={PADT} width={4} height={H - PADT - PADB} fill="transparent">
-        <title>{`${label(market)} · ${nice(d)}\n${b.bare ? "≥" : ""}${b.k} attributed K-brand slots\n${b.kt} of them with a listed owner you can buy\n${b.bare} untitled slots\nTop-30: ${b.top30Complete ? "" : "≥"}${b.k30} attributed`}</title>
+        <title>{`${label(market)} · ${nice(d)}${marks.includes(d) ? " · market-wide turnover (its card, below)" : ""}\n${atLeast(b.k)} attributed K-brand slots\n${atLeast(b.kt)} of them with a listed owner you can buy\n${b.bare} untitled slots\nTop-30: ${atLeast(b.k30)} attributed`}</title>
       </rect>,
     );
   });
@@ -291,6 +348,23 @@ function Strip({ market, dates: allDates, days, calendar, maxY, since }: { marke
         {maxY >= 20 && <line x1={PADL} x2={W - PADR} y1={y(20)} y2={y(20)} stroke="var(--chart-grid)" strokeWidth={1} />}
         <text x={0} y={y(10) - 2} fontSize={7} className="fill-text-faint" fontFamily="var(--font-mono), monospace">10</text>
         {maxY >= 20 && <text x={0} y={y(20) - 2} fontSize={7} className="fill-text-faint" fontFamily="var(--font-mono), monospace">20</text>}
+        {/* A market-wide turnover: a neutral dashed rule, dated above the plot (framing point 4 — labelled, never excluded). */}
+        {marks.map((d) => {
+          const xi = x(dates.indexOf(d));
+          return (
+            <g key={`t${d}`}>
+              <line x1={xi} x2={xi} y1={PADT} y2={H - PADB} className="stroke-faint-mark" strokeWidth={0.8} strokeDasharray="2 2" />
+              <text x={xi} y={PADT - 2} fontSize={7} textAnchor="middle" className="fill-text-faint" fontFamily="var(--font-mono), monospace">{nice(d)}</text>
+            </g>
+          );
+        })}
+        {/* The strip's first and last day: cards start on different days (a market that joined late), so each carries its own scale. */}
+        {dates.length > 1 && (
+          <>
+            <text x={PADL} y={H - 2} fontSize={7} className="fill-text-faint" fontFamily="var(--font-mono), monospace">{nice(dates[0])}</text>
+            <text x={W - PADR} y={H - 2} fontSize={7} textAnchor="end" className="fill-text-faint" fontFamily="var(--font-mono), monospace">{nice(dates[dates.length - 1])}</text>
+          </>
+        )}
         {bars}
         {/* Every attributed K-brand slot, owned by anyone — neutral. */}
         <path d={path} fill="none" className="stroke-text-dim" strokeWidth={1.4} strokeLinejoin="round" strokeLinecap="round" />
@@ -299,27 +373,29 @@ function Strip({ market, dates: allDates, days, calendar, maxY, since }: { marke
         {last && li >= 0 && (
           <>
             <circle cx={x(li)} cy={y(last.k)} r={3} className="fill-text-dim stroke-panel" strokeWidth={1.5} />
-            <text x={x(li) + 6} y={y(last.k) + 3.5} fontSize={9} className="fill-text" fontFamily="var(--font-mono), monospace">{last.bare ? "≥" : ""}{last.k}</text>
+            <text x={x(li) + 6} y={y(last.k) + 3.5} fontSize={9} className="fill-text" fontFamily="var(--font-mono), monospace">{atLeast(last.k)}</text>
             <circle cx={x(li)} cy={y(last.kt)} r={3} className="fill-tradable-mark stroke-panel" strokeWidth={1.5} />
             {/* Labelled only when there is room below the total's label. */}
             {y(last.kt) - y(last.k) >= 9 && (
-              <text x={x(li) + 6} y={y(last.kt) + 3.5} fontSize={9} className="fill-tradable" fontFamily="var(--font-mono), monospace">{last.kt}</text>
+              <text x={x(li) + 6} y={y(last.kt) + 3.5} fontSize={9} className="fill-tradable" fontFamily="var(--font-mono), monospace">{atLeast(last.kt)}</text>
             )}
           </>
         )}
         {hits}
       </svg>
-      <div className="mt-1.5 flex justify-between text-micro text-text-faint">
+      <div className="mt-1.5 flex justify-between gap-x-2 text-micro text-text-faint">
         {comparable ? (
           <span>
-            prior 7 <b className="num text-text">{prior7.toFixed(1)}</b> · last 7 <b className="num text-text">{last7.toFixed(1)}</b>
+            prior 7 <b className="num text-text">{atLeast(prior7, 1)}</b> · last 7 <b className="num text-text">{atLeast(last7, 1)}</b>
+            {/* The two windows' dates: counted in reads, so a turnover can fall in either, and on different days by market. */}
+            {windows && <span className="num block">{windows}</span>}
           </span>
         ) : (
           <span />
         )}
         {last && (
-          <span>
-            top-30 <b className="num text-text">{last.top30Complete ? "" : "≥"}{last.k30}</b>
+          <span className="shrink-0">
+            top-30 <b className="num text-text">{atLeast(last.k30)}</b>
           </span>
         )}
       </div>
@@ -328,7 +404,7 @@ function Strip({ market, dates: allDates, days, calendar, maxY, since }: { marke
 }
 
 /**
- * Last 7 vs prior 7 observed days — the same windows the scorecard uses, so
+ * Last 7 reads vs the 7 before — the same windows the scorecard uses, so
  * the two surfaces cannot disagree. Shown only where the windows pass the
  * gates (14 days read, no break inside them, steady untitled slots).
  */
@@ -345,9 +421,10 @@ function stripPair(days: BackdropDay[], calendar: MarketCalendar): { prior7: num
 
 /* ── market-wide turnovers ─────────────────────────────────────────── */
 
-const floorCount = (c: { k: number; floor: boolean } | null) => (c ? `${c.floor ? "≥" : ""}${c.k}` : "");
+/** A K-brand count on the card: always a floor (≥), whatever the untitled slots that day (amazonTerms, point 5). */
+const floorCount = (c: { k: number; floor: boolean } | null) => (c ? atLeast(c.k) : "");
 
-/** One dated card per market-wide turnover on this ladder (historyText `turnoverCards`), newest first; none, no section. Counts only, so neutral. */
+/** One dated card per market-wide turnover on this list (historyText `turnoverCards`), newest first; none, no section. Counts only, so neutral. */
 function TurnoverCards({ data }: { data: HistoryPayload }) {
   const cards = useMemo(() => turnoverCards(data), [data]);
   if (!cards.length) return null;
@@ -358,7 +435,8 @@ function TurnoverCards({ data }: { data: HistoryPayload }) {
           <article key={c.date} className="min-w-0 rounded-lg border border-border bg-panel p-3">
             <h3 className="text-data font-semibold text-text">{c.title}</h3>
             <p className="mt-0.5 max-w-[80ch] text-label leading-snug text-text-dim">
-              {TURNOVER_RULE} <AboutLink entry="amazon" />
+              {TURNOVER_RULE}
+              {TURNOVER_CONTEXT[c.date] ? ` ${TURNOVER_CONTEXT[c.date]}` : ""} <AboutLink entry="amazon" />
             </p>
             <table className="mt-2 w-full border-collapse text-left text-data">
               <caption className="sr-only">Each market that turned over: the share of the listings on its previous read gone from the top 100, and its attributed K-brand slots on the read before and on the day</caption>
@@ -389,8 +467,10 @@ function TurnoverCards({ data }: { data: HistoryPayload }) {
                 ))}
               </tbody>
             </table>
-            {/* The ladder's other Western markets, so one missing from the rows is never read as one that held still. */}
+            {/* The list's other Western markets, so one missing from the rows is never read as one that held still. */}
             {c.note && <p className="mt-1.5 text-label leading-snug text-text-dim">{c.note}</p>}
+            {/* Framing points 2 and 4: what the jump on the day is not, and how a window that holds it is read. */}
+            <p className="mt-1.5 max-w-[80ch] text-label leading-snug text-text-faint">{TURNOVER_CARD_NOTE}</p>
           </article>
         ))}
       </div>
@@ -429,7 +509,7 @@ function Scorecard({ data, onSelect }: { data: HistoryPayload; nodeLabel: string
               <th className="px-2 py-1.5 font-semibold">Where · how much<small className="block font-normal normal-case tracking-normal">days present / days read · slots on latest day (≥ a floor)</small></th>
               <th className="px-2 py-1.5 font-semibold">How durable<small className="block font-normal normal-case tracking-normal">listings {DURABLE_LABEL} / titled listings · top-10 listing-days</small></th>
               <th className="px-2 py-1.5 font-semibold">How concentrated<small className="block font-normal normal-case tracking-normal">top listing’s bounded share of rank-weighted slot-days, main market</small></th>
-              <th className="px-2 py-1.5 font-semibold">Did it move<small className="block font-normal normal-case tracking-normal">median of last 7 vs prior 7 observed days, main market</small></th>
+              <th className="px-2 py-1.5 font-semibold">Did it move<small className="block font-normal normal-case tracking-normal">slots a read (medians), last 7 reads vs the 7 before, main market</small></th>
               <th className="px-2 py-1.5 font-semibold">Who owns it</th>
             </tr>
           </thead>
@@ -468,11 +548,14 @@ function RowGroup({ title, children }: { title: string; children: React.ReactNod
 function MoveCell({ m }: { m: MarketPresence }) {
   const c = shownMove(m);
   if (!c) return null;
+  const when = readWindowsText(m.series.map((s) => s.date));
   return (
     <>
-      <b className="num font-semibold text-text">{c.slotsPrior} → {c.slotsLast}</b> slots
+      <b className="num font-semibold text-text">{atLeast(c.slotsPrior ?? 0)} → {atLeast(c.slotsLast ?? 0)}</b> slots
       {c.bestPrior != null && c.bestLast != null && <span className="num block text-micro text-text-faint">best #{c.bestPrior} → #{c.bestLast}</span>}
       <span className="num block text-micro text-text-faint">{label(m.marketplace)}</span>
+      {/* The two read-count windows, each kept whole on its line. */}
+      {when && <Windows text={when} className="text-micro text-text-faint" />}
     </>
   );
 }
@@ -506,25 +589,27 @@ function OwnerRow({ owner: o, data, s2, onSelect }: { owner: OwnerHistory; data:
             const x = o.markets[m];
             const cal = data.calendar[m];
             if (!x) {
-              // Read on every observed day, never attributed: a zero over a
+              // Read on every day read, never attributed: a zero over a
               // known denominator, not a dash that reads as "not read".
               return (
                 <div key={m} className="text-micro text-text-faint" title={`${label(m)}: read on ${cal.observed.length} days, no attributed slot on any`}>
                   <span className="font-semibold tracking-wider">{m}</span>
                   <span className="mt-0.5 block h-1 rounded bg-panel-2" />
-                  <span className="num">0/{cal.observed.length} · 0</span>
+                  <span className="num block">0/{cal.observed.length}</span>
+                  <span className="num block">0</span>
                 </div>
               );
             }
             return (
-              <div key={m} className="text-micro text-text-dim" title={`${label(m)}: present ${x.presenceDays} of ${x.observed} days read · latest day ${x.bareLatest ? "≥" : ""}${x.latestSlots} slots${x.latestBest ? `, best #${x.latestBest}` : ""} · best in window #${x.best}`}>
+              <div key={m} className="text-micro text-text-dim" title={`${label(m)}: present ${x.presenceDays} of ${x.observed} days read · latest day ${atLeast(x.latestSlots)} slots${x.latestBest ? `, best #${x.latestBest}` : ""} · best in window #${x.best}`}>
                 <span className="font-semibold tracking-wider text-text">{m}</span>
                 <span className="mt-0.5 block h-1 overflow-hidden rounded bg-panel-2"><i className={`block h-full rounded ${markTone(o.expression).bg}`} style={{ width: `${Math.round((100 * x.presenceDays) / x.observed)}%` }} /></span>
-                {/* A floor of 0 says nothing: the latest day's count is printed when it is a fact (above 0, or 0 with no slot untitled). */}
-                <span className="num">
+                {/* Every count is a floor (≥), and a floor of 0 says nothing: the latest day's count is printed above 0 only. */}
+                {/* Days present over days read, then the latest day's slots — a line each, so "≥" never breaks from its figure. */}
+                <span className="num block">
                   {x.presenceDays}/{x.observed}
-                  {x.latestSlots > 0 || !x.bareLatest ? ` · ${x.bareLatest ? "≥" : ""}${x.latestSlots}` : ""}
                 </span>
+                {x.latestSlots > 0 && <span className="num block">≥{x.latestSlots}</span>}
               </div>
             );
           })}
@@ -583,7 +668,8 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
   const c = compareWindows(mk.series, mk.breaks);
   const bound = heroBoundEstablished(mk);
   // The section's header labels the main market's 7 vs 7 (Watch, Best rank); a picked market's stat carries its own clause.
-  const turnover = mk.marketplace !== main.marketplace ? turnoverText([{ who: "", ...sevenSevenTurnovers(data, mk.marketplace) }], 1, ["the 7 vs 7", "the 7 vs 7 comparisons"]) : null;
+  const turnover = mk.marketplace !== main.marketplace ? turnoverText([{ who: "", ...sevenSevenTurnovers(data, mk.marketplace) }], 1, ["the 7 vs 7 reads", "the 7 vs 7 reads"]) : null;
+  const when = readWindowsText(mk.series.map((s) => s.date));
 
   return (
     <article className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-panel p-3">
@@ -609,22 +695,23 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
         </div>
       </header>
 
-      {/* Only the stats that pass their gates: a hero share only as an established bound, a 7-vs-7 only where comparable. */}
+      {/* Only the stats that pass their gates: a top listing's share only as an established bound, a 7-vs-7 only where comparable. */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Present" value={<>{mk.presenceDays}<small className="text-label font-normal text-text-faint"> / {mk.observed} days read</small></>} sub={`${label(mk.marketplace)}${lastRead ? ` · to ${nice(lastRead)}` : ""}`} />
         <Stat label="Durable listings" value={<>{mk.durable}<small className="text-label font-normal text-text-faint"> / {mk.listingCount}</small></>} sub={`${DURABLE_LABEL} · ${mk.top10Days} top-10 days`} />
         {mk.listingCount < 2 ? (
           <Stat label="Concentration" value={<>single<small className="text-label font-normal text-text-faint"> listing</small></>} sub={label(mk.marketplace)} />
         ) : (
-          bound && <Stat label="Hero share" value={<>≤{Math.round((mk.heroShare ?? 0) * 100)}%</>} sub="of rank-weighted slot-days" />
+          bound && <Stat label="Top listing" value={<>≤{Math.round((mk.heroShare ?? 0) * 100)}%</>} sub="of rank-weighted slot-days, not sales" />
         )}
         {c && c.comparable && c.bestPrior != null && c.bestLast != null && (
           <Stat
-            label="Best rank, 7 vs 7"
+            label="Best rank, 7 vs 7 reads"
             value={<>#{c.bestPrior} → #{c.bestLast}</>}
             sub={
               <>
-                slots {c.slotsPrior} → {c.slotsLast}
+                medians · slots {atLeast(c.slotsPrior ?? 0)} → {atLeast(c.slotsLast ?? 0)}
+                {when && <Windows text={when} />}
                 {turnover && <span className="text-text-dim">; <TurnoverTerm text={turnover} /></span>}
               </>
             }
@@ -632,14 +719,20 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
         )}
       </div>
 
-      <Ribbon rows={rows} mk={mk} cal={cal} dates={data.window.dates} since={since} tone={tone} />
+      <Ribbon rows={rows} mk={mk} cal={cal} dates={data.window.dates} since={since} tone={tone} turnovers={turnoverDates(data, mk.marketplace)} />
 
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-micro text-text-faint">
         {[["rank 1–10", BAND_OPACITY(1)], ["11–30", BAND_OPACITY(11)], ["31–50", BAND_OPACITY(31)], ["51–100", BAND_OPACITY(51)]].map(([l, op]) => (
           <span key={String(l)}><i className={`mr-1 inline-block size-2.5 rounded-sm align-middle ${tone.swatch}`} style={{ opacity: op as number }} />{l}</span>
         ))}
-        <span><i className="mr-1 inline-block size-2.5 rounded-sm bg-panel-2 align-middle" />read, not on the ladder{since && since > data.window.dates[0] ? ` (read from ${nice(since)})` : ""}</span>
-        {rows.some((li) => li.elsewhere.length > 0) && <span><i className={`mr-1 inline-block size-2.5 rounded-sm border align-middle ${tone.border}`} />on the ladder, credited to a different owner that day</span>}
+        <span><i className="mr-1 inline-block size-2.5 rounded-sm bg-panel-2 align-middle" />read, not on the list{since && since > data.window.dates[0] ? ` (read from ${nice(since)})` : ""}</span>
+        {rows.some((li) => li.elsewhere.length > 0) && <span><i className={`mr-1 inline-block size-2.5 rounded-sm border align-middle ${tone.border}`} />on the list, credited to a different owner that day</span>}
+        {turnoverDates(data, mk.marketplace).some((d) => data.window.dates.includes(d)) && (
+          <span>
+            <i className="mr-1 inline-block h-2.5 w-0 border-l border-dashed border-faint-mark align-middle" />
+            market-wide turnover
+          </span>
+        )}
         <span>count before title = days present (≥ means on the chart since the first read day)</span>
         {mk.listingCount > rows.length && <span className="num">{rows.length} of {mk.listingCount} listings shown, by rank-weighted slot-days</span>}
       </p>
@@ -654,6 +747,16 @@ function TenureCard({ owner: o, data, nodeLabel }: { owner: OwnerHistory; data: 
         )}
       </dl>
     </article>
+  );
+}
+
+/** "8–14 Oct vs 15–21 Oct" on its own line, breaking only between the two windows, never inside a date span. */
+function Windows({ text, className = "" }: { text: string; className?: string }) {
+  const [a, b] = text.split(" vs ");
+  return (
+    <span className={`num block ${className}`}>
+      <span className="whitespace-nowrap">{a}</span> vs <span className="whitespace-nowrap">{b}</span>
+    </span>
   );
 }
 
@@ -682,7 +785,24 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
  * month — today's state — was off-screen, and a Japan-only card (collected
  * from 20 Sep) showed titles beside an empty track.
  */
-function Ribbon({ rows, mk, cal, dates: allDates, since, tone }: { rows: ListingTenure[]; mk: MarketPresence; cal: MarketCalendar; dates: string[]; since?: string; tone: ReturnType<typeof markTone> }) {
+function Ribbon({
+  rows,
+  mk,
+  cal,
+  dates: allDates,
+  since,
+  tone,
+  turnovers = [],
+}: {
+  rows: ListingTenure[];
+  mk: MarketPresence;
+  cal: MarketCalendar;
+  dates: string[];
+  since?: string;
+  tone: ReturnType<typeof markTone>;
+  /** Market-wide turnover dates to mark (`turnoverDates`). */
+  turnovers?: string[];
+}) {
   const dates = useMemo(() => (since ? allDates.filter((d) => d >= since) : allDates), [allDates, since]);
   const obsIdx = useMemo(() => new Map(cal.observed.map((d, i) => [d, i])), [cal]);
   const breakBy = useMemo(() => new Map(cal.breaks.map((b) => [b.date, b])), [cal]);
@@ -717,7 +837,7 @@ function Ribbon({ rows, mk, cal, dates: allDates, since, tone }: { rows: Listing
         {rows.map((li) => {
           const url = productUrl(m, li.asin);
           const text = `${li.censored ? "≥" : ""}${li.days} · ${shortTitle(li).slice(0, 34)}`;
-          const tip = `${li.brand} ${(li.title ?? "").slice(0, 80)}\npresent ${li.days} of ${mk.observed} observed days · longest run ${li.longest} observed days · peak #${li.peak}${li.censored ? " · on chart since ≤ first read day" : ` · first seen ${nice(li.first)}`}`;
+          const tip = `${li.brand} ${(li.title ?? "").slice(0, 80)}\npresent ${li.days} of ${mk.observed} days read · longest run ${li.longest} reads · peak #${li.peak}${li.censored ? " · on the list since ≤ first read day" : ` · first seen ${nice(li.first)}`}`;
           return url ? (
             <a key={li.asin} href={url} target="_blank" rel="noopener noreferrer" title={tip} className="mb-px block h-3 truncate text-micro leading-3 text-text-dim hover:text-text hover:underline">
               <span className="num">{text}</span>
@@ -733,11 +853,18 @@ function Ribbon({ rows, mk, cal, dates: allDates, since, tone }: { rows: Listing
             const x = i * (CW + GAP);
             const oi = obsIdx.get(d);
             const nearEnd = i > dates.length - 4;
+            const turn = turnovers.includes(d);
             const tick = (i === 0 || (d.endsWith("-01") && i >= 3)) ? (
               <text x={nearEnd ? x + CW : x} y={H - 3} fontSize={8} textAnchor={nearEnd ? "end" : "start"} className="fill-text-faint" fontFamily="var(--font-mono), monospace">{nice(d)}</text>
             ) : null;
+            // A market-wide turnover: a neutral dashed rule before its day, read that day or not (framing point 4).
+            const rule = turn ? (
+              <line x1={x - 0.5} x2={x - 0.5} y1={0} y2={H - AX} className="stroke-faint-mark" strokeWidth={1} strokeDasharray="2 2">
+                <title>{`${nice(d)} · market-wide turnover — a window that holds it is read in two halves`}</title>
+              </line>
+            ) : null;
             // A day not read: no track, no mark — a plain gap.
-            if (oi == null) return <g key={d}>{tick}</g>;
+            if (oi == null) return <g key={d}>{tick}{rule}</g>;
             const brk = breakBy.get(d);
             return (
               <g key={d}>
@@ -747,10 +874,11 @@ function Ribbon({ rows, mk, cal, dates: allDates, since, tone }: { rows: Listing
                   if (rk != null)
                     return <rect key={li.asin} x={x} y={y} width={CW} height={CH} rx={1.5} className={tone.fill} fillOpacity={BAND_OPACITY(rk)}><title>{`${li.brand} · ${label(m)} · ${nice(d)} · rank #${rk}${rk === li.peak ? " · peak" : ""}`}</title></rect>;
                   if (li.elsewhere.includes(oi))
-                    return <rect key={li.asin} x={x + 0.5} y={y + 0.5} width={CW - 1} height={CH - 1} rx={1.5} fill="transparent" className={tone.stroke} strokeWidth={1}><title>{`${li.brand} · ${nice(d)} · on the ladder, credited to a different owner that day`}</title></rect>;
-                  return <rect key={li.asin} x={x} y={y} width={CW} height={CH} rx={1.5} className="fill-panel-2"><title>{`${li.brand} · ${nice(d)} · read, not in the Top-100`}</title></rect>;
+                    return <rect key={li.asin} x={x + 0.5} y={y + 0.5} width={CW - 1} height={CH - 1} rx={1.5} fill="transparent" className={tone.stroke} strokeWidth={1}><title>{`${li.brand} · ${nice(d)} · on the list, credited to a different owner that day`}</title></rect>;
+                  return <rect key={li.asin} x={x} y={y} width={CW} height={CH} rx={1.5} className="fill-panel-2"><title>{`${li.brand} · ${nice(d)} · read, not in the top 100`}</title></rect>;
                 })}
-                {brk && <line x1={x - 0.5} x2={x - 0.5} y1={0} y2={H - AX} className="stroke-faint-mark" strokeWidth={1}><title>{`${nice(d)} · ${brk.kind === "reshuffle" ? "node reshuffled" : "continuity unobservable across a gap"} (${Math.round(brk.churn * 100)}% turnover) — runs are cut here`}</title></line>}
+                {brk && <line x1={x - 0.5} x2={x - 0.5} y1={0} y2={H - AX} className="stroke-faint-mark" strokeWidth={1}><title>{`${nice(d)} · ${brk.kind === "reshuffle" ? "list reshuffled" : "continuity unobservable across a gap"} (${Math.round(brk.churn * 100)}% turnover) — runs are cut here`}</title></line>}
+                {!brk && rule}
                 {tick}
               </g>
             );
@@ -766,8 +894,10 @@ function Ribbon({ rows, mk, cal, dates: allDates, since, tone }: { rows: Listing
 function Stamps({ data, nodeLabel }: { data: HistoryPayload; nodeLabel: string }) {
   return (
     <p className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-3 text-micro text-text-faint">
-      <span><b className="font-medium text-text-dim">Node</b> Amazon Best Sellers · {nodeLabel} · {readTimeOf(data.node)} snapshot · {data.windowDays}-day window</span>
-      <span><b className="font-medium text-text-dim">Not captured</b> price, seller of record, coupons</span>
+      <span>
+        <b className="font-medium text-text-dim">List</b> Amazon Best Sellers · {nodeLabel} · read once a day at {readTimeOf(data.node)} (each read a snapshot of a ranking Amazon recalculates about hourly) · {data.windowDays}-day window
+      </span>
+      <span><b className="font-medium text-text-dim">Outside the read</b> price, seller of record, coupons</span>
       <span><b className="font-medium text-text-dim">Every figure</b> is arithmetic on raw ranks, attributed at read time against the live universe map</span>
     </p>
   );

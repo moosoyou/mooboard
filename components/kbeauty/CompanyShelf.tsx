@@ -3,12 +3,12 @@
 import { useMemo } from "react";
 import type { CompanyEntry } from "@/lib/kbeauty/companyFold";
 import { COMPANY_SHELF_NODES, COMPANY_SHELF_WINDOW_DAYS, companyShelf, type LaneRead } from "@/lib/kbeauty/companyShelf";
-import { turnoverSentence } from "@/lib/kbeauty/historyText";
+import { spanText, turnoverSentence } from "@/lib/kbeauty/historyText";
 import { productUrl } from "@/lib/kbeauty/marketplaces";
-import { slots } from "@/lib/kbeauty/overviewText";
-import { companyShelfText, laneChangeTone, laneSpanText } from "@/lib/kbeauty/signalsText";
+import { slotChange } from "@/lib/kbeauty/overviewText";
+import { atLeast } from "@/lib/kbeauty/amazonTerms";
+import { companyShelfText, laneChangeTone } from "@/lib/kbeauty/signalsText";
 import { formatPp } from "@/lib/kbeauty/tradeFormat";
-import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import { useShelfHistories } from "@/lib/kbeauty/useShelfHistory";
 import { AboutLink, TurnoverTerm } from "./ReferenceLinks";
 import { Fold, TONE_TEXT, useDisplayed } from "./SignalBits";
@@ -79,14 +79,22 @@ function Loaded({ e, wide }: { e: CompanyEntry; wide: boolean }) {
     changed.length,
     [`the change vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`, `the changes vs the ${COMPANY_SHELF_WINDOW_DAYS} days before`],
   );
+  // The 30-day shares themselves, labelled by their own windows (framing point 4): a month that holds a turnover is read in two halves.
+  const levels = turnoverSentence(
+    lanes.map((l) => ({ who: `${l.marketLabel} · ${l.nodeLabel}`, ...l.levelTurnovers })),
+    lanes.length,
+    [`the ${COMPANY_SHELF_WINDOW_DAYS}-day share`, `the ${COMPANY_SHELF_WINDOW_DAYS}-day shares`],
+  );
   return (
     <Fold title={FOLD_TITLE} defaultOpen={wide}>
       <div className="space-y-2">
         {t.text && <p className="max-w-[110ch] text-data leading-snug text-text">{t.text}</p>}
         {lanes.length > 0 && <Lanes lanes={lanes} />}
-        {turnover && (
+        {(levels || turnover) && (
           <p className="max-w-[110ch] text-label leading-snug text-text-dim">
-            <TurnoverTerm text={turnover} />
+            {levels && <TurnoverTerm text={levels} />}
+            {levels && turnover ? " " : ""}
+            {turnover && <TurnoverTerm text={turnover} />}
           </p>
         )}
         <Notes notes={t.notes} />
@@ -114,12 +122,15 @@ function Notes({ notes }: { notes: string[] }) {
 /** A whole percent; a share that rounds to 0 but is not zero reads "<1%" — "0%" beside a listing on the ladder would read as absent (Amorepacific, Spain · Beauty, 0.1 slots a day). */
 const pct0 = (x: number | null | undefined) => (x == null ? "" : x > 0 && x < 0.005 ? "<1%" : `${Math.round(x * 100)}%`);
 
-/** The lane's label with its end date, and its own span where it was collected for less than the window. */
+/** The lane's label with its window — or its own span where it was collected for less — and the days read in it. */
 function LaneLabel({ l }: { l: LaneRead }) {
   return (
     <>
       {l.marketLabel} <span className="text-text-faint">· {l.nodeLabel}</span>
-      <span className="num block text-micro text-text-faint">{l.span.full ? `to ${dayMonthLabel(l.window.to)}` : laneSpanText(l)}</span>
+      <span className="num block text-micro text-text-faint">
+        {spanText(l.span.from, l.span.to)}
+        {l.days < l.collected ? ` · ${l.days} of ${l.collected} days read` : ""}
+      </span>
     </>
   );
 }
@@ -129,10 +140,10 @@ function Lanes({ lanes }: { lanes: LaneRead[] }) {
     <>
       {/* lg and up: a table. */}
       <table className="hidden w-full border-collapse text-left text-label lg:table">
-        <caption className="sr-only">On Amazon, last {COMPANY_SHELF_WINDOW_DAYS} days, by marketplace and ladder</caption>
+        <caption className="sr-only">On Amazon, last {COMPANY_SHELF_WINDOW_DAYS} days, by marketplace and list</caption>
         <thead>
           <tr className="border-b border-border align-bottom text-micro uppercase tracking-wider text-text-faint">
-            <th scope="col" className="py-1 pr-2 font-semibold">Market · ladder</th>
+            <th scope="col" className="py-1 pr-2 font-semibold">Market · list</th>
             <th scope="col" className="py-1 pr-2 text-right font-semibold">
               Share of K-brand slots
               <span className="block font-normal normal-case tracking-normal">slots a day</span>
@@ -164,13 +175,13 @@ function Lanes({ lanes }: { lanes: LaneRead[] }) {
               </th>
                 <>
                   <td className="num py-1.5 pr-2 text-right text-text">
-                    {pct0(l.share)} {l.meanSlots != null && <span className="text-text-faint">· {l.meanSlots.toFixed(1)}</span>}
+                    {pct0(l.share)} {l.meanSlots != null && <span className="text-text-faint">· {atLeast(l.meanSlots, 1)}</span>}
                   </td>
                   <td className="py-1.5 pr-2">
                     <Change l={l} />
                   </td>
                   <td className="num py-1.5 pr-2 text-right text-text">
-                    {l.listings} <span className="text-text-faint">({l.durable})</span>
+                    {atLeast(l.listings)} <span className="text-text-faint">({l.durable})</span>
                   </td>
                   <td className="py-1.5 pr-2">
                     <TopListing l={l} />
@@ -198,7 +209,7 @@ function Lanes({ lanes }: { lanes: LaneRead[] }) {
               <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
                 <dt className="text-text-faint">Share of K-brand slots</dt>
                 <dd className="num text-text">
-                  {pct0(l.share)} {l.meanSlots != null && <span className="text-text-faint">· {l.meanSlots.toFixed(1)} a day</span>}
+                  {pct0(l.share)} {l.meanSlots != null && <span className="text-text-faint">· {atLeast(l.meanSlots, 1)} a day</span>}
                 </dd>
                 {l.change.delta != null && (
                   <>
@@ -210,7 +221,7 @@ function Lanes({ lanes }: { lanes: LaneRead[] }) {
                 )}
                 <dt className="text-text-faint">Listings</dt>
                 <dd className="num text-text">
-                  {l.listings} <span className="text-text-faint">({l.durable} durable)</span>
+                  {atLeast(l.listings)} <span className="text-text-faint">({l.durable} durable)</span>
                 </dd>
                 <dt className="text-text-faint">Top listing</dt>
                 <dd>
@@ -244,8 +255,9 @@ function Change({ l }: { l: LaneRead }) {
   if (c.why || c.delta == null) return null;
   return (
     <span>
-      <span className={`num font-semibold ${TONE_TEXT[tone]}`}>{slots(c.delta)}</span>
+      <span className={`num font-semibold ${TONE_TEXT[tone]}`}>{slotChange(c.delta)}</span>
       {c.sharePp != null && <span className="num text-text-faint"> · {formatPp(c.sharePp, 0)}</span>}
+      {l.prior && <span className="num block text-micro text-text-faint">vs {spanText(l.prior.from, l.prior.to)}</span>}
     </span>
   );
 }
@@ -254,7 +266,7 @@ function TopListing({ l }: { l: LaneRead }) {
   const t = l.topListing;
   if (!t) return null;
   const url = productUrl(l.market, t.asin);
-  const title = `${t.title ?? t.asin} · ${t.brand} · on ${t.days} of ${l.days} days read${t.censored ? " · on the ladder since the first banked day" : ""}`;
+  const title = `${t.title ?? t.asin} · ${t.brand} · on ${t.days} of ${l.days} days read${t.censored ? " · on the list since the first banked day" : ""}`;
   const value = t.single ? "the only listing" : t.bound ? `≤${pct0(t.share)}` : `${pct0(t.share)}`;
   const qual = t.single || t.bound ? "" : "among titled";
   const body = (

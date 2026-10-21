@@ -77,6 +77,12 @@ export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
     on: "2026-10-20",
     what: "changed Silicon2's note to say the two CVC Capital Partners executives nominated for the 2026-10-01 EGM were elected non-executive directors",
   },
+  // ready/kbeauty-amazon-alignment. Dated for a merge on 2026-10-21; whoever merges it on a later day moves this date,
+  // and the one reference.test.ts pins, to the merge day.
+  {
+    on: "2026-10-21",
+    what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), the only name its Amazon.co.jp listing is titled by, and reworded the Cosmax, Genic, Hugel and Dongkook Pharmaceutical notes so that no Amazon slot reads as demand or revenue",
+  },
 ];
 
 export const KBEAUTY_COMPANIES: Company[] = [
@@ -1032,7 +1038,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "them in 2026. Once the staff shares are delivered, the same stake is ~48.5% of the shares that " +
       "vote — no longer a majority. With special relations the group holds 45.58% of issued. KOSDAQ since " +
       "2015-12-24. A toxin company with a skincare line: Wellage cosmetics was ₩36.5bn, 14.35% of H1 2026 " +
-      "consolidated revenue of ₩254.5bn (toxin 57.8%, filler/skinbooster 25.9%), so a Wellage shelf move " +
+      "consolidated revenue of ₩254.5bn (toxin 57.8%, filler/skinbooster 25.9%), so the Wellage line " +
       "is a small part of this ticker. Aphrodite's co-largest holders are CBC's C-Bridge V Investment Six " +
       "and Dione Limited (Malta), 42.11% each. The whole stake is pledged: 5,355,651 shares re-pledged " +
       "2026-06-17 for a ₩765bn refinancing (lenders Samsung Securities and FN Hebe, to 2029-06-17), plus " +
@@ -1135,12 +1141,12 @@ export const KBEAUTY_COMPANIES: Company[] = [
     revenueNote:
       "KOSDAQ since 2007-05; never KOSPI. The cosmetics arm is now the largest division — 1Q26 Healthcare " +
       "₩99.8bn vs OTC ₩44.5bn + ETC ₩53.7bn — but cosmetics is ₩76.3bn of that Healthcare line, i.e. ~30% " +
-      "of consolidated revenue, so a shelf move is roughly a 0.3x revenue move at the group line, NOT 1:1. " +
+      "of consolidated revenue, so the cosmetics line is about 0.3x of the group line, NOT all of it. " +
       "ITS HOLDCO IS PRIVATE: DK&Com Inc. (디케이앤컴, renamed from 동국헬스케어홀딩스 Jan 2026) holds 20.62% and is " +
       "unlisted, so unlike Amorepacific there is no holdco ticker to prefer — 086450 IS the expression. " +
       "NAME TRAPS: not 동국홀딩스 001230.KS (Dongkuk Steel), not 동국생명과학, not 동아제약. Also consolidates a " +
       "separate cosmetics ODM subsidiary, 리봄화장품 Ribom (~₩32.1bn FY2025), reported on its own line — " +
-      "Centellian 24 is NOT in it, so a Ribom-made brand appearing on the ladder is a distinct ODM row, " +
+      "Centellian 24 is NOT in it, so a Ribom-made brand appearing on an Amazon list is a distinct ODM row, " +
       "never a second Centellian 24 row, or the roll-up double-counts this ticker.",
     reviewBy: "2026-12-31",
     brands: [
@@ -1749,7 +1755,14 @@ export const KBEAUTY_COMPANIES: Company[] = [
       note: "CJ Corp consolidates Olive Young, so 100% of its revenue reaches the group top line.",
     },
     brands: [
-      { brand: "BIOHEAL BOH", brandKo: "바이오힐보", confidence: "verified" },
+      // brandJa: the brand's own Japanese name — CJ OLIVE YOUNG Japan's press releases (PR TIMES) and its official Qoo10 store
+      // write "BIOHEAL BOH（バイオヒールボ）". Added 2026-10-21 for a REAL miss: Amazon.co.jp B0D82F2CXR is titled
+      // "バイオヒールボ(BOH)プロバイオダーム 3Dリフティング クリーム…" — the brand only in katakana, the Latin "(BOH)" three letters
+      // and no key — so 16 JP slot-days (all 11 Facial skin care reads to 21 Oct, #7 on the latest) went uncounted.
+      // Checked over every banked title (1,973 kb_asin + 149 earlier kb_asin_obs versions): 1 gained, 0 lost, 0 moved,
+      // and バイオヒール appears in no other title. NOT added: "BOH" (three letters, an ordinary token elsewhere — Italian
+      // "boh", "back of house") and bare バイオヒール ("bio-heal", generic; and it cannot fire inside the joined name).
+      { brand: "BIOHEAL BOH", brandKo: "바이오힐보", brandJa: "バイオヒールボ", confidence: "verified" },
       { brand: "Bring Green", brandKo: "브링그린", confidence: "likely" },
       { brand: "Wakemake", brandKo: "웨이크메이크", confidence: "likely" },
     ],
@@ -2775,7 +2788,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "not_applicable",
     channelNote:
-      "An ODM earns manufacturing margin on its customers' SKUs. Its customers' slots are a demand read on the customer, never revenue for this ticker.",
+      "An ODM earns manufacturing margin on its customers' products. A customer's Amazon slots are places in Amazon's ranking, not sales, and never revenue for this ticker.",
     brands: [],
   },
   {
@@ -2881,7 +2894,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelNote:
       // The map marks the Biodance link "reported, not disclosed" (Beauty Selection's readThrough, disclosed: false):
       // the note carries that qualifier rather than stating the link as a fact.
-      "ODM — Genic is reported, not disclosed, to make Biodance masks; a Biodance slot would be demand for its owner, Beauty Selection, not Genic's revenue.",
+      "ODM — Genic is reported, not disclosed, to make Biodance masks; a Biodance slot is a place in Amazon's ranking held by its owner, Beauty Selection: not sales, and not Genic's revenue.",
     brands: [],
   },
   {

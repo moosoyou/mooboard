@@ -104,7 +104,7 @@ describe("the shelf's 30-day change", () => {
     const inside = shelfChange(base, calendarOf("US", "2026-07-26", LAST, base, [{ date: "2026-09-15", kind: "reshuffle", churn: 0.4 }]));
     expect(inside.why).toBe("break");
     expect(inside.caution).toBe(true);
-    expect(inside.detail).toBe("the ladder was reshuffled on 15 Sep");
+    expect(inside.detail).toBe("the list was reshuffled on 15 Sep");
     const gap = shelfChange(base, calendarOf("US", "2026-07-26", LAST, base, [{ date: "2026-09-02", kind: "continuity_unobservable", churn: 0.4 }]));
     expect(gap.detail).toBe("turnover is unobservable across a gap before 2 Sep");
     const before = shelfChange(base, calendarOf("US", "2026-07-26", LAST, base, [{ date: "2026-08-10", kind: "reshuffle", churn: 0.4 }]));
@@ -116,14 +116,14 @@ describe("the shelf's 30-day change", () => {
     const over = shelfChange(hydration(BARE_TOLERANCE), cal(hydration(BARE_TOLERANCE)));
     expect(over.why).toBe("bare");
     expect(over.caution).toBe(true);
-    expect(over.detail).toBe("bare slots 1.0 → 3.5 a day, so the floor moved on its own");
+    expect(over.detail).toBe("untitled slots 1.0 → 3.5 a day, so the floor moved on its own");
     const under = shelfChange(hydration(BARE_TOLERANCE - 0.1), cal(hydration(BARE_TOLERANCE - 0.1)));
     expect(under.delta).toBe(-5);
   });
 
   it("says a market with no ladder read has nothing to compare, in amber", () => {
     const c = shelfChange([], { days: [], breaks: [] });
-    expect(c).toMatchObject({ delta: null, why: "thin", caution: true, detail: "no ladder read" });
+    expect(c).toMatchObject({ delta: null, why: "thin", caution: true, detail: "no list read" });
   });
 
   it(`calls a change flat when it is under ${FLAT_SLOTS} slot either way, exclusive at the edge (exactly ${FLAT_SLOTS} is up)`, () => {

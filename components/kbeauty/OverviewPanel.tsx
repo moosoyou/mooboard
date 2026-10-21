@@ -55,7 +55,7 @@ import {
   shelfChangeLines,
   shelfText,
   sinceText,
-  slots,
+  slotChange,
   stocksChangeLines,
   stocksText,
   type ChangeLine,
@@ -85,6 +85,8 @@ import {
 import { useCompanies } from "@/lib/kbeauty/useCompanies";
 import { useEquityIndex } from "@/lib/kbeauty/useEquityIndex";
 import { useLadders } from "@/lib/kbeauty/useLadders";
+import { readTimeOf } from "@/lib/kbeauty/nodes";
+import { atLeast } from "@/lib/kbeauty/amazonTerms";
 import { useOverviewVisit } from "@/lib/kbeauty/useOverviewVisit";
 import { useShelfHistory } from "@/lib/kbeauty/useShelfHistory";
 import { useTrade } from "@/lib/kbeauty/useTrade";
@@ -103,7 +105,7 @@ import { COUNTRY_MARKETS } from "@/lib/kbeauty/tradeRegions";
  *  · FIVE TILES, one per source, each with its OWN as-of date — Exports
  *    (Korea Customs, monthly; called "demand" in the code's identifiers, but
  *    shipments are not demand, so never on screen), Shelf (Amazon K-brand
- *    slots, daily), Brands (the latest pair of captures), Stocks (the K-beauty
+ *    slots, daily), Brands (the latest pair of reads), Stocks (the K-beauty
  *    equal-weight line, KRX closes) and Companies (filed revenue against
  *    export markets, half-yearly filings — the one tile that combines two
  *    sources, under the rule its tab prints). Each carries a "Reads as" sentence from a fixed
@@ -303,14 +305,14 @@ export function OverviewPanel({
         {slot.shelf.state !== "omitted" && (
         <Tile
           kicker="Shelf"
-          source="Amazon Beauty · Top 100"
+          source="Amazon Best Sellers · Beauty · top 100"
           asOf={markets ? newest(markets) : undefined}
-          asOfTitle="Newest ladder read; a market read on an earlier day says so in its row."
+          asOfTitle={`Newest read, once a day at ${readTimeOf(SHELF_NODE)}: one day's snapshot of a ranking Amazon recalculates about hourly. A market read on an earlier day says so in its row.`}
           open={go("shelf", "history")}
           openLabel="Shelf · History"
         >
           {slot.shelf.state === "pending" ? (
-            <Pending what="the banked ladders" />
+            <Pending what="the banked lists" />
           ) : slot.shelf.state === "failed" ? (
             <Unavailable slot={slot.shelf} />
           ) : markets && shelfRa ? (
@@ -326,14 +328,14 @@ export function OverviewPanel({
         {slot.brands.state !== "omitted" && (
         <Tile
           kicker="Brands"
-          source="latest pair of captures"
+          source="latest pair of reads"
           asOf={brands ? (pairText(brands) ?? undefined) : undefined}
-          asOfTitle={brands?.markets.length ? `The markets captured on both days of the pair: ${andList(Object.keys(MARKET_NAME).filter((m) => brands.markets.includes(m)).map((m) => MARKET_NAME[m]))}` : "The markets captured on both days of the pair"}
+          asOfTitle={brands?.markets.length ? `The markets read on both days of the pair: ${andList(Object.keys(MARKET_NAME).filter((m) => brands.markets.includes(m)).map((m) => MARKET_NAME[m]))}` : "The markets read on both days of the pair"}
           open={go("shelf", "movement")}
           openLabel="Shelf · Movement"
         >
           {slot.brands.state === "pending" ? (
-            <Pending what="the ladders" />
+            <Pending what="the lists" />
           ) : slot.brands.state === "failed" ? (
             <Unavailable slot={slot.brands} />
           ) : brands && brandsRa ? (
@@ -687,7 +689,7 @@ function ShelfTable({ markets, owners, onSelect }: { markets: ShelfMarketRead[];
   return (
     <div className="@container">
       <table className="w-full border-collapse text-left">
-        <caption className="sr-only">Mapped Korean brands on each latest Amazon Beauty Top 100 ladder, the 30-day change, and the owner holding the most K-brand slots</caption>
+        <caption className="sr-only">K-brands on each latest read of the Amazon Best Sellers Beauty top 100, the 30-day change, and the owner with the most K-brand slots</caption>
         <thead>
           <tr className="border-b border-border text-micro uppercase tracking-wider text-text-faint">
             <th scope="col" className="py-1 pr-2 font-semibold">Market</th>
@@ -697,7 +699,7 @@ function ShelfTable({ markets, owners, onSelect }: { markets: ShelfMarketRead[];
             <th scope="col" className="py-1 pr-2 text-right font-semibold" title={SHELF_RULE}>
               30-day
             </th>
-            <th scope="col" className="py-1 pr-2 text-right font-semibold" title="Mapped brands with at least one slot on the latest ladder">
+            <th scope="col" className="py-1 pr-2 text-right font-semibold" title="K-brands with at least one slot on the latest read — a floor">
               Brands
             </th>
             {owners && (
@@ -721,15 +723,14 @@ function ShelfTable({ markets, owners, onSelect }: { markets: ShelfMarketRead[];
                     </>
                   )}
                 </th>
-                {/* ≥ marks a floor: some slots on the ladder carry no title, so the count can only be higher. */}
-                <td className="num py-0.5 pr-2 text-right text-text" title={`${m.latest!.kt} with a listed owner you can buy`}>
-                  {m.latest!.bare > 0 ? "≥" : ""}
-                  {m.latest!.k}
+                {/* ≥ marks a floor, always: untitled slots, brands outside the map and matcher misses are never counted (amazonTerms). */}
+                <td className="num py-0.5 pr-2 text-right text-text" title={`${atLeast(m.latest!.kt)} with a listed owner you can buy`}>
+                  {atLeast(m.latest!.k)}
                 </td>
                 <td className="num py-0.5 pr-2 text-right">
                   <ShelfChangeCell m={m} />
                 </td>
-                <td className="num py-0.5 pr-2 text-right text-text-dim">{m.brands.length}</td>
+                <td className="num py-0.5 pr-2 text-right text-text-dim">{atLeast(m.brands.length)}</td>
                 {owners && (
                   <td className="hidden py-0.5 @lg:table-cell">
                     <TopOwnerCell r={ownerOf.get(m.market) ?? null} onSelect={onSelect} />
@@ -756,7 +757,7 @@ function ShelfTable({ markets, owners, onSelect }: { markets: ShelfMarketRead[];
 const THIS_CHANGE: TurnoverSubject = ["this change", "these changes"];
 
 /**
- * The owner holding the most K-brand slots on the root ladder: its name (a
+ * The owner holding the most K-brand slots on the root list: its name (a
  * blue ticker chip only when it can be bought today), its slots against all
  * attributed K-brand slots a day — a 7-day mean, so said beside the figure,
  * which sits next to the latest day's count — and the change against 30 days
@@ -772,10 +773,12 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
   // Its windows are the 30-day change's, so the Reads-as line's turnover clause covers it; each tooltip repeats it.
   const turnover = turnoverText([{ who: r.label, ...r.turnovers }], 1, THIS_CHANGE);
   const also = turnover ? `; ${turnover}` : "";
+  // The level is labelled by its own window as well (framing point 4); the Reads-as line says it for every market at once.
+  const level = turnoverText([{ who: r.label, ...(r.levelTurnovers ?? { dates: [], after: null }) }], 1, ["this 7-day level", "these 7-day levels"]);
   const change =
     c.delta != null ? (
-      <span className="whitespace-nowrap" title={`${n.meanSlots.toFixed(1)} a day against ${r.then!.meanSlots.toFixed(1)} ${SHELF_LOOKBACK_DAYS} days earlier${also}`}>
-        <span className={`num ${MOVEMENT_TONE[c.direction!].text}`}>{slots(c.delta)}</span> <span className="text-micro text-text-faint">vs {SHELF_LOOKBACK_DAYS} days earlier</span>
+      <span className="whitespace-nowrap" title={`${atLeast(n.meanSlots, 1)} a day against ${atLeast(r.then!.meanSlots, 1)} ${SHELF_LOOKBACK_DAYS} days earlier${also}`}>
+        <span className={`num ${MOVEMENT_TONE[c.direction!].text}`}>{slotChange(c.delta)}</span> <span className="text-micro text-text-faint">vs {SHELF_LOOKBACK_DAYS} days earlier</span>
       </span>
     ) : c.why === "owner_changed" ? (
       <span className="text-micro text-text-faint" title={c.detail ? `${c.detail}${also}` : turnover ?? undefined}>
@@ -794,8 +797,12 @@ function TopOwnerCell({ r, onSelect, sub = false }: { r: TopOwnerRead | null; on
           {n.ticker}
         </button>
       )}
-      <span className="num whitespace-nowrap text-micro text-text-faint">
-        {n.meanSlots.toFixed(1)} of {n.meanK.toFixed(1)} K-brand slots a day ({SHELF_WINDOW_DAYS}-day mean)
+      {/* The level's basis, as Korea's share prints it: its dates and the days read in them; its own turnover label in the tooltip. */}
+      <span className="num text-micro text-text-faint" title={level ? `${level.charAt(0).toUpperCase()}${level.slice(1)}.` : undefined}>
+        <span className="whitespace-nowrap">{atLeast(n.meanSlots, 1)} of {atLeast(n.meanK, 1)} K-brand slots a day</span>{" "}
+        <span className="whitespace-nowrap">
+          ({SHELF_WINDOW_DAYS}-day mean{r.window ? `, ${daySpan(r.window)}${r.window.days < SHELF_WINDOW_DAYS ? `, ${r.window.days} of ${SHELF_WINDOW_DAYS} days read` : ""}` : ""})
+        </span>
       </span>
       {change}
     </span>
@@ -813,8 +820,8 @@ function ShelfChangeCell({ m }: { m: Pick<ShelfMarketRead, "change" | "label" | 
   const dir = shelfDirection(c.delta)!;
   const turnover = turnoverText([{ who: m.label, ...m.turnovers }], 1, THIS_CHANGE);
   return (
-    <span className={MOVEMENT_TONE[dir].text} title={`${c.now.k!.toFixed(1)} a day over ${daySpan(c.now)}, against ${c.then.k!.toFixed(1)} over ${daySpan(c.then)}${turnover ? `; ${turnover}` : ""}`}>
-      {slots(c.delta)}
+    <span className={MOVEMENT_TONE[dir].text} title={`${atLeast(c.now.k!, 1)} a day over ${daySpan(c.now)}, against ${atLeast(c.then.k!, 1)} over ${daySpan(c.then)}${turnover ? `; ${turnover}` : ""}`}>
+      {slotChange(c.delta)}
     </span>
   );
 }
@@ -837,7 +844,7 @@ function BrandsFigures({ b, onSelect }: { b: NonNullable<ReturnType<typeof brand
           <span className="block text-label text-text-dim">{describeMovement(b.lede.top)}</span>
         </div>
       ) : (
-        <p className="text-xs text-text-dim">No mapped brand moved between the last two captures.</p>
+        <p className="text-xs text-text-dim">No K-brand moved between the last two reads.</p>
       )}
       {b.entrants.length > 0 && (
         <p className="text-label text-text-dim">

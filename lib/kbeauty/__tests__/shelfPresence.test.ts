@@ -68,7 +68,7 @@ describe("a profile's shelf line, read live from every ladder", () => {
 
   it("says 'a floor, not proof of absence' for a company with none, naming the ladders read and their first days", () => {
     expect(presenceLine("lg-hnh", LADDERS)).toBe(
-      "Read to 11 Oct (Beauty from 26 Jul, JP from 20 Sep; Facial skin care and Makeup from 20 Sep): no attributed slot on any ladder — a floor, not proof of absence.",
+      "Read to 11 Oct (Beauty from 26 Jul, JP from 20 Sep; Facial skin care and Makeup from 20 Sep): no attributed slot on any list — a floor, not proof of absence.",
     );
   });
 
@@ -112,7 +112,7 @@ describe("a market whose reads stopped early carries its own last day", () => {
   it("names every market that stopped early in the ladders read, and the floor line says so too", () => {
     expect(laddersFrom(EARLY)).toBe("Beauty from 26 Jul, JP from 20 Sep; Facial skin care from 20 Sep, FR to 9 Oct, JP to 7 Oct; Makeup 20 Sep to 9 Oct");
     expect(presenceLine("lg-hnh", EARLY)).toBe(
-      "Read to 11 Oct (Beauty from 26 Jul, JP from 20 Sep; Facial skin care from 20 Sep, FR to 9 Oct, JP to 7 Oct; Makeup 20 Sep to 9 Oct): no attributed slot on any ladder — a floor, not proof of absence.",
+      "Read to 11 Oct (Beauty from 26 Jul, JP from 20 Sep; Facial skin care from 20 Sep, FR to 9 Oct, JP to 7 Oct; Makeup 20 Sep to 9 Oct): no attributed slot on any list — a floor, not proof of absence.",
     );
   });
 
@@ -170,7 +170,7 @@ describe("a clause opens on the first day read, not the first day collected", ()
     );
     expect(laddersFrom(FAILED_FIRST)).toBe("Beauty from 26 Jul, JP from 23 Sep; Makeup 23 Sep to 9 Oct");
     expect(presenceLine("lg-hnh", FAILED_FIRST)).toBe(
-      "Read to 11 Oct (Beauty from 26 Jul, JP from 23 Sep; Makeup 23 Sep to 9 Oct): no attributed slot on any ladder — a floor, not proof of absence.",
+      "Read to 11 Oct (Beauty from 26 Jul, JP from 23 Sep; Makeup 23 Sep to 9 Oct): no attributed slot on any list — a floor, not proof of absence.",
     );
   });
 });
@@ -201,7 +201,7 @@ describe("a range across New Year says the year of its earlier end", () => {
 
   it("prints the Beauty coverage line's earlier end the same way", () => {
     const drawer = fs.readFileSync(path.join(__dirname, "../../../components/kbeauty/ReferenceDrawer.tsx"), "utf8");
-    expect(drawer).toContain("On the Beauty ladder, {shelfDay(from, to)} to {dayMonthLabel(to)}: mapped K-brands hold");
+    expect(drawer).toContain("On the Beauty list, {shelfDay(from, to)} to {dayMonthLabel(to)}: K-brands hold");
   });
 });
 

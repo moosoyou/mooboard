@@ -985,6 +985,19 @@ describe("channel materiality is declared, never inferred", () => {
     expect(brandNotes).toBeGreaterThan(20);
   });
 
+  it("a note never reads a slot as demand or sales (the agreed Amazon framing, 21 Oct 2026)", () => {
+    // Cosmax's note called a customer's slots "a demand read", Genic's a Biodance slot "demand for its owner": a slot is a
+    // place in Amazon's ranking, never demand, sales or market share.
+    const SALES_READ = /\bdemand\b|\bbest[- ]selling\b|\bsells? most\b|\bmarket share\b|\bsales growth\b/i;
+    for (const c of KBEAUTY_COMPANIES) {
+      if (c.channelNote) expect(c.channelNote, c.nameEn).not.toMatch(SALES_READ);
+      for (const b of c.brands) if (b.note) expect(b.note, `${c.nameEn} · ${b.brand}`).not.toMatch(SALES_READ);
+    }
+    expect(KBEAUTY_COMPANIES.find((c) => c.id === "cosmax")!.channelNote).toBe(
+      "An ODM earns manufacturing margin on its customers' products. A customer's Amazon slots are places in Amazon's ranking, not sales, and never revenue for this ticker.",
+    );
+  });
+
   it("a channel note naming a brand whose link to the company is reported, not disclosed, says so", () => {
     // Genic's note said "any Biodance slot is Genic's customer's demand" — as fact — beside a map that marks the link
     // (Beauty Selection's readThrough to Genic, disclosed: false) "reported, not disclosed".
@@ -996,7 +1009,7 @@ describe("channel materiality is declared, never inferred", () => {
         if (named.length) expect(target!.channelNote, `${target!.nameEn} · ${owner.nameEn}`).toMatch(/reported, not disclosed/);
       }
     expect(KBEAUTY_COMPANIES.find((c) => c.id === "genic")!.channelNote).toBe(
-      "ODM — Genic is reported, not disclosed, to make Biodance masks; a Biodance slot would be demand for its owner, Beauty Selection, not Genic's revenue.",
+      "ODM — Genic is reported, not disclosed, to make Biodance masks; a Biodance slot is a place in Amazon's ranking held by its owner, Beauty Selection: not sales, and not Genic's revenue.",
     );
   });
 

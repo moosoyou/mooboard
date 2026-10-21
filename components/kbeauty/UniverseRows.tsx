@@ -79,7 +79,7 @@ export const MATERIALITY: Record<ChannelMateriality, { label: string; cls: strin
     label: "not this channel",
     cls: "border-border text-text-faint",
     title:
-      "This company does not meaningfully sell here, so absence from the ladder says nothing about how it is trading.",
+      "This company does not meaningfully sell here, so absence from the list says nothing about how it is trading.",
   },
   unassessed: {
     label: "shelf unassessed",

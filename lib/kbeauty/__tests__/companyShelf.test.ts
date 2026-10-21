@@ -213,7 +213,7 @@ describe("the change against the prior 30 days", () => {
     });
     const c = companyShelf({ beauty: es }, APR).lanes[0].change;
     expect(c.why).toBe("bare");
-    expect(c.detail).toBe("bare slots 1.0 → 6.0 a day, so the floor moved on its own");
+    expect(c.detail).toBe("untitled slots 1.0 → 6.0 a day, so the floor moved on its own");
   });
 
   it("is withheld on a thin window", () => {

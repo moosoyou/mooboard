@@ -209,15 +209,15 @@ export function shelfLede(
  *  so the wording cannot drift between surfaces. */
 export function describeMovement(m: BrandMovement): string {
   const bits: string[] = [];
-  if (m.netSkus > 0) bits.push(`+${m.netSkus} SKU${m.netSkus === 1 ? "" : "s"}`);
-  else if (m.netSkus < 0) bits.push(`−${-m.netSkus} SKU${m.netSkus === -1 ? "" : "s"}`);
+  if (m.netSkus > 0) bits.push(`+${m.netSkus} listing${m.netSkus === 1 ? "" : "s"}`);
+  else if (m.netSkus < 0) bits.push(`−${-m.netSkus} listing${m.netSkus === -1 ? "" : "s"}`);
   if (m.climbs) bits.push(`${m.climbs} climbing`);
   if (m.falls) bits.push(`${m.falls} falling`);
   if (m.entries) bits.push(`${m.entries} new`);
   if (m.exits) bits.push(`${m.exits} dropped`);
   if (m.markets.length === 0) {
     // Exit-only: nothing held today, so there is no market count to state.
-    return bits.length ? bits.join(" · ") : "no ranked SKUs";
+    return bits.length ? bits.join(" · ") : "no ranked listings";
   }
   const where = `${m.markets.length} market${m.markets.length === 1 ? "" : "s"}`;
   return bits.length ? `${bits.join(" · ")} across ${where}` : `steady across ${where}`;

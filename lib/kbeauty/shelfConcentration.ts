@@ -73,7 +73,9 @@ export interface LaneConcentration {
   observed: number;
   latest: string | null;
   window: { from: string; to: string; days: number };
-  /** Medians over the window's read days; floors while any slot was bare. */
+  /** The 7 days before `window`, which the change and the tick read. */
+  priorWindow: { from: string; to: string; days: number };
+  /** Medians over the window's read days; always floors (≥) on the board — `floor` says only whether a slot was untitled. */
   counts: { brands: number | null; owners: number | null; tradable: number | null; floor: boolean };
   /** Owners that can be bought today and charted in the window — the blue chips. */
   tradableOwners: { id: string; name: string; ticker?: string }[];
@@ -98,6 +100,8 @@ export interface LaneConcentration {
   };
   /** The market-wide turnovers the change's label names (history.ts `spansTurnover`): the change is labelled, never adjusted. */
   turnovers: TurnoverLabel;
+  /** The turnovers the 7-day LEVEL's own window spans or follows: a level is labelled as well as its change. */
+  levelTurnovers: TurnoverLabel;
   incumbency: {
     /** `too_new` until the lane has INCUMBENCY_MIN_SPAN days since collection began. */
     state: "ok" | "too_new";
@@ -204,6 +208,7 @@ export function laneConcentration(h: ShelfHistory, market: string): LaneConcentr
     observed: read,
     latest,
     window: { from: w.now.from, to: w.now.to, days: w.now.days },
+    priorWindow: { from: w.then.from, to: w.then.to, days: w.then.days },
     counts: {
       brands: medianCount(counts.map((d) => d.brands)),
       owners: medianCount(counts.map((d) => d.owners)),
@@ -217,6 +222,7 @@ export function laneConcentration(h: ShelfHistory, market: string): LaneConcentr
     prior,
     change,
     turnovers: spansTurnover([w.now, w.then], h.marketEvents, market),
+    levelTurnovers: spansTurnover([w.now], h.marketEvents, market),
     incumbency: {
       state: span >= INCUMBENCY_MIN_SPAN ? "ok" : "too_new",
       charted: charted.length,

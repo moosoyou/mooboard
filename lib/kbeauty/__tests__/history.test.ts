@@ -402,7 +402,7 @@ describe("compareWindows — medians, withheld when coverage differs", () => {
     const s = [...Array.from({ length: 7 }, (_, i) => day(i, 2, 10, 3)), ...Array.from({ length: 7 }, (_, i) => day(i + 7, 1, 12, 3 + BARE_TOLERANCE))];
     const c = compareWindows(s)!;
     expect(c.comparable).toBe(false);
-    expect(c.reason).toMatch(/bare slots/);
+    expect(c.reason).toMatch(/untitled slots/);
   });
 
   it("withholds the whole comparison when a continuity break falls inside the fourteen days", () => {
@@ -500,7 +500,7 @@ describe("shownMove — a 7 vs 7 is shown only where it is a reading", () => {
 
   it("keeps a move into or out of the ladder", () => {
     expect(shownMove(m((i) => (i < 7 ? 0 : 2)))).toMatchObject({ slotsPrior: 0, slotsLast: 2 });
-    expect(moveLine(m((i) => (i < 7 ? 2 : 0)))).toMatch(/^Amazon US: 2 → 0 slots/);
+    expect(moveLine(m((i) => (i < 7 ? 2 : 0)))).toMatch(/^Amazon US: ≥2 → 0 slots a read \(medians\)/);
   });
 });
 

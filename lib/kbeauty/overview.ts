@@ -162,7 +162,7 @@ export interface ShelfWindowPair {
 export function shelfWindows(days: BackdropDay[], cal: Pick<MarketCalendar, "days" | "breaks">, since: string | undefined, lookback: number): ShelfWindowPair {
   const last = days[days.length - 1]?.date;
   const empty: ShelfWindow = { from: "", to: "", days: 0, k: null, bare: null };
-  if (!last) return { why: "thin", detail: "no ladder read", caution: true, now: empty, then: empty };
+  if (!last) return { why: "thin", detail: "no list read", caution: true, now: empty, then: empty };
   const now = windowOf(days, addDays(last, -(SHELF_WINDOW_DAYS - 1)), last);
   const thenTo = addDays(last, -lookback);
   const then = windowOf(days, addDays(thenTo, -(SHELF_WINDOW_DAYS - 1)), thenTo);
@@ -178,10 +178,10 @@ export function shelfWindows(days: BackdropDay[], cal: Pick<MarketCalendar, "day
   }
   const brk = cal.breaks.find((b) => b.date > then.from && b.date <= now.to);
   if (brk) {
-    return out("break", brk.kind === "reshuffle" ? `the ladder was reshuffled on ${dayMonthLabel(brk.date)}` : `turnover is unobservable across a gap before ${dayMonthLabel(brk.date)}`, true);
+    return out("break", brk.kind === "reshuffle" ? `the list was reshuffled on ${dayMonthLabel(brk.date)}` : `turnover is unobservable across a gap before ${dayMonthLabel(brk.date)}`, true);
   }
   if (Math.abs(now.bare! - then.bare!) >= BARE_TOLERANCE) {
-    return out("bare", `bare slots ${then.bare!.toFixed(1)} → ${now.bare!.toFixed(1)} a day, so the floor moved on its own`, true);
+    return out("bare", `untitled slots ${then.bare!.toFixed(1)} → ${now.bare!.toFixed(1)} a day, so the floor moved on its own`, true);
   }
   return out(null, null, false);
 }
@@ -298,6 +298,10 @@ export interface TopOwnerRead {
   then: OwnerShare | null;
   /** The market-wide turnovers its label names — the 30-day change's own windows, so its own label. */
   turnovers: TurnoverLabel;
+  /** The window `now` is read over: the 7 calendar days to the market's newest read, and the days read in it. */
+  window: { from: string; to: string; days: number };
+  /** The turnovers the 7-day LEVEL's own window spans or follows (a level is labelled as well as its change). */
+  levelTurnovers: TurnoverLabel;
   change: {
     /** The top owner's mean slots a read day, now minus 30 days earlier. Null when withheld or the owner changed. */
     delta: number | null;
@@ -337,11 +341,13 @@ export function largestOwner(h: ShelfHistory): TopOwnerRead[] {
     const tiedWith = pair.tiedWith.map((o) => ({ id: o.id, name: o.name }));
     const label = MARKET_NAME[m] ?? m;
     const turnovers = spansTurnover([w.now, w.then], h.marketEvents, m);
+    const window = { from: w.now.from, to: w.now.to, days: w.now.days };
+    const levelTurnovers = spansTurnover([w.now], h.marketEvents, m);
     if (!now || w.why) {
       const short = w.why && w.why !== "thin" && w.now.days < WINDOW_OK_DAYS ? `; ${w.now.days} of ${SHELF_WINDOW_DAYS} days read, so no owner is named (at least ${WINDOW_OK_DAYS} needed)` : "";
-      return { market: m, label, now, tiedWith, then, turnovers, change: { delta: null, direction: null, why: w.why ?? "thin", detail: `${w.detail ?? "no owner read"}${short}`, caution: w.why ? w.caution : false } };
+      return { market: m, label, now, tiedWith, then, turnovers, window, levelTurnovers, change: { delta: null, direction: null, why: w.why ?? "thin", detail: `${w.detail ?? "no owner read"}${short}`, caution: w.why ? w.caution : false } };
     }
-    if (!then) return { market: m, label, now, tiedWith, then, turnovers, change: { delta: null, direction: null, why: "thin", detail: "no owner read 30 days earlier", caution: true } };
+    if (!then) return { market: m, label, now, tiedWith, then, turnovers, window, levelTurnovers, change: { delta: null, direction: null, why: "thin", detail: "no owner read 30 days earlier", caution: true } };
     // Read across a tie (topPair): different ids here mean no owner topped both windows.
     if (then.id !== now.id) {
       const earlier = [then, ...pair.thenTiedWith];
@@ -352,6 +358,8 @@ export function largestOwner(h: ShelfHistory): TopOwnerRead[] {
         tiedWith,
         then,
         turnovers,
+        window,
+        levelTurnovers,
         change: {
           delta: null,
           direction: null,
@@ -363,7 +371,7 @@ export function largestOwner(h: ShelfHistory): TopOwnerRead[] {
       };
     }
     const delta = now.meanSlots - then.meanSlots;
-    return { market: m, label, now, tiedWith, then, turnovers, change: { delta, direction: shelfDirection(delta), why: null, detail: null, caution: false } };
+    return { market: m, label, now, tiedWith, then, turnovers, window, levelTurnovers, change: { delta, direction: shelfDirection(delta), why: null, detail: null, caution: false } };
   });
 }
 
