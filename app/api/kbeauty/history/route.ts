@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { aliasesFrom, brandAttributor } from "@/lib/kbeauty/attribution";
-import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
-import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
-import { buildHistory, type MarketEvent, type OwnerRef, type ShelfHistory } from "@/lib/kbeauty/history";
+import { buildHistory, type MarketEvent, type ShelfHistory } from "@/lib/kbeauty/history";
+import { makeShelfResolvers } from "@/lib/kbeauty/shelfResolve";
 import { NODES, ROOT_NODE_KEY } from "@/lib/kbeauty/nodes";
 import { getHistory, HISTORY_WINDOW_DAYS } from "@/lib/kbeauty/shelfStore.supabase";
 import { SHELF_CACHE_CONTROL } from "@/lib/kbeauty/cachePolicy";
@@ -62,36 +60,9 @@ export async function GET(req: NextRequest) {
   const daysParam = Number(req.nextUrl.searchParams.get("days"));
   const windowDays = Number.isFinite(daysParam) && daysParam > 0 ? Math.min(HISTORY_WINDOW_DAYS, Math.trunc(daysParam)) : HISTORY_WINDOW_DAYS;
 
-  const aliases = aliasesFrom(KBEAUTY_COMPANIES);
-  const idx = buildIndex(KBEAUTY_COMPANIES);
-  // Memoized per title for this request: the fold asks about the same
-  // listings on every banked day, and re-matching each sighting was nearly
-  // all of an uncached read — ~25 s in production. Locally, on the 64-day
-  // root window, the fold went from 5.4 s to 0.09 s and the whole request from
-  // 5.7 s to 0.6 s, with the response byte-identical for every node. See
-  // `brandAttributor`.
-  const attribute = brandAttributor(aliases);
-  const resolve = (brand: string, date: string, market: string): OwnerRef | null => {
-    const r = resolveBrand(idx, brand, date, market);
-    if (!r) return null;
-    return {
-      id: r.company.id,
-      name: r.company.nameEn,
-      // The ticker that actually carries the brand — the owner's own when it
-      // is listed, otherwise the listed ancestor's. Without the fallback an
-      // owner inside a listed group reported `direct` with no ticker at all.
-      ticker: exposureOf(r, market).ticker,
-      viaName: r.via?.nameEn,
-      // Whose filing makes this owner read IPO PENDING, when it is not its
-      // own. Without it the history tab stated a pending listing for a company
-      // whose declared state is "listing reported", with nothing to say the
-      // filing belongs to its parent.
-      pendingViaName: r.pendingVia?.nameEn,
-      listed: r.company.listed,
-      expression: r.expression,
-      ipoStatus: r.company.ipoStatus,
-    };
-  };
+  // Attribution and ownership as of each banked day, shared with the Track
+  // record (lib/kbeauty/shelfResolve.ts): memoized per title for this request.
+  const { attribute, resolve } = makeShelfResolvers();
 
   try {
     const read = await getHistory(node, windowDays);
