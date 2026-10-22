@@ -46,10 +46,13 @@ export const maxDuration = 300;
  * THE GATES, in order; the first that fails stands the market down, and no
  * Amazon request is made before every one has passed:
  *   1 auth (CRON_SECRET), else 401 and nothing else read;
- *   2 production only: VERCEL = "1", VERCEL_ENV = "production" and a
- *     VERCEL_REGION (set by Vercel at runtime only — `vercel env pull` cannot
- *     copy it to a local file) — a local server, a test or a preview
- *     deployment never gets past this, whatever keys it holds;
+ *   2 production only: VERCEL = "1", VERCEL_ENV = "production", and a
+ *     VERCEL_REGION that is a real region — Vercel sets it at runtime; `vercel
+ *     env pull` does not write it to a local file, and `vercel dev` sets it to
+ *     "dev1" (localhost), which stands down too. A test or a preview
+ *     deployment never gets past this; a local server gets past it only with
+ *     a production environment copied by hand, which the owner's rule (never
+ *     pull the Production environment) is there to prevent;
  *   3 the master switch: KB_BADGE_PILOT = "on" (Production only);
  *   4 the slot clock (no I/O): not the Black Friday blackout, not after the
  *     pilot's last day, a Wednesday or Saturday in Seoul, a start at
@@ -63,7 +66,8 @@ export const maxDuration = 300;
  * Past the claim every outcome writes the slot's end row. Then the run loop
  * (badgeRun.ts): an attempt row before each request, one request per ASIN,
  * a fixed pause between them, and a stop — which halts the pilot until the
- * owner reviews it — at the first answer that is not a product page.
+ * owner reviews it, and asks nothing more that ISO week in either market — at
+ * the first answer that is not a product page, or the first failed write.
  *
  * Nothing in the request can change the clock, the market list, the request
  * or the store: the market is the only parameter.
@@ -79,8 +83,9 @@ export async function GET(req: NextRequest) {
   const market = req.nextUrl.searchParams.get("market");
   if (!isBadgeMarket(market)) return NextResponse.json({ error: `unknown market: ${market}` }, { status: 400 });
 
-  // 2 — production only. VERCEL_REGION is set at runtime only, so a production env pulled to a local file does not pass.
-  if (process.env.VERCEL !== "1" || process.env.VERCEL_ENV !== "production" || !process.env.VERCEL_REGION) return reply({ pilot: "not production" });
+  // 2 — production only. VERCEL_REGION is set at runtime (a pulled env file lacks it); `vercel dev` sets it to "dev1".
+  if (process.env.VERCEL !== "1" || process.env.VERCEL_ENV !== "production" || !process.env.VERCEL_REGION || process.env.VERCEL_REGION === "dev1")
+    return reply({ pilot: "not production" });
   // 3 — the master switch.
   if (process.env.KB_BADGE_PILOT !== "on") return reply({ pilot: "disabled" });
 

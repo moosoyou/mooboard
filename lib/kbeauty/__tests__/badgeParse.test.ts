@@ -169,6 +169,8 @@ function fixtures(): { name: string; html: string; market: BadgeMarket; asin: st
   add("US another variation", { buyBox: "B0OTHERVAR" });
   add("US capped block", { priceId: null, filler: 70_000, carousel: true });
   add("US block cut at reviews", { priceId: null, badge: null, reviews: true });
+  add("US block cut at a reviewer's name, no price marker", { priceId: null, extraBlock: `<div class="a-section"><span class="a-profile-name">Jane Q. Reviewer</span><span>Top review from the United States</span></div>` });
+  add("US star link to #customerReviews in the block", { extraBlock: `<a id="acrCustomerReviewLink" href="#customerReviews">32,392 ratings</a>` });
   add("US other locale", { extraBlock: line("comprados el mes pasado") });
   for (const id of ["corePrice_desktop", "corePrice_feature_div", "apex_desktop"]) add(`US ends at ${id}`, { priceId: id, carousel: true });
   add("JP shown", { market: "JP" });
@@ -178,6 +180,37 @@ function fixtures(): { name: string; html: string; market: BadgeMarket; asin: st
 }
 
 const B5_FIELDS = ["page_state", "served_asin", "served_from", "canonical_asin", "badge_state", "badge_text", "badge_floor", "region_hits"] as const;
+
+describe("probe P-D — a block with no price marker ends at a reviewer's name, never keeps it", () => {
+  // Review round 2: productTitle, the buy-box ASIN, the ratings anchor, no price marker, then a review's profile name.
+  const html = `<html><head><title>T</title><link rel="canonical" href="https://www.amazon.com/dp/B0ASIN0001"></head><body>
+<input type="hidden" id="ASIN" value="B0ASIN0001">
+<span id="productTitle">Snail Mucin</span>
+<div id="averageCustomerReviews">4.5</div>
+<div class="a-section"><span class="a-profile-name">Jane Q. Reviewer</span><span>Top review from the United States</span></div>
+</body></html>`;
+  const page = fetched(html, { asin: "B0ASIN0001" });
+
+  it("reads the page as the product, its verdict unparsed — never absent past review markup", () => {
+    expect(badgeRegion(html)?.how).toBe("reviews");
+    expect(classifyResponse(page, "US", "B0ASIN0001")).toMatchObject({ page_state: "product", badge_state: "unparsed", region_hits: 0 });
+  });
+
+  it("keeps no reviewer's name in the trimmed page or the evidence document", () => {
+    const c = classifyResponse(page, "US", "B0ASIN0001");
+    expect(trimProductPage(html)).not.toContain("Jane Q. Reviewer");
+    expect(evidenceDocument(page, c)).not.toContain("Jane Q. Reviewer");
+    expect(evidenceDocument(page, c)).not.toContain("a-profile-name");
+  });
+
+  it("a badge before the name is still read; the star summary's own #customerReviews link does not end the block", () => {
+    const withBadge = html.replace('<div class="a-section">', `<div><span>1K+ bought in past month</span></div><div class="a-section">`);
+    expect(parseBadge(withBadge, "US", "B0ASIN0001")).toMatchObject({ badge_state: "shown", badge_floor: 1000 });
+    const link = productPage({ extraBlock: `<a id="acrCustomerReviewLink" href="#customerReviews">32,392 ratings</a>`, badge: null, badge2: `<span>2K+ bought in past month</span>` });
+    expect(badgeRegion(link)?.how).toBe("price");
+    expect(parseBadge(link, "US", ASIN)).toMatchObject({ badge_state: "shown", badge_floor: 2000 });
+  });
+});
 
 describe("B5 — the trimmed evidence re-parses to the same answer", () => {
   it("agrees with the whole page on every field but page_hits and the diagnostic marker, on every fixture", () => {
@@ -196,7 +229,8 @@ describe("B5 — the trimmed evidence re-parses to the same answer", () => {
   it("keeps no review markup and no reviewer's name, and is far smaller than the page", () => {
     for (const f of fixtures()) {
       const trimmed = trimProductPage(f.html);
-      expect(trimmed, f.name).not.toMatch(/customerReviews|cm-cr/);
+      // No review markup (the star summary's own link to #customerReviews is not a review, and holds nothing personal).
+      expect(trimmed, f.name).not.toMatch(/\bid\s*=\s*["']customerReviews["']|cm-cr|a-profile-name|data-hook\s*=\s*["']review|review-text/);
       expect(trimmed, f.name).not.toContain("Jane Q. Reviewer");
       expect(trimmed, f.name).not.toMatch(/<script/i);
     }

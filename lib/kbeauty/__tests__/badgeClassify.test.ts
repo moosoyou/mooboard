@@ -1,18 +1,14 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { bodyMarker, classifyResponse, continuesRun, type Classified, type FetchedPage } from "../badge";
-import { fetchProductPage } from "../badgeFetch";
-import { BOT_CHECK_RE, FETCH_TIMEOUT_MS, MARKETS, amazonRequestHeaders } from "../collector";
+import { BOT_CHECK_RE } from "../collector";
 import { ASIN, BOT_CHECK_FIXTURES, botCheckFixture, fetched, JP_ASIN, productPage } from "./badgeFixtures";
 
 /**
- * B4 — every row of §4.1, in order (badge.ts `classifyResponse`), and the one
- * request that produces the answer (badgeFetch.ts), with fetch stubbed: no
- * test reaches Amazon (test/setup/noNetwork.ts).
+ * B4 — every row of §4.1, in order (badge.ts `classifyResponse`). The one
+ * request that produces the answer (badgeFetch.ts) is tested in
+ * badgeFetch.test.ts, against a server on this machine: no test reaches
+ * Amazon (test/setup/noNetwork.ts).
  */
-afterEach(() => vi.unstubAllGlobals());
-
-const US = MARKETS.find((m) => m.marketplace === "US")!;
-const JP = MARKETS.find((m) => m.marketplace === "JP")!;
 const cls = (p: FetchedPage, market: "US" | "JP" = "US", asin = market === "US" ? ASIN : JP_ASIN) => classifyResponse(p, market, asin);
 const stops = (c: Classified) => !continuesRun(c.page_state);
 
@@ -133,89 +129,3 @@ describe("B4 — §4.1, row by row (first match wins)", () => {
   });
 });
 
-describe("the one request (badgeFetch.ts), fetch stubbed", () => {
-  type Call = { url: string; init: RequestInit };
-  const stub = (answer: (url: string, init: RequestInit) => Promise<Response> | Response) => {
-    const calls: Call[] = [];
-    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-      calls.push({ url, init });
-      return answer(url, init);
-    });
-    return calls;
-  };
-
-  it("asks https://www.{domain}/dp/{ASIN} once, with the collector's headers, redirect manual, no-store and a timeout", async () => {
-    const calls = stub(() => new Response(productPage(), { status: 200 }));
-    const page = await fetchProductPage(US, ASIN);
-    expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe("https://www.amazon.com/dp/B0TESTUS01");
-    expect(calls[0].init).toMatchObject({ redirect: "manual", cache: "no-store", headers: amazonRequestHeaders(US) });
-    expect(calls[0].init.signal).toBeInstanceOf(AbortSignal);
-    expect(page.status).toBe(200);
-    expect(cls(page)).toMatchObject({ page_state: "product" });
-    expect(FETCH_TIMEOUT_MS).toBe(20_000);
-    const jp = stub(() => new Response(productPage({ market: "JP" }), { status: 200 }));
-    await fetchProductPage(JP, JP_ASIN);
-    expect(jp[0].url).toBe("https://www.amazon.co.jp/dp/B0TESTJP01");
-    expect(jp[0].init.headers).toEqual(amazonRequestHeaders(JP));
-  });
-
-  it("a 301 (absolute or relative Location) comes back as itself: fetch called once, the body never read, Set-Cookie dropped", async () => {
-    for (const location of ["https://www.amazon.com/Some-Slug/dp/B0TESTUS01?th=1", "/Some-Slug/dp/B0TESTUS01?th=1"]) {
-      let bodyRead = false;
-      let cancelled = false;
-      const body = new ReadableStream(
-        {
-          pull(c) {
-            bodyRead = true;
-            c.enqueue(new TextEncoder().encode("<html>moved</html>"));
-            c.close();
-          },
-          cancel() {
-            cancelled = true;
-          },
-        },
-        { highWaterMark: 0 },
-      );
-      const calls = stub(() => new Response(body, { status: 301, headers: { location, "set-cookie": "session-id=123" } }));
-      const page = await fetchProductPage(US, ASIN);
-      expect(calls).toHaveLength(1);
-      expect(page.body).toBeUndefined();
-      expect(page.headers).not.toHaveProperty("set-cookie");
-      expect(bodyRead).toBe(false);
-      expect(cancelled).toBe(true);
-      expect(cls(page)).toMatchObject({ page_state: "redirect", redirect_to: "www.amazon.com/Some-Slug/dp/B0TESTUS01" });
-    }
-  });
-
-  it("a throw before any answer is an error; a timeout is a timeout; a body that fails mid-read leaves the status out", async () => {
-    stub(() => {
-      throw new TypeError("fetch failed");
-    });
-    expect(cls(await fetchProductPage(US, ASIN))).toMatchObject({ page_state: "error", http_status: null });
-    stub(() => {
-      throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
-    });
-    expect(cls(await fetchProductPage(US, ASIN))).toMatchObject({ page_state: "timeout", http_status: null });
-    stub(
-      () =>
-        new Response(
-          new ReadableStream({
-            start(c) {
-              c.error(new Error("reset"));
-            },
-          }),
-          { status: 200 },
-        ),
-    );
-    const broken = await fetchProductPage(US, ASIN);
-    expect(broken.bodyFailed).toBe("error");
-    expect(cls(broken)).toMatchObject({ page_state: "error", http_status: null });
-  });
-
-  it("an ASIN that is not one never reaches the network", async () => {
-    const calls = stub(() => new Response("x"));
-    expect(cls(await fetchProductPage(US, "not-an-asin"), "US", "not-an-asin")).toMatchObject({ page_state: "error" });
-    expect(calls).toHaveLength(0);
-  });
-});

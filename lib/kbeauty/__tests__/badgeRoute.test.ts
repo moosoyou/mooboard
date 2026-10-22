@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { isoWeek } from "../badge";
+import { isoWeek, type FetchedPage } from "../badge";
 import type { MorningRun } from "../badgeGate";
 import { BADGE_PAUSE_MS, runSlot, type RunDeps } from "../badgeRun";
 import type { LaneRunRow } from "../shelfStore.supabase";
@@ -10,8 +10,11 @@ import { K, laneDaysOf, readOf, type Read, type Slot } from "./trackFixtures";
 /**
  * B6 (the route's gates) and B8 (the run loop) — the cron route
  * (app/api/cron/kbeauty-badge/route.ts) with its one store module mocked as an
- * in-memory store, fetch stubbed, and the clock faked. No test makes a
- * request (test/setup/noNetwork.ts) or writes anywhere.
+ * in-memory store, the request mocked (badgeFetch.ts is replaced: each answer
+ * is a stubbed Response, handed over as badgeFetch would hand it), and the
+ * clock faked. No test makes a request (test/setup/noNetwork.ts) or writes
+ * anywhere. The request itself — one GET, never followed, never re-sent — is
+ * tested in badgeFetch.test.ts against a server on this machine.
  */
 
 /* ── The in-memory store ─────────────────────────────────────────────── */
@@ -113,6 +116,34 @@ const store = vi.hoisted(() => {
 });
 vi.mock("@/lib/kbeauty/badgeStore.supabase", () => store);
 
+/* ── The request, mocked: the stubbed fetch's Response, as badgeFetch hands an answer over ── */
+
+vi.mock("@/lib/kbeauty/badgeFetch", () => ({
+  fetchProductPage: async (cfg: { domain: string }, asin: string): Promise<FetchedPage> => {
+    const url = `https://www.${cfg.domain}/dp/${asin}`;
+    let res: Response;
+    try {
+      // The test's own answer (stubFetch below). Unstubbed, the fence refuses it: a failure, never a request.
+      res = await globalThis.fetch(url);
+    } catch (e) {
+      const name = e instanceof Error ? e.name : "error";
+      return { requestUrl: url, failed: name === "TimeoutError" ? "timeout" : "error", failedDetail: name === "TimeoutError" ? "TimeoutError" : name };
+    }
+    const headers: Record<string, string> = {};
+    res.headers.forEach((value, name) => {
+      if (name.toLowerCase() !== "set-cookie") headers[name.toLowerCase()] = value;
+    });
+    const page: FetchedPage = { requestUrl: url, status: res.status, headers, url };
+    if (res.status >= 300 && res.status < 400) return page;
+    try {
+      page.body = await res.text();
+    } catch {
+      page.bodyFailed = "error";
+    }
+    return page;
+  },
+}));
+
 /* ── The board's reads: a US and a Japanese Beauty list, 20 stayers each, read daily to the slot ── */
 
 const asinOf = (m: string, rank: number) => `B0${m}${String(rank).padStart(6, "0")}`;
@@ -135,7 +166,7 @@ function healthy(_nodes: string[], markets: string[], from: string): LaneRunRow[
 const bankedMornings = (pilotDays: string[]): MorningRun[] =>
   pilotDays.flatMap((d) => ["beauty", "beauty/face"].map((node) => ({ capture_date: plus(d, 1), node, marketplace: "US", status: "ok", error: null, captured_at: `${d}T22:00:10Z` })));
 
-/* ── Fetch, stubbed: every product page answers by default ───────────── */
+/* ── The answers, stubbed: every product page answers by default ─────── */
 
 type Answer = (asin: string, n: number) => Response | Promise<Response>;
 let calls: { url: string; at: number; init: RequestInit }[] = [];
@@ -219,8 +250,8 @@ describe("B6 — the route's own gates: auth, production only, the env switch, t
     expect(db.calls).toEqual([]);
   });
 
-  it("auth but not Vercel production (VERCEL_ENV preview or unset, VERCEL unset, or no runtime VERCEL_REGION — a production env pulled to a local file) → 'not production', no store call, the switch not even read", async () => {
-    for (const env of [{ VERCEL_ENV: "preview" }, { VERCEL_ENV: undefined }, { VERCEL: undefined }, { VERCEL: "0" }, { VERCEL_REGION: undefined }, { VERCEL_REGION: "" }]) {
+  it("auth but not Vercel production (VERCEL_ENV preview or unset, VERCEL unset, no runtime VERCEL_REGION — a production env pulled to a local file — or `vercel dev`'s region dev1) → 'not production', no store call, the switch not even read", async () => {
+    for (const env of [{ VERCEL_ENV: "preview" }, { VERCEL_ENV: undefined }, { VERCEL: undefined }, { VERCEL: "0" }, { VERCEL_REGION: undefined }, { VERCEL_REGION: "" }, { VERCEL_REGION: "dev1" }]) {
       process.env = { ...ENV, ...PROD };
       for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k];
       else process.env[k] = v;
@@ -349,7 +380,6 @@ describe("B8 — the run loop (store, request and clock mocked)", () => {
     expect(r.body).not.toHaveProperty("stopState");
     expect(calls.map((c) => c.url)).toEqual([1, 2, 3, 4, 5].map((n) => `https://www.amazon.com/dp/${asinOf("US", n)}`));
     expect(calls.slice(1).map((c, i) => c.at - calls[i].at)).toEqual([BADGE_PAUSE_MS, BADGE_PAUSE_MS, BADGE_PAUSE_MS, BADGE_PAUSE_MS]);
-    for (const c of calls) expect(c.init).toMatchObject({ redirect: "manual", cache: "no-store" });
     // Per request: the attempt, then the request, then the observation, then the evidence.
     const loop = db.calls.filter((c) => ["insertAttempt", "putBadgeObs", "putBadgeEvidence"].includes(c));
     expect(loop).toEqual(Array.from({ length: 5 }, () => ["insertAttempt", "putBadgeObs", "putBadgeEvidence"]).flat());
@@ -423,15 +453,32 @@ describe("B8 — the run loop (store, request and clock mocked)", () => {
     expect(db.evidence.size).toBe(1);
   });
 
-  it("an evidence upload refused → the run goes on, counted as evidence missing; never overwritten — and the next slot is halted until the owner reviews (a failed write)", async () => {
+  it("an evidence upload refused → a failed write: the run stops at once (store_write, counted as evidence missing), no further request; the other market is halted", async () => {
     db.refuseEvidence = true;
     const r = await cron();
-    expect(r.body).toMatchObject({ pilot: "completed", requested: 5, evidenceMissing: 5 });
-    expect(endOf()).toMatchObject({ evidence_missing: 5 });
+    expect(r.body).toMatchObject({ pilot: "stopped", stopState: "store_write", requested: 1, pagesOk: 1, evidenceMissing: 1 });
+    expect(r.body.reason).toBe("the evidence page of request 1 (B0US000001, product) could not be stored: storage down");
+    expect(calls).toHaveLength(1);
+    expect(endOf()).toMatchObject({ status: "stopped", stop_state: "store_write", requested: 1, evidence_missing: 1 });
+    // The observation was written first: what came back is on record.
+    expect(db.obs).toHaveLength(1);
     db.refuseEvidence = false;
     const jp = await cron({ market: "JP", at: "2026-11-04T10:30:00Z" });
-    expect(jp.body).toMatchObject({ pilot: "stood down", reason: "halted: the US run of 2026-11-04 could not store 5 evidence pages on 2026-11-04; review, then switch on again" });
-    expect(calls).toHaveLength(5);
+    expect(jp.body).toMatchObject({ pilot: "stood down", reason: expect.stringMatching(/^halted: the US run of 2026-11-04 (stopped \(store_write\)|could not store 1 evidence page) on 2026-11-04; review, then switch on again$/) });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("a non-product answer whose evidence could not be stored either: stopped on the answer, the lost page named in the reason", async () => {
+    stubFetch((asin, n) => (n === 2 ? new Response("x", { status: 503 }) : new Response(productPage({ asin }), { status: 200 })));
+    db.refuseEvidence = false;
+    store.putBadgeEvidence.mockImplementationOnce(async (path: string, html: string) => {
+      db.evidence.set(path, html);
+      return { ok: true };
+    });
+    store.putBadgeEvidence.mockImplementationOnce(async () => ({ ok: false, code: "", message: "storage down" }));
+    const r = await cron();
+    expect(r.body).toMatchObject({ pilot: "stopped", stopState: "http_refusal", requested: 2, evidenceMissing: 1, reason: "HTTP 503 on request 2 (B0US000002); its evidence page could not be stored either (storage down)" });
+    expect(calls).toHaveLength(2);
   });
 
   it("an unexpected failure inside the loop ends 'stopped' / error with the counts so far — the end row says how many requests were made", async () => {
@@ -456,7 +503,7 @@ describe("B8 — the run loop (store, request and clock mocked)", () => {
     expect(asked).toHaveLength(2);
   });
 
-  it("the time budget: no new request once 220 s have gone — the run ends 'partial', not stopped", async () => {
+  it("the time budget: no new request once 180 s have gone — the run ends 'partial', not stopped", async () => {
     db.read = boardRead("2026-11-18");
     // Week 3 (cap 20), each answer taking a minute.
     const weeks = ["2026-11-04", "2026-11-11"];
@@ -472,7 +519,8 @@ describe("B8 — the run loop (store, request and clock mocked)", () => {
     });
     const r = await cron({ at: "2026-11-18T10:05:00Z" });
     expect(r.body).toMatchObject({ pilot: "partial", pilotWeek: 3, cap: 20, selected: 20 });
-    expect(calls.length).toBe(4);
-    expect(endOf("US", "2026-11-18")).toMatchObject({ status: "partial", stop_state: null, requested: 4, reason: "time budget: 4 of 20 requested" });
+    // Requests at 0, 66 and 132 s; at 198 s the budget is gone.
+    expect(calls.length).toBe(3);
+    expect(endOf("US", "2026-11-18")).toMatchObject({ status: "partial", stop_state: null, requested: 3, reason: "time budget: 3 of 20 requested" });
   });
 });

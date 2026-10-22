@@ -19,13 +19,13 @@ import type { SelectedAsin, SelectionBasis } from "./badgeSelect";
  * (badgeRoute.test.ts, B8); the cron route wires the real ones.
  *
  *   for each selected ASIN, n = 1 … (≤ cap), in track-record order:
- *     220 s gone since the run began → end "partial"; nothing more is asked
+ *     180 s gone since the run began → end "partial"; nothing more is asked
  *     insert the attempt row          → refused: end "stopped" (attempt_refused), no request
  *     fetch the page                  — exactly one HTTP request
  *     classify it; insert the observation → refused: end "stopped" (store_write), no further request
- *     upload the evidence (never overwriting) — a failure is counted, never a stop
- *                                       (the count halts the next slot until reviewed)
+ *     upload the evidence (never overwriting) → counted when it fails
  *     not a product page (nor another variation's) → end "stopped" (its state), no further request
+ *     the evidence upload failed      → end "stopped" (store_write), no further request
  *     wait BADGE_PAUSE_MS
  *   end "completed"
  *
@@ -33,14 +33,28 @@ import type { SelectedAsin, SelectionBasis } from "./badgeSelect";
  * evidence), makes no further request, and ends the run "stopped" with what
  * stopped it. The route writes that end row; any stopped end row halts the
  * pilot, both markets, until the owner reviews it and switches on again
- * (badgeGate.ts, h2). There is no retry and no other path: nothing is asked
- * of Amazon again because a write failed.
+ * (badgeGate.ts, h2), and no more slots run that ISO week. There is no retry
+ * and no other path: nothing is asked of Amazon again because a write failed.
+ *
+ * A FAILED EVIDENCE WRITE IS A STOP (review round 2, option A). The build
+ * spec's §6 and B8 said a failed upload is counted and the run goes on; every
+ * failed write now stops the run at once instead, as every other abnormal
+ * answer does, so a Storage outage costs at most one request with no page kept
+ * — not the rest of the week's cap. Its end row is "stopped" / store_write,
+ * with the count in evidence_missing.
  */
 
 /** A fixed pause between two requests: about 8 a minute at most. Never adjusted, never varied. */
 export const BADGE_PAUSE_MS = 6_000;
-/** No new request once this much of the run has gone (maxDuration is 300 s). */
-export const BADGE_TIME_BUDGET_MS = 220_000;
+/**
+ * No new request once this much of the run has gone. maxDuration is 300 s, and
+ * the last iteration can still take the store's three 15 s writes and the
+ * request's 20 s, then the end row's 15 s: 180 + 45 + 20 + 15 = 260 s (pinned
+ * in badgePins.test.ts). Twenty requests at the fixed pause take about 2–3
+ * minutes, so a run that reaches this has met slow answers; it ends "partial",
+ * which is not a stop.
+ */
+export const BADGE_TIME_BUDGET_MS = 180_000;
 
 export type StopState = Exclude<PageState, "product" | "other_asin"> | "store_write" | "attempt_refused";
 export type RunStatus = "completed" | "partial" | "stopped" | "stood_down";
@@ -266,10 +280,12 @@ export async function runSlot(k: SlotKey, selected: readonly SelectedAsin[], sta
       const obs = await deps.putObs(obsRow(k, seq, a, requestedAt, c, path)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
       // The evidence is kept whatever happened to the observation: it is the record of what came back.
       const ev = await deps.putEvidence(path, evidenceDocument(page, c)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
-      // A lost page does not stop this run (no request is retried for it), but the end row's count halts the next slot (badgeGate.ts, h2 v).
       if (!ev.ok) out.evidence_missing++;
-      if (!obs.ok) return stop("store_write", `the observation of request ${seq} (${a.asin}, ${c.page_state}) could not be written: ${obs.message ?? "no message"}`);
-      if (!ok) return stop(c.page_state as StopState, `${c.detail} on request ${seq} (${a.asin})`);
+      const lost = ev.ok ? "" : `; its evidence page could not be stored either (${ev.message ?? "no message"})`;
+      if (!obs.ok) return stop("store_write", `the observation of request ${seq} (${a.asin}, ${c.page_state}) could not be written: ${obs.message ?? "no message"}${lost}`);
+      if (!ok) return stop(c.page_state as StopState, `${c.detail} on request ${seq} (${a.asin})${lost}`);
+      // A failed write is a stop like any other: nothing more is asked while a page cannot be kept (no request is retried for it).
+      if (!ev.ok) return stop("store_write", `the evidence page of request ${seq} (${a.asin}, ${c.page_state}) could not be stored: ${ev.message ?? "no message"}`);
     }
   } catch (e) {
     // Never expected: every write and the request hand back failures as values. Stop with the counts so far — the

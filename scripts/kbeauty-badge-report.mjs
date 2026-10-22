@@ -162,19 +162,20 @@ async function report(m, outArg) {
   const kbRuns = around.length ? await m.store.readRunsOn(["US", "JP"], around) : [];
   const board = await boardRead(m, 150);
 
-  // The stored pages, as plain text beside the report.
+  // The stored pages, as plain text beside the report: every observation's, and — for a request whose observation was
+  // never written (a failed write, the loop's own failure) — the page where its answer would have been kept, if it was.
   const evidence = {};
   const evidenceLinks = {};
   const dir = `${out}.evidence`;
-  for (const o of obs.value) {
-    if (!o.evidence_path) continue;
-    const page = await m.store.readBadgeEvidence(o.evidence_path);
-    evidence[o.evidence_path] = page;
+  const paths = [...new Set([...obs.value.map((o) => o.evidence_path).filter(Boolean), ...m.report.unansweredEvidencePaths(attempts.value, obs.value)])];
+  for (const p of paths) {
+    const page = await m.store.readBadgeEvidence(p);
+    evidence[p] = page;
     if (page == null) continue;
-    const file = path.join(dir, `${o.evidence_path}.txt`);
+    const file = path.join(dir, `${p}.txt`);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, page);
-    evidenceLinks[o.evidence_path] = path.relative(path.dirname(out), file);
+    evidenceLinks[p] = path.relative(path.dirname(out), file);
   }
 
   const { html, facts } = m.report.buildBadgeReport({

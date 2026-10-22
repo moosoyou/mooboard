@@ -16,13 +16,15 @@ import { PAGE_SIZE, pageAll } from "./storePaging";
  * (kb_badge_control) and INSERT and SELECT the other three — no UPDATE,
  * DELETE or TRUNCATE anywhere. An attempt row is inserted BEFORE each request
  * and a trigger refuses it unless the switch is on, it is the Seoul date and
- * the slot hour, the week's cap holds, and no stop is newer than the switch's
- * last change; a request is made only once that insert has succeeded. Evidence is uploaded with `upsert: false`, so the
- * record of a stop can never be overwritten.
+ * the slot hour, the week's cap holds, no stop is newer than the switch's last
+ * change and the ISO week holds no stop; a request is made only once that
+ * insert has succeeded. Evidence is uploaded with `upsert: false`, so the
+ * record of a stop can never be overwritten. The rows' written_at is stamped
+ * by the database, never sent from here.
  *
  * Writes report their failure as a value (the run loop decides: a refused
- * attempt or observation stops the run; an evidence upload that fails is
- * counted and the run goes on); reads throw, and the route answers a read it
+ * attempt, a refused observation and an evidence upload that fails each stop
+ * the run); reads throw, and the route answers a read it
  * could not make by standing the market down ("could not read …").
  *
  * The board's own readers the pilot uses are re-exported here so the route has

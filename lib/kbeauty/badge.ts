@@ -305,12 +305,17 @@ export const REGION_END_IDS = ["corePriceDisplay_desktop_feature_div", "corePric
 /** Without one, the block ends this many characters after its start. */
 export const REGION_CAP = 60_000;
 /**
- * Review markup — the reviews section's id, and the `cm-cr` prefix its
- * elements carry. The block never runs into it: it is not the product block,
- * and the evidence must never hold a review or a reviewer's name. A block cut
- * here can never read "absent" (see `parseBadge`).
+ * Review markup and the names on reviews — the reviews section's id, the
+ * `cm-cr` prefix its elements carry, a review's hooks and text, and a
+ * profile name (review round 2: a block with no price marker ran on to its
+ * 60,000-character cap and kept a reviewer's name). The block never runs into
+ * any of it: it is not the product block, and the evidence must never hold a
+ * review or a reviewer's name. A block cut here can never read "absent" (see
+ * `parseBadge`). The same as `PRIVATE_MARKUP_RE` below but for a bare
+ * "customerReviews", which the star summary's own link (`href="#customerReviews"`)
+ * carries inside the block.
  */
-const REVIEW_MARKUP_RE = /\bid\s*=\s*["']customerReviews["']|cm-cr/;
+const REVIEW_MARKUP_RE = /\bid\s*=\s*["']customerReviews["']|cm-cr|customer_review|data-hook\s*=\s*["']review|a-profile-name|review-text/;
 /** Where a trimmed page's copy of the block ends, and how the whole page's block ended. */
 const TRIM_END_RE = /<div id="mooboard-region-end" data-end="(price|cap|reviews)"><\/div>/;
 const RATINGS_ANCHOR_RE = /\bid\s*=\s*["'](?:averageCustomerReviews|acrCustomerReviewText)["']/;
@@ -648,8 +653,9 @@ export function bucketSeen(market: BadgeMarket, floor: number): boolean {
  * A minimum as the private report prints it: a floor, with the badge text the
  * parser matched quoted beside it — `≥1,000 ("1K+ bought in past month")`.
  * That text is normalised (NFKC: full-width digits read as plain ones) and is
- * the strict pattern's match — the whole US badge, Japan's up to 購入 (its
- * されました is not matched). Never "units", never a ceiling, never a sum.
+ * the strict pattern's match — the whole US badge, Japan's up to its verb
+ * (購入, お買い上げ or 売れ; what follows it, such as されました, is not matched).
+ * Never "units", never a ceiling, never a sum.
  */
 export function badgeFloorText(floor: number, text: string | null): string {
   return `≥${floor.toLocaleString("en-US")}${text ? ` ("${text}")` : ""}`;

@@ -4,6 +4,7 @@ import path from "node:path";
 import { SLOT_FROM_MIN, SLOT_START_UNTIL_MIN, SLOT_UNTIL_MIN } from "../badgeGate";
 import { BADGE_PAUSE_MS, BADGE_TIME_BUDGET_MS } from "../badgeRun";
 import { FETCH_TIMEOUT_MS } from "../collector";
+import { SUPABASE_FETCH_TIMEOUT_MS } from "@/lib/biopharma/supabaseClient";
 
 /**
  * B9 — source pins for the badge pilot: the schedule, the one request and
@@ -53,7 +54,12 @@ describe("B9 — the schedule", () => {
     }
     // Twenty requests at the fixed pause fit the time budget, with each request's timeout.
     expect(19 * BADGE_PAUSE_MS + 20 * 2_000).toBeLessThan(BADGE_TIME_BUDGET_MS);
-    expect(BADGE_TIME_BUDGET_MS + FETCH_TIMEOUT_MS + 30_000).toBeLessThan(300_000);
+    // The last iteration after the budget's edge — the attempt, the request, the observation and the evidence (the
+    // store's 15 s timeout on each write) — then the end row: all inside maxDuration, so the end row is never lost to it.
+    const maxDuration = Number(/export const maxDuration = (\d+);/.exec(read(ROUTE))![1]);
+    expect(maxDuration).toBe(300);
+    expect(SUPABASE_FETCH_TIMEOUT_MS).toBe(15_000);
+    expect(BADGE_TIME_BUDGET_MS + 3 * SUPABASE_FETCH_TIMEOUT_MS + FETCH_TIMEOUT_MS + SUPABASE_FETCH_TIMEOUT_MS).toBeLessThan(maxDuration * 1_000);
     // The latest start, plus the time budget (no request starts after it), is inside the database's slot hours:
     // a late start stands down at gate 4 instead of meeting the database's 11:30 refusal mid-run (a stop, and a halt).
     expect(SLOT_START_UNTIL_MIN * 60_000 + BADGE_TIME_BUDGET_MS).toBeLessThan(SLOT_UNTIL_MIN * 60_000);
@@ -80,17 +86,26 @@ describe("B9 — the one request, and what it never carries", () => {
     }
   });
 
-  it("exactly one fetch call, in badgeFetch.ts, with redirect 'manual', cache 'no-store', the collector's headers and a timeout", () => {
-    const calls = sources.flatMap(([f, src]) => [...src.matchAll(/(?<![\w.$])fetch\s*\(/g)].map(() => f));
+  it("no fetch anywhere in the pilot: exactly one request call, node:https's, in badgeFetch.ts — a GET with the collector's headers and a timeout, and nothing else", () => {
+    // Node's fetch re-sends a request answered 421 (review round 2): the pilot never calls it.
+    for (const [f, src] of sources) expect(src.match(/(?<![\w.$])fetch\s*\(/g) ?? [], f).toEqual([]);
+    const calls = sources.flatMap(([f, src]) => [...src.matchAll(/\.request\s*\(/g)].map(() => f));
     expect(calls).toEqual(["lib/kbeauty/badgeFetch.ts"]);
+    // The HTTP client modules are imported by badgeFetch.ts alone.
+    const importers = sources.filter(([, src]) => /from\s+["'](?:node:)?(?:https?|http2|net|tls|dgram)["']|require\(\s*["'](?:node:)?(?:https?|http2|net|tls)["']/.test(src)).map(([f]) => f);
+    expect(importers).toEqual(["lib/kbeauty/badgeFetch.ts"]);
     const src = read("lib/kbeauty/badgeFetch.ts");
-    const call = src.slice(src.search(/(?<![\w.$])fetch\s*\(/));
-    const opts = call.slice(0, call.indexOf("});"));
-    expect(opts).toContain('redirect: "manual"');
-    expect(opts).toContain('cache: "no-store"');
-    expect(opts).toContain("headers: amazonRequestHeaders(cfg)");
-    expect(opts).toContain("signal: AbortSignal.timeout(timeoutMs)");
+    const call = src.slice(src.search(/client\.request\s*\(/));
+    const opts = call.slice(0, call.indexOf("(res) =>"));
+    expect(opts).toContain('{ method: "GET", headers: { ...headers }, signal }');
+    expect(src).toContain("const signal = AbortSignal.timeout(timeoutMs);");
+    expect(src).toContain("return requestOnce(url, amazonRequestHeaders(cfg), timeoutMs);");
     expect(src).toMatch(/timeoutMs: number = FETCH_TIMEOUT_MS/);
+    // https, or plain http to this machine only (the module's own local test).
+    expect(src).toContain('u.protocol === "https:" ? https : u.protocol === "http:" && THIS_MACHINE.has(u.hostname) ? http : null');
+    // A 3xx is destroyed unread; nothing in the module follows a Location.
+    expect(src).toMatch(/if \(status >= 300 && status < 400\) \{[^}]*res\.destroy\(\);/);
+    expect(src).not.toMatch(/headers\.location|\.location\b/);
     // The collector's own fetch uses the same headers.
     expect(read("lib/kbeauty/collector.ts")).toMatch(/headers: amazonRequestHeaders\(cfg\),\s*signal: AbortSignal\.timeout\(timeoutMs\)/);
   });
@@ -119,6 +134,10 @@ describe("B9 — the route: its gates in order, and the env it reads", () => {
     const region = src.indexOf("!process.env.VERCEL_REGION");
     expect(region).toBeGreaterThan(auth);
     expect(region).toBeLessThan(pilot);
+    // `vercel dev` sets VERCEL_REGION to "dev1" (localhost): that is not production either.
+    const dev = src.indexOf('process.env.VERCEL_REGION === "dev1"');
+    expect(dev).toBeGreaterThan(region);
+    expect(dev).toBeLessThan(pilot);
     // Gate 4 before the claim, and the claim before any other store call.
     expect(src.indexOf("slotClock(")).toBeGreaterThan(pilot);
     expect(src.indexOf("await claimRun(")).toBeGreaterThan(src.indexOf("slotClock("));
@@ -208,6 +227,6 @@ describe("B9 — nothing public reaches the pilot", () => {
     expect(report.indexOf("outsideRepo(")).toBeGreaterThan(0);
     expect(report.indexOf("outsideRepo(")).toBeLessThan(report.indexOf("readControl()"));
     // Stored pages are written as plain text, never as pages a browser would run.
-    expect(src).toMatch(/`\$\{o\.evidence_path\}\.txt`/);
+    expect(src).toMatch(/`\$\{p\}\.txt`/);
   });
 });

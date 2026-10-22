@@ -1,4 +1,4 @@
-import { badgeFloorText, bucketSeen, continuesRun, parseBadge, type BadgeMarket, type PageState } from "./badge";
+import { badgeFloorText, bucketSeen, continuesRun, evidencePath, parseBadge, type BadgeMarket, type PageState } from "./badge";
 import { haltEvents, seoulDate, slotsInProgress, type AttemptRow, type GateReading, type HaltEvent, type MorningRun } from "./badgeGate";
 import type { SelectionBasis } from "./badgeSelect";
 import { refusalOf } from "./collector";
@@ -105,7 +105,10 @@ export const jpThin = (reads: number) => `from ${reads} reads (the board shows $
 export const NO_REVENUE = "No revenue floor: the badge is per variation, Amazon's broad estimate over an undefined month, and prices are not read.";
 /** What the quoted text is: the parser's match, not a copy of the page. */
 export const MATCHED_TEXT_NOTE =
-  "The quoted text is the badge text as the parser matched it, normalised (full-width digits read as plain ones): the whole US badge, and Japan's up to 購入 (Amazon's されました is not part of the match).";
+  "The quoted text is the badge text as the parser matched it, normalised (full-width digits read as plain ones): the whole US badge, and Japan's up to its verb (購入, お買い上げ or 売れ; what follows it, such as されました, is not part of the match).";
+/** The parser check's page counts: shown, never compared. */
+export const PAGE_COUNTS_NOTE =
+  "The page counts are shown, not compared: at the run they count the whole page; the kept page holds the block and a window around each badge-like text above the reviews, so a hit inside the block appears twice in it, one outside the block (a carousel's) once, and one near review markup not at all.";
 /** The two markets, each in its own table and its own count. */
 const MARKETS = ["US", "JP"] as const;
 
@@ -136,6 +139,11 @@ export function pairLabel(r1: string, r2: string, events: readonly MarketEvent[]
 
 /* ── Facts ───────────────────────────────────────────────────────────── */
 
+/**
+ * A change of bucket for one listing between two runs, both its own page
+ * (product → product: the same variation both times). A run that served
+ * another variation for the listing is never compared (`otherVariation`).
+ */
 export interface BucketChange {
   market: string;
   asin: string;
@@ -157,6 +165,21 @@ export interface SwitchStamp {
   enabled: boolean;
 }
 
+/** A halt event with its resume (see `ReportFacts.halts`). */
+export type ReportHalt = HaltEvent & { resumed: boolean; resumedAt: string | null; offSince: string | null };
+
+/** Halt events grouped one line per cause: one slot's stop, one morning's refusals, one missing morning. */
+export interface HaltGroup {
+  cause: "stop" | "refusal the morning after" | "missing morning";
+  /** Where: "US 2026-11-18, bot_check" / "the morning after 2026-11-04" / "2026-11-19, the morning after 2026-11-18". */
+  where: string;
+  events: ReportHalt[];
+  /** As its newest event: a halt holds while its newest event is newer than the switch. */
+  resumed: boolean;
+  resumedAt: string | null;
+  offSince: string | null;
+}
+
 export interface ReportFacts {
   /**
    * Every halt event, with its resume: the earliest switch stamp on record
@@ -164,7 +187,9 @@ export interface ReportFacts {
    * record is a switch-off, the latest of those (`offSince`: that change lifts
    * the halt, but the pilot asks nothing while off).
    */
-  halts: (HaltEvent & { resumed: boolean; resumedAt: string | null; offSince: string | null })[];
+  halts: ReportHalt[];
+  /** The same events, one line per cause (a stop is often two or three events: its answer, its end row, a lost page). */
+  haltGroups: HaltGroup[];
   switchStamps: SwitchStamp[];
   stops: RunRecord[];
   /** Started and never ended, older than 360 s: each halts the pilot. */
@@ -176,6 +201,8 @@ export interface ReportFacts {
   reach: Record<string, { runDays: number; weeks: number; requested: number; stops: Record<string, number> }>;
   fill: Record<string, { pages: number; shown: number; absent: number; unparsed: number; otherAsin: number; canonicalDiffers: number; notReached: number }>;
   changes: BucketChange[];
+  /** Runs that served another variation for a listing: never compared (the badge is that variation's). */
+  otherVariation: { market: string; asin: string; date: string; served: string | null; cell: string }[];
   parser: { path: string; asin: string; market: string; date: string; atRun: string; now: string; agrees: boolean }[];
   unseenBuckets: { market: string; asin: string; date: string; floor: number; text: string | null }[];
   /** Per run (one market each): track record #1–5 against #16–20, each cell a floor with its matched text. */
@@ -284,12 +311,14 @@ export function reportFacts(input: ReportInput): ReportFacts {
     };
   }
 
-  // Bucket changes, run to run, per ASIN — counted within a part only.
+  // Bucket changes, run to run, per listing — its own page both times (product → product: one variation), counted within a part only.
   const changes: BucketChange[] = [];
   const byAsin = new Map<string, ObsRecord[]>();
   for (const o of input.obs) byAsin.set(`${o.marketplace}|${o.asin}`, [...(byAsin.get(`${o.marketplace}|${o.asin}`) ?? []), o]);
   for (const [, rows] of byAsin) {
-    const shown = rows.filter((o) => o.badge_state === "shown" && o.badge_floor != null).sort((a, b) => a.run_date.localeCompare(b.run_date));
+    const shown = rows
+      .filter((o) => o.page_state === "product" && o.served_asin === o.asin && o.badge_state === "shown" && o.badge_floor != null)
+      .sort((a, b) => a.run_date.localeCompare(b.run_date));
     for (let i = 1; i < shown.length; i++) {
       const [a, b] = [shown[i - 1], shown[i]];
       if (a.badge_floor === b.badge_floor) continue;
@@ -301,6 +330,12 @@ export function reportFacts(input: ReportInput): ReportFacts {
       });
     }
   }
+
+  // Another variation served for a listing: its badge is that variation's, never compared with the listing's own.
+  const otherVariation = input.obs
+    .filter((o) => o.page_state === "other_asin")
+    .sort((a, b) => a.marketplace.localeCompare(b.marketplace) || a.run_date.localeCompare(b.run_date) || a.seq - b.seq)
+    .map((o) => ({ market: o.marketplace, asin: o.asin, date: o.run_date, served: o.served_asin, cell: cellOf(o) }));
 
   // The parser check: each stored product page re-parsed by today's parser.
   const parser: ReportFacts["parser"] = [];
@@ -324,12 +359,72 @@ export function reportFacts(input: ReportInput): ReportFacts {
   const separation: ReportFacts["separation"] = [];
   for (const r of ends.filter((x) => x.requested > 0).sort((a, b) => a.marketplace.localeCompare(b.marketplace) || a.run_date.localeCompare(b.run_date))) {
     const rows = input.obs.filter((o) => o.marketplace === r.marketplace && o.run_date === r.run_date);
-    const at = (lo: number, hi: number) =>
-      rows.filter((o) => o.record_rank >= lo && o.record_rank <= hi).sort((a, b) => a.record_rank - b.record_rank).map((o) => (o.badge_state === "shown" && o.badge_floor != null ? badgeFloorText(o.badge_floor, o.badge_text) : o.badge_state ?? o.page_state));
+    // Each cell as everywhere else: another variation's floor always says so.
+    const at = (lo: number, hi: number) => rows.filter((o) => o.record_rank >= lo && o.record_rank <= hi).sort((a, b) => a.record_rank - b.record_rank).map(cellOf);
     separation.push({ market: r.marketplace, date: r.run_date, label: runLabel(r.run_date, input.events, r.marketplace), reads: runReads(rows), top: at(1, 5), bottom: at(16, 20) });
   }
 
-  return { halts, switchStamps: stamps, stops, unfinished, inProgress, attemptsWithoutObs, reach, fill, changes, parser, unseenBuckets, separation, mornings };
+  return { halts, haltGroups: groupHalts(halts, input.runs), switchStamps: stamps, stops, unfinished, inProgress, attemptsWithoutObs, reach, fill, changes, otherVariation, parser, unseenBuckets, separation, mornings };
+}
+
+/** Halt events, one group per cause: each slot's events (h2), each pilot day's refusals the morning after (h1), each missing morning (h3). */
+export function groupHalts(halts: readonly ReportHalt[], runs: readonly RunRecord[]): HaltGroup[] {
+  const groups = new Map<string, HaltGroup>();
+  for (const h of halts) {
+    let k: string;
+    let cause: HaltGroup["cause"];
+    let where: string;
+    if (h.kind === "h2" && h.slot) {
+      k = `h2|${h.slot.marketplace}|${h.slot.run_date}`;
+      cause = "stop";
+      const end = runs.find((r) => r.phase === "end" && r.status === "stopped" && r.marketplace === h.slot!.marketplace && r.run_date === h.slot!.run_date);
+      where = `${h.slot.marketplace} ${h.slot.run_date}${end ? `, ${end.stop_state ?? "no stop state"}` : ", its end row missing"}`;
+    } else if (h.kind === "h1") {
+      k = `h1|${h.pilotDay ?? h.date}`;
+      cause = "refusal the morning after";
+      where = `the morning after ${h.pilotDay ?? "a pilot day"}`;
+    } else if (h.kind === "h3") {
+      k = `h3|${h.pilotDay ?? h.date}`;
+      cause = "missing morning";
+      where = h.pilotDay ? `${plus(h.pilotDay, 1)}, the morning after ${h.pilotDay}` : h.date;
+    } else {
+      k = `${h.kind}|${h.at}|${h.text}`;
+      cause = "stop";
+      where = h.text;
+    }
+    const g = groups.get(k) ?? { cause, where, events: [], resumed: false, resumedAt: null, offSince: null };
+    g.events.push(h);
+    groups.set(k, g);
+  }
+  return [...groups.values()].map((g) => {
+    const newest = g.events.reduce((a, b) => (Date.parse(b.at) >= Date.parse(a.at) ? b : a));
+    return { ...g, resumed: newest.resumed, resumedAt: newest.resumedAt, offSince: newest.offSince };
+  });
+}
+
+const CAUSES: Record<HaltGroup["cause"], [string, string]> = {
+  stop: ["stop", "stops"],
+  "refusal the morning after": ["refusal the morning after", "refusals the morning after"],
+  "missing morning": ["missing morning", "missing mornings"],
+};
+
+/** "1 stop (JP 2026-11-18, bot_check), 1 missing morning (2026-11-19, the morning after 2026-11-18)". */
+export function haltSummary(groups: readonly HaltGroup[]): string {
+  const byCause = new Map<HaltGroup["cause"], string[]>();
+  for (const g of groups) byCause.set(g.cause, [...(byCause.get(g.cause) ?? []), g.where]);
+  return [...byCause].map(([cause, wheres]) => `${wheres.length} ${CAUSES[cause][wheres.length === 1 ? 0 : 1]} (${wheres.join("; ")})`).join(", ");
+}
+
+/** Where a request's stored page would be when its observation was never written: the .failed path first, then the product one. */
+export function answerPaths(a: { marketplace: string; run_date: string; seq: number; asin: string }): string[] {
+  const m = a.marketplace as BadgeMarket;
+  return [evidencePath(m, a.run_date, a.seq, a.asin, false), evidencePath(m, a.run_date, a.seq, a.asin, true)];
+}
+
+/** Every stored page the report may link for a request with no observation (the report script reads each, if there). */
+export function unansweredEvidencePaths(attempts: readonly AttemptRow[], obs: readonly { marketplace: string; run_date: string; seq: number }[]): string[] {
+  const seen = new Set(obs.map((o) => `${o.marketplace}|${o.run_date}|${o.seq}`));
+  return attempts.filter((a) => !seen.has(`${a.marketplace}|${a.run_date}|${a.seq}`)).flatMap(answerPaths);
 }
 
 /** The reads a run's lane rested on (the same for every listing of the run); null with no observation. */
@@ -375,6 +470,33 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
   };
   const ends = input.runs.filter((r) => r.phase === "end").sort((a, b) => a.run_date.localeCompare(b.run_date) || a.marketplace.localeCompare(b.marketplace));
   const s: string[] = [];
+  const linked = (p: string | null | undefined) => (p && input.evidenceLinks?.[p] ? p : null);
+  /**
+   * What stopped a run, as stored. An observation is linked only when its state
+   * is the run's stop state; a request with no observation (a failed write, the
+   * loop's own failure) is linked by where its page would be; a refused attempt
+   * made no request at all.
+   */
+  const stopAnswer = (r: RunRecord): string => {
+    if (r.stop_state === "attempt_refused") return "no request (the database refused the attempt; see the reason)";
+    const mine = input.obs.filter((x) => x.marketplace === r.marketplace && x.run_date === r.run_date).sort((a, b) => b.seq - a.seq);
+    const match = mine.find((o) => o.page_state === r.stop_state);
+    if (match) {
+      const p = linked(match.evidence_path);
+      return p ? link(p) : `request ${match.seq} (${esc(match.asin)}): its page is not stored (see the reason)`;
+    }
+    const unanswered = input.attempts
+      .filter((a) => a.marketplace === r.marketplace && a.run_date === r.run_date && !mine.some((o) => o.seq === a.seq))
+      .sort((a, b) => b.seq - a.seq)[0];
+    if (unanswered) {
+      const p = answerPaths(unanswered).map(linked).find((x) => x != null);
+      return p
+        ? `${link(p)} — request ${unanswered.seq} (${esc(unanswered.asin)}), whose observation was never written`
+        : `request ${unanswered.seq} (${esc(unanswered.asin)}): no observation and no stored page (see the reason)`;
+    }
+    if (r.stop_state === "store_write" && mine[0]) return `request ${mine[0].seq} (${esc(mine[0].asin)}) was recorded (${esc(mine[0].page_state)}); its page could not be stored (see the reason)`;
+    return "no answer on record (see the reason)";
+  };
 
   s.push(`<h1>Badge pilot — private report</h1>
 <p class="lede">Generated ${esc(input.generatedAt.toISOString())}. Nothing here is public, and nothing in it is shown on the board. The switch is <b>${input.control ? (input.control.enabled ? "on" : "off") : "unreadable"}</b>${input.control ? `, last changed ${esc(input.control.updated_at)}` : ""}.</p>
@@ -415,21 +537,18 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     ),
   );
   s.push(`<h3>Halts</h3>`);
-  s.push(
-    f.halts.length
-      ? table(
-          ["When", "Kind", "What", "Resumed"],
-          f.halts.map((h) => [
-            esc(h.at), esc(h.kind), esc(h.text),
-            h.resumedAt
-              ? `yes — switched on ${esc(h.resumedAt)}`
-              : h.offSince
-                ? `<b>no</b> — the switch was changed after it and is off (${esc(h.offSince)}); the next switch-on resumes the pilot`
-                : "<b>no</b>",
-          ]),
-        )
-      : "<p>No halt event.</p>",
-  );
+  const resumedCell = (h: { resumedAt: string | null; offSince: string | null }) =>
+    h.resumedAt
+      ? `yes — switched on ${esc(h.resumedAt)}`
+      : h.offSince
+        ? `<b>no</b> — the switch was changed after it and is off (${esc(h.offSince)}); the next switch-on resumes the pilot`
+        : "<b>no</b>";
+  if (f.haltGroups.length) {
+    s.push(`<p>One line per cause: ${esc(haltSummary(f.haltGroups))}.</p>`);
+    s.push(table(["Cause", "Where", "Events", "First event", "Resumed"], f.haltGroups.map((g) => [esc(g.cause), esc(g.where), String(g.events.length), esc(g.events[0].at), resumedCell(g)])));
+    s.push(`<h3>Halt events (detail)</h3>`);
+    s.push(table(["When", "Kind", "What", "Resumed"], f.halts.map((h) => [esc(h.at), esc(h.kind), esc(h.text), resumedCell(h)])));
+  } else s.push("<p>No halt event.</p>");
   s.push(
     `<p class="note">A halt holds while its event is newer than the switch's last change, and ANY change lifts it — switching off or editing the note included; switched off, the pilot asks nothing. Resume times come from the switch as each slot's end row recorded it, and as read for this report (${f.switchStamps.length} stamp${f.switchStamps.length === 1 ? "" : "s"} on record): the time shown is the earliest switch-on on record after the event, and a change that no slot read is not on record.</p>`,
   );
@@ -438,10 +557,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     f.stops.length
       ? table(
           ["Date", "Market", "What stopped it", "Reason", "The answer"],
-          f.stops.map((r) => {
-            const o = input.obs.filter((x) => x.marketplace === r.marketplace && x.run_date === r.run_date).sort((a, b) => b.seq - a.seq)[0];
-            return [esc(r.run_date), esc(r.marketplace), esc(r.stop_state), esc(r.reason), o ? link(o.evidence_path) : "–"];
-          }),
+          f.stops.map((r) => [esc(r.run_date), esc(r.marketplace), esc(r.stop_state), esc(r.reason), stopAnswer(r)]),
         )
       : "<p>No run stopped.</p>",
   );
@@ -495,7 +611,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     const labelled = dates.map((d) => [d, runLabel(d, input.events, market)] as const).filter(([, t]) => t);
     if (labelled.length) s.push(`<p class="note">† ${labelled.map(([d, t]) => `${esc(d)}: ${esc(t)}.`).join(" ")}</p>`);
     const ch = f.changes.filter((c) => c.market === market);
-    s.push(`<h3>${market}: bucket changes</h3>`);
+    s.push(`<h3>${market}: bucket changes</h3><p class="note">Between two runs of the listing's own page (the same variation both times).</p>`);
     s.push(
       ch.length
         ? table(
@@ -504,6 +620,9 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
           )
         : "<p>No change of bucket.</p>",
     );
+    const other = f.otherVariation.filter((x) => x.market === market);
+    if (other.length)
+      s.push(`<p class="note">Another variation served; not compared: ${other.map((x) => `${esc(x.asin)} on ${esc(x.date)} — ${esc(x.cell)}`).join("; ")}.</p>`);
   }
 
   // Beside the badge.
@@ -520,7 +639,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
 
   // Parser check.
   s.push(
-    `<h2>Parser check</h2><p class="note">Each kept product page re-read by today's parser, against what was read at the run. Only the verdict, the minimum and the hits in the product block are compared. The page counts are not comparable: at the run they count the whole page; the kept page holds the block and a context window around each hit, so it repeats each hit (twice the run's count is expected).</p>`,
+    `<h2>Parser check</h2><p class="note">Each kept product page re-read by today's parser, against what was read at the run. Only the verdict, the minimum and the hits in the product block are compared. ${esc(PAGE_COUNTS_NOTE)}</p>`,
   );
   s.push(f.parser.length ? table(["Date", "Market", "Listing", "At the run", "Now", "Agrees", "Page"], f.parser.map((p) => [esc(p.date), esc(p.market), esc(p.asin), esc(p.atRun), esc(p.now), p.agrees ? "yes" : "<b>no</b>", link(p.path)])) : "<p>No kept product page.</p>");
   for (const market of MARKETS) {
@@ -530,16 +649,18 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
 
   // The answers (§10).
   s.push(`<h2>What the pilot found</h2><ol class="answers">`);
-  s.push(`<li><b>Safety.</b> ${f.halts.length ? `${f.halts.length} halt event${f.halts.length === 1 ? "" : "s"} (${f.halts.map((h) => h.kind).join(", ")}).` : "No halt fired."} ${f.stops.length ? `${f.stops.length} run${f.stops.length === 1 ? "" : "s"} stopped: ${f.stops.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)} (${esc(r.stop_state)})`).join(", ")}.` : "No run stopped."} The mornings after pilot days are in the Safety table, beside the 7 days before each.</li>`);
+  s.push(`<li><b>Safety.</b> ${f.haltGroups.length ? `${f.haltGroups.length} halt${f.haltGroups.length === 1 ? "" : "s"}: ${esc(haltSummary(f.haltGroups))} (${f.halts.length} halt event${f.halts.length === 1 ? "" : "s"} in all, each under Halts).` : "No halt fired."} ${f.stops.length ? `${f.stops.length} run${f.stops.length === 1 ? "" : "s"} stopped: ${f.stops.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)} (${esc(r.stop_state)})`).join(", ")}.` : "No run stopped."} The mornings after pilot days are in the Safety table, beside the 7 days before each.</li>`);
   s.push(`<li><b>Reach.</b> ${MARKETS.map((m) => `${m}: ${f.reach[m].weeks} week${f.reach[m].weeks === 1 ? "" : "s"} with requests, ${f.reach[m].requested} requests${Object.keys(f.reach[m].stops).length ? `, stops: ${Object.entries(f.reach[m].stops).map(([k, n]) => `${esc(k)} ${n}`).join(", ")}` : ""}`).join("; ")}.</li>`);
   s.push(`<li><b>Fill.</b> ${MARKETS.map((m) => { const x = f.fill[m]; return `${m}: of ${x.pages} product pages, shown ${x.shown} (${pct(x.shown, x.pages)}), absent ${x.absent} (${pct(x.absent, x.pages)}), unparsed ${x.unparsed} (${pct(x.unparsed, x.pages)})`; }).join("; ")}.</li>`);
   const stability = MARKETS.map((m) => {
     const mine = f.changes.filter((c) => c.market === m);
     const within = mine.filter((c) => c.withinPart).length;
     const n = (k: number) => `${k} change${k === 1 ? "" : "s"} of bucket`;
+    const other = f.otherVariation.filter((x) => x.market === m).length;
+    const notCompared = other ? `; ${other} run${other === 1 ? "" : "s"} that served another variation, not compared` : "";
     return m === "US"
-      ? `US: ${n(within)} within a part; ${mine.length - within} across a turnover, shown under its label and not counted`
-      : `JP: ${n(within)} (Japan is never labelled by a turnover)`;
+      ? `US: ${n(within)} within a part; ${mine.length - within} across a turnover, shown under its label and not counted${notCompared}`
+      : `JP: ${n(within)} (Japan is never labelled by a turnover)${notCompared}`;
   });
   s.push(`<li><b>Stability</b> (per market; a US change and a Japanese one are never added together). ${stability.join("; ")}.</li>`);
   s.push(`<li><b>Separation</b> (per run, per market, never pooled; a table, not a statistic): below, one table per market.</li></ol>`);

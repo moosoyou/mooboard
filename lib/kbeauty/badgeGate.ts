@@ -22,8 +22,9 @@ import type { LaneRunRow } from "./shelfStore.supabase";
  *      other slot still running (a start row with no end row yet);
  *   8  the pilot's 4 weeks are not over, and the week's cap (`weekCap`);
  *   9  the week: this market not read this ISO week, no stop this week in
- *      either market, and on Saturday only after this market's Wednesday
- *      stood down;
+ *      either market (any h2 event of a slot this week, however it was
+ *      recorded), and on Saturday only after this market's Wednesday stood
+ *      down;
  *  10  health: each market on its own 7-day record (owner, 23 Oct: Q3 = B);
  *  11  today: no refusal of this market's board lists today, and today's
  *      07:00 rows for its Beauty and Facial skin care lists are there;
@@ -52,7 +53,7 @@ export const SLOT_FROM_MIN = 10 * 60;
 export const SLOT_UNTIL_MIN = 11 * 60 + 30;
 /**
  * A slot STARTS only before 11:20 UTC: its last request comes within the run's
- * time budget (220 s), so it always falls inside the database's 11:29 — a late
+ * time budget (180 s), so it always falls inside the database's 11:29 — a late
  * start stands down "not a slot hour" instead of meeting the database's refusal
  * mid-run (which would stop and halt the pilot). Pinned in badgePins.test.ts.
  */
@@ -160,6 +161,10 @@ export interface HaltEvent {
   date: string;
   /** What happened, in words. */
   text: string;
+  /** h2 only: the slot it happened in (its ISO week is a week with a stop: gate 9). */
+  slot?: SlotRef;
+  /** h1 and h3: the pilot day whose next morning it read. */
+  pilotDay?: string;
 }
 
 export interface SlotRef {
@@ -176,10 +181,11 @@ export interface HaltInputs {
   /** This invocation's own claim, which never counts against it. */
   own: SlotRef;
   /**
-   * The report only: slots still in progress when it was made (a start row with
-   * no end row, under 360 s old). Like `own`, their unfinished start row (iii)
-   * and their attempts not yet answered (iv) are not events yet. The gate never
-   * passes this: there, another slot in progress stands the market down.
+   * Slots still in progress (a start row with no end row, under 360 s old:
+   * `slotsInProgress`). Like `own`, their unfinished start row (iii) and their
+   * attempts not yet answered (iv) are not events yet. The gate passes them and
+   * then stands the market down "another slot is still running"; the report
+   * lists them as in progress.
    */
   inProgress?: readonly SlotRef[];
   /** The Seoul date of this slot. */
@@ -200,9 +206,9 @@ const key = (...xs: (string | number)[]) => xs.join("|");
  *      variation's), at its requested_at; (iii) a start row with no end row
  *      written more than 360 s ago, at its written_at; (iv) an attempt with
  *      no observation, at its attempted_at — (iii) and (iv) never this
- *      invocation's own; (v) an end row that lost an evidence page
- *      (`evidence_missing` > 0: a failed write), at its written_at — the run
- *      itself went on, but the next slot waits for the owner's review.
+ *      invocation's own nor a slot still in progress; (v) an end row that
+ *      lost an evidence page (`evidence_missing` > 0: a failed write, which
+ *      stops its run), at its written_at.
  *  h3  a pilot day whose next-morning 07:00 US rows (Beauty, Facial skin
  *      care) are not in kb_run once 09:00 KST that morning has passed; at
  *      09:00 KST that morning.
@@ -210,11 +216,15 @@ const key = (...xs: (string | number)[]) => xs.join("|");
 export function haltEvents(input: HaltInputs, now: Date): HaltEvent[] {
   const t = now.getTime();
   const out: HaltEvent[] = [];
-  const push = (kind: HaltEvent["kind"], at: string, text: string) => {
+  const push = (kind: HaltEvent["kind"], at: string, text: string, slot?: SlotRef, pilotDay?: string) => {
     const read = ms(at);
     const m = Number.isFinite(read) ? read : t;
     if (m > t) return;
-    out.push({ kind, at: new Date(m).toISOString(), date: seoulDate(m), text: Number.isFinite(read) ? text : `${text} (its time could not be read)` });
+    out.push({
+      kind, at: new Date(m).toISOString(), date: seoulDate(m), text: Number.isFinite(read) ? text : `${text} (its time could not be read)`,
+      ...(slot ? { slot: { marketplace: slot.marketplace, run_date: slot.run_date } } : {}),
+      ...(pilotDay ? { pilotDay } : {}),
+    });
   };
   const days = pilotDays(input.attempts, input.today);
   const mine = [input.own, ...(input.inProgress ?? [])];
@@ -226,35 +236,35 @@ export function haltEvents(input: HaltInputs, now: Date): HaltEvent[] {
     const rows = input.mornings.filter((r) => r.capture_date === morning && r.marketplace === "US");
     for (const r of rows) {
       const kind = refusalOf(r.error);
-      if (kind) push("h1", r.captured_at, `Amazon refused the US ${r.node} list (${kind}) the morning after the pilot day of ${day}`);
+      if (kind) push("h1", r.captured_at, `Amazon refused the US ${r.node} list (${kind}) the morning after the pilot day of ${day}`, undefined, day);
     }
     const nineKst = `${morning}T00:00:00.000Z`;
     if (ms(nineKst) <= t) {
       const missing = TODAY_LISTS.filter((n) => !rows.some((r) => r.node === n));
-      if (missing.length) push("h3", nineKst, `the 07:00 KST US ${missing.join(" and ")} rows of ${morning} are missing (the morning after the pilot day of ${day})`);
+      if (missing.length) push("h3", nineKst, `the 07:00 KST US ${missing.join(" and ")} rows of ${morning} are missing (the morning after the pilot day of ${day})`, undefined, day);
     }
   }
 
   // h2 (i) — a stopped run.
-  for (const r of input.runs) if (r.phase === "end" && r.status === "stopped") push("h2", r.written_at, `the ${r.marketplace} run of ${r.run_date} stopped (${r.stop_state ?? "no stop state"})`);
+  for (const r of input.runs) if (r.phase === "end" && r.status === "stopped") push("h2", r.written_at, `the ${r.marketplace} run of ${r.run_date} stopped (${r.stop_state ?? "no stop state"})`, r);
   // h2 (v) — a run that lost an evidence page (the upload failed).
   for (const r of input.runs)
-    if (r.phase === "end" && (r.evidence_missing ?? 0) > 0) push("h2", r.written_at, `the ${r.marketplace} run of ${r.run_date} could not store ${r.evidence_missing} evidence page${r.evidence_missing === 1 ? "" : "s"}`);
+    if (r.phase === "end" && (r.evidence_missing ?? 0) > 0) push("h2", r.written_at, `the ${r.marketplace} run of ${r.run_date} could not store ${r.evidence_missing} evidence page${r.evidence_missing === 1 ? "" : "s"}`, r);
   // h2 (ii) — an answer that was not a product page.
-  for (const o of input.obs) if (!continuesRun(o.page_state as PageState)) push("h2", o.requested_at, `${o.page_state} on ${o.marketplace} request ${o.seq} (${o.asin}) of ${o.run_date}`);
+  for (const o of input.obs) if (!continuesRun(o.page_state as PageState)) push("h2", o.requested_at, `${o.page_state} on ${o.marketplace} request ${o.seq} (${o.asin}) of ${o.run_date}`, o);
   // h2 (iii) — a slot that started and never ended.
   const ended = new Set(input.runs.filter((r) => r.phase === "end").map((r) => key(r.marketplace, r.run_date)));
   for (const r of input.runs) {
     if (r.phase !== "start" || ended.has(key(r.marketplace, r.run_date)) || isOwn(r)) continue;
     // A start time that cannot be read counts as unfinished (dated now by `push`).
     const w = ms(r.written_at);
-    if (!Number.isFinite(w) || w + UNFINISHED_AFTER_MS < t) push("h2", r.written_at, `the ${r.marketplace} slot of ${r.run_date} started and never finished`);
+    if (!Number.isFinite(w) || w + UNFINISHED_AFTER_MS < t) push("h2", r.written_at, `the ${r.marketplace} slot of ${r.run_date} started and never finished`, r);
   }
   // h2 (iv) — a request allowed and never recorded.
   const seen = new Set(input.obs.map((o) => key(o.marketplace, o.run_date, o.seq)));
   for (const a of input.attempts) {
     if (seen.has(key(a.marketplace, a.run_date, a.seq)) || isOwn(a)) continue;
-    push("h2", a.attempted_at, `${a.marketplace} request ${a.seq} (${a.asin}) of ${a.run_date} has no recorded answer`);
+    push("h2", a.attempted_at, `${a.marketplace} request ${a.seq} (${a.asin}) of ${a.run_date} has no recorded answer`, a);
   }
   return out.sort((a, b) => ms(a.at) - ms(b.at) || a.text.localeCompare(b.text));
 }
@@ -435,12 +445,20 @@ export function badgeGate(input: GateInputs): GateVerdict {
     if (!r.ok) return no(7, `could not read ${what}: ${r.error}`);
   const attempts = (input.attempts as { value: AttemptRow[] }).value;
   const runs = (input.runs as { value: RunRow[] }).value;
+  const own: SlotRef = { marketplace: market, run_date: today };
+  // Another slot still running (its start row has no end row yet, and is under
+  // 360 s old — older, it is a halt: h2 iii). Read first, so its request in
+  // flight (an attempt not yet answered) is not taken for a halt; it stands the
+  // market down just after the halt check — never overlap it: a stop it meets
+  // after this gate is read could not otherwise reach this run.
+  const running = slotsInProgress(runs, now, own);
   const halt: HaltInputs = {
     attempts,
     runs,
     obs: (input.obs as { value: ObsState[] }).value,
     mornings: (input.mornings as { value: MorningRun[] }).value,
-    own: { marketplace: market, run_date: today },
+    own,
+    inProgress: running.map((r) => ({ marketplace: r.marketplace, run_date: r.run_date })),
     today,
   };
   const events = haltEvents(halt, now);
@@ -448,11 +466,7 @@ export function badgeGate(input: GateInputs): GateVerdict {
   const halted = unresumed(events, input.control.value.updated_at);
   reading.halt = halted;
   if (halted) return no(7, `halted: ${halted.text} on ${halted.date}; review, then switch on again`);
-  // Another slot still running (its start row has no end row yet, and is under
-  // 360 s old — older, it is the halt above): stand down, never overlap it. A
-  // stop it meets after this gate is read could not otherwise reach this run.
-  const running = slotsInProgress(runs, now, halt.own)[0];
-  if (running) return no(7, `another slot is still running (the ${running.marketplace} slot of ${running.run_date}, started ${running.written_at})`);
+  if (running[0]) return no(7, `another slot is still running (the ${running[0].marketplace} slot of ${running[0].run_date}, started ${running[0].written_at})`);
 
   // 8 — the pilot's weeks, and the week's cap.
   const k = pilotWeek(attempts, clock.isoWeek);
@@ -464,7 +478,15 @@ export function badgeGate(input: GateInputs): GateVerdict {
 
   // 9 — the week.
   if (attempts.some((a) => a.marketplace === market && a.iso_week === clock.isoWeek)) return no(9, "read this week", at);
-  if (runs.some((r) => r.phase === "end" && r.status === "stopped" && r.iso_week === clock.isoWeek)) return no(9, "stopped this week", at);
+  // A stop this week, in either market — whatever recorded it: a stopped end
+  // row, an answer that was not a product page, a request with no recorded
+  // answer, a slot that never finished, a lost evidence page (any h2 event of a
+  // slot in this ISO week, resumed or not). An end row lost with its run must
+  // not let the rest of the week run once the owner has switched on again.
+  const weekStop = events.find((e) => e.kind === "h2" && e.slot && isoWeek(e.slot.run_date) === clock.isoWeek);
+  const stoppedRow = runs.find((r) => r.phase === "end" && r.status === "stopped" && r.iso_week === clock.isoWeek);
+  if (weekStop || stoppedRow)
+    return no(9, `stopped this week (${weekStop ? weekStop.text : `the ${stoppedRow!.marketplace} run of ${stoppedRow!.run_date} stopped`})`, at);
   if (clock.slot === "sat") {
     const wednesday = isoPlus(today, -3);
     const wed = runs.find((r) => r.marketplace === market && r.run_date === wednesday && r.phase === "end");

@@ -1,10 +1,11 @@
--- K-beauty · "bought in past month" badge pilot (PRIVATE), v3.2 — run ONCE in
+-- K-beauty · "bought in past month" badge pilot (PRIVATE), v3.3 — run ONCE in
 -- the Supabase SQL editor as `postgres`, then send the one row it shows. Safe
--- to re-run: every statement is idempotent, and if v1 or v2 of this file was
--- ever run, this one upgrades it in place (the pilot has never run, so there
--- are no rows for the new rules to reject). (Repo convention: tables are
--- created out-of-band; the repo copy is scripts/kbeauty-badge-pilot.sql. The
--- pilot's build spec, v3, is kept with the owner, not in the repo.)
+-- to re-run: every statement is idempotent, and if any earlier version
+-- (v1–v3.2) of this file was run, this one upgrades it in place (the pilot has
+-- never run, so there are no rows for the new rules to reject). (Repo
+-- convention: tables are created out-of-band; the repo copy is
+-- scripts/kbeauty-badge-pilot.sql. The pilot's build spec, v3, is kept with
+-- the owner, not in the repo.)
 --
 -- v3.1 (23 Oct, the build): two rules let a NULL through and now say `is
 -- true` — kb_badge_run_ramp (an end row with requests but no pilot week) and
@@ -14,20 +15,33 @@
 -- stop — a run that ended 'stopped', or an answer that was not a product
 -- page — or a run that lost an evidence page is newer than the switch's last
 -- change. So a stop in one market stops the other market's run too, even one
--- already in progress, before its next request. The RESUME notes below are
--- corrected (any update lifts a halt; what a stop and a halt cost). No table,
--- column or rule changed; re-running over v1–v3.1 upgrades in place, as
--- before.
+-- already in progress, before its next request.
+-- v3.3 (23 Oct, the build's second review): (1) a week with a stop asks
+-- nothing more, in either market, whatever the switch says — the attempt
+-- gate also refuses any attempt in an ISO week that holds a stop of any kind,
+-- however it was recorded (a stopped run, a lost evidence page, an answer
+-- that was not a product page, or — older than 6 minutes — a request with no
+-- recorded answer or a slot that never finished); (2) the times the halt is
+-- measured by are the database's own: two new triggers stamp `written_at` on
+-- every run and observation row, and the switch's `updated_at`, from the
+-- clock the attempt gate reads, so no inserted row can carry a time of its
+-- choosing. No table, column or named rule changed (still 41).
 --
 -- IF THE EDITOR SHOWS AN ERROR instead of the row, nothing was created: the
 -- editor runs the whole file as one transaction, so an error anywhere — the
 -- final check included — rolls every statement back. Send the error as it is;
 -- do not re-run the file in pieces.
+-- IF THE EDITOR ASKS YOU TO CONFIRM A DESTRUCTIVE OPERATION: the only drops in
+-- this file are its own rules and triggers on the four kb_badge tables
+-- (`drop constraint if exists`, `drop trigger if exists`), each added back in
+-- the same run. Confirm. (The rollback at the foot is commented out.)
+-- AFTERWARDS the Security Advisor will list the four kb_badge tables as "RLS
+-- enabled, no policy". That is intended: they are server-only (see below).
 --
 -- WHEN. Any time. Nothing here touches kb_slot, kb_asin, kb_asin_obs or
 -- kb_run, and nothing locks a table the 07:00 / 07:20 KST shelf runs write.
 --
--- WHAT IT CREATES — four small tables, two triggers and three functions, all
+-- WHAT IT CREATES — four small tables, four triggers and four functions, all
 -- server-only:
 --
 --   kb_badge_control  ONE row (id = 1). `enabled` starts FALSE: the pilot
@@ -42,7 +56,7 @@
 --                     same day finds it and asks Amazon nothing) and `end`
 --                     (completed / partial / stopped / stood_down, what stopped
 --                     it, the reason, the counts, the week's cap, what the
---                     gates read). Append-only.
+--                     gates read). Append-only; its time stamped by a trigger.
 --   kb_badge_attempt  one row per product page, written BEFORE the page is
 --                     requested. The app requests a page only if this row is
 --                     accepted, and a trigger refuses it unless every limit
@@ -55,7 +69,7 @@
 --                     1000, Amazon's own rounded estimate, never a count of
 --                     units), and the board's own track-record figures the
 --                     ASIN was selected on. It must point at its attempt.
---                     Append-only.
+--                     Append-only; its time stamped by a trigger.
 --
 -- WHAT THE DATABASE ITSELF GUARANTEES (a bug in the app cannot pass these):
 --   * no request without an accepted attempt row, and every observation
@@ -69,13 +83,20 @@
 --   * no attempt, in either market, while a stop (a run that ended
 --     'stopped', or an answer that was not a product page) or a run that lost
 --     an evidence page is newer than the switch's last change;
+--   * no attempt, in either market, in an ISO week that holds a stop of any
+--     kind, however it was recorded, even once you have switched on again;
+--   * every time those rules compare is the database's own (written_at,
+--     attempted_at, updated_at are stamped by triggers, never sent by the app);
 --   * at most 20 attempts per market per ISO week, whatever the day;
 --   * observations only for stayers on that day's read, a "shown" badge only
 --     from a page whose displayed variation is confirmed, a status that fits
---     what came back, and a stopped run always says what stopped it.
+--     what came back, and a stopped run always says what stopped it (its
+--     stop_state; the app writes a reason with it, which the database does
+--     not require).
 -- What it cannot guarantee: that an accepted attempt's page was answered as
 -- recorded (the app writes the observation after the answer), or the app's
--- own gates (health, today's refusals, the halt, the selection).
+-- own gates (health, today's refusals, the halt's next-morning checks, the
+-- selection).
 --
 -- The app may INSERT and SELECT on the last three and only SELECT the switch:
 -- no UPDATE, DELETE or TRUNCATE anywhere, so nothing it wrote can be changed
@@ -90,21 +111,28 @@
 -- market, two markets): at most 110 attempt and observation rows and a few
 -- dozen run rows — a few hundred KB at most.
 --
--- AFTER RUNNING IT, the pilot is still OFF. To start it (only after the app
--- is deployed with KB_BADGE_PILOT=on and you have read Amazon's Conditions of
--- Use and robots.txt for /dp/ pages):
+-- AFTER RUNNING IT, the pilot is still OFF. Before you start it: the app must
+-- be deployed with KB_BADGE_PILOT=on, and you must have read Amazon's current
+-- Conditions of Use and robots.txt on amazon.com and amazon.co.jp for /dp/
+-- pages. If either disallows automated reads of /dp/ pages, leave the switch
+-- off and tell the maintainer: nothing runs while it is off. To start it:
 --   update public.kb_badge_control set enabled = true  where id = 1;
--- To stop it at once, any day, no deploy needed (a run in progress makes no
--- further request):
+-- To stop it at once, any day, no deploy needed:
 --   update public.kb_badge_control set enabled = false where id = 1;
+-- Switched off BETWEEN slots, it only pauses. Switched off WHILE A SLOT IS
+-- RUNNING (19:00–19:05 or 19:30–19:35 KST on a Wednesday or Saturday), it
+-- stops that run before its next request — and that is a stop like any
+-- other: a halt, no more slots that ISO week, and the cap never rises again.
 -- RESUME AFTER A HALT. The app halts the pilot (both markets) after ANY stop
 -- (a redirect, a bot check, a refusal, a 404, a short page, a timeout, an
--- error, a failed write), a run that could not store an evidence page, a
--- slot that started and never finished, a request with no recorded answer, a
--- US refusal the morning after a pilot day, or missing US rows that morning;
--- the private report says which. The database refuses every attempt after a
--- stop or a lost evidence page too. After you have reviewed it, run the
--- start statement above again. Know three things first:
+-- error, an answer from another host (off_site), a failed write — an
+-- observation or an evidence page that could not be stored — or a refused
+-- attempt, your own switch-off during a run included), a slot that started
+-- and never finished, a request with no recorded answer, a US refusal the
+-- morning after a pilot day, or missing US rows that morning; the private
+-- report says which. The database refuses every attempt after a stop or a
+-- lost evidence page too. After you have reviewed it, run the start statement
+-- above again. Know three things first:
 --   * ANY update of kb_badge_control lifts a halt — switching off, or editing
 --     its note, included: the trigger moves updated_at past the event on every
 --     update. So change the row only with the two statements above, and
@@ -112,7 +140,8 @@
 --     pilot still asks nothing.)
 --   * after a stop, nothing runs again until the NEXT ISO week's Wednesday,
 --     in either market: the rest of that week stands down, its Saturday
---     included, even once you have switched on again;
+--     included, even once you have switched on again (the database holds this
+--     too, v3.3);
 --   * after any halt, resumed or not, the weekly cap never rises above the
 --     cap of the pilot week the first halt fell in (5, 10 or 20), for the rest
 --     of the pilot — whatever caused it, a collector outage included.
@@ -147,7 +176,7 @@ create table if not exists public.kb_badge_run (
   gate          jsonb,                                -- what the gates read, incl. the health mode (no keys, nothing personal)
   selection     jsonb,                                -- window from/to, reads, minimum reads, stayers available before the cap
   region        text,                                 -- the function's VERCEL_REGION
-  written_at    timestamptz not null default now(),
+  written_at    timestamptz not null default now(),   -- stamped by the database on insert (v3.3), never the app's
   primary key (marketplace, run_date, phase)
 );
 -- v2 and v3 columns (no-ops on a fresh run).
@@ -177,7 +206,7 @@ create table if not exists public.kb_badge_obs (
   page_state    text         not null,
   served_asin   text,                                 -- the displayed variation's ASIN
   badge_state   text,                                 -- product / other_asin pages only
-  badge_text    text,                                 -- the matched text, normalised (NFKC): the whole US badge; Japan's up to 購入
+  badge_text    text,                                 -- the matched text, normalised (NFKC): the whole US badge; Japan's up to its verb (購入, お買い上げ or 売れ)
   badge_floor   int,                                  -- '1K+' → 1000, '2万点以上' → 20000: the minimum Amazon's text gives, never a count
   region_hits   int,                                  -- matches inside the product block
   page_hits     int,                                  -- matches anywhere on the page (diagnostic only)
@@ -188,7 +217,7 @@ create table if not exists public.kb_badge_obs (
   top10_days    int          not null,
   window_to     date         not null,                -- the window's last read
   evidence_path text,                                 -- kb-raw object (badge/…)
-  written_at    timestamptz  not null default now(),
+  written_at    timestamptz  not null default now(),  -- stamped by the database on insert (v3.3), never the app's
   primary key (marketplace, asin, run_date)
 );
 -- v2 columns (no-ops on a fresh run).
@@ -387,16 +416,28 @@ alter table public.kb_badge_obs
 create index if not exists kb_badge_obs_run_idx on public.kb_badge_obs (run_date, marketplace);
 create index if not exists kb_badge_attempt_week_idx on public.kb_badge_attempt (iso_week, marketplace);
 
+-- ─── The database's clock ───────────────────────────────────────────────────
+-- One function, so the test suite (an in-process Postgres) can set the time;
+-- in this database it is now(), and only its owner could replace it. Every
+-- time the rules below compare is read from it.
+create or replace function public.kb_badge_clock()
+returns timestamptz
+language sql
+stable
+set search_path = ''
+as $$ select pg_catalog.now() $$;
+
 -- ─── The switch's clock: every update stamps updated_at ─────────────────────
 -- A halt lifts only when updated_at is later than the event that caused it, so
 -- the stamp must not depend on remembering to set it by hand.
 create or replace function public.kb_badge_control_touch()
 returns trigger
 language plpgsql
+security definer
 set search_path = ''
 as $$
 begin
-  new.updated_at := now();
+  new.updated_at := public.kb_badge_clock();
   return new;
 end
 $$;
@@ -406,16 +447,34 @@ create trigger kb_badge_control_touch
   before update on public.kb_badge_control
   for each row execute function public.kb_badge_control_touch();
 
--- ─── The gate in front of every request ─────────────────────────────────────
--- The database's clock, as one function, so the test suite (an in-process
--- Postgres) can set the time; in this database it is now(), and only its
--- owner could replace it.
-create or replace function public.kb_badge_clock()
-returns timestamptz
-language sql
-stable
+-- ─── Row times: stamped by the database (v3.3) ──────────────────────────────
+-- written_at on run and observation rows is what a halt is measured by (newer
+-- than the switch's last change), so it comes from the database's clock on
+-- every insert — whatever the inserting role sent. No row can be backdated to
+-- slip under a switch-on, or dated ahead to outlast one.
+create or replace function public.kb_badge_stamp()
+returns trigger
+language plpgsql
+security definer
 set search_path = ''
-as $$ select pg_catalog.now() $$;
+as $$
+begin
+  new.written_at := public.kb_badge_clock();
+  return new;
+end
+$$;
+
+drop trigger if exists kb_badge_run_stamp on public.kb_badge_run;
+create trigger kb_badge_run_stamp
+  before insert on public.kb_badge_run
+  for each row execute function public.kb_badge_stamp();
+
+drop trigger if exists kb_badge_obs_stamp on public.kb_badge_obs;
+create trigger kb_badge_obs_stamp
+  before insert on public.kb_badge_obs
+  for each row execute function public.kb_badge_stamp();
+
+-- ─── The gate in front of every request ─────────────────────────────────────
 
 -- Refuses an attempt — and so the request it would allow — unless every limit
 -- holds at that moment. Runs as its owner, so it reads the switch and the
@@ -472,6 +531,31 @@ begin
                   and o.written_at > coalesce(v_since, '-infinity'::timestamptz)) then
     raise exception 'kb_badge: halted (a stop since the switch was last changed); review, then switch on again';
   end if;
+  -- v3.3: a week with a stop asks nothing more, in either market, whatever the
+  -- switch says — however the stop was recorded: a run that ended 'stopped' or
+  -- lost an evidence page; an answer that was not a product page; a request
+  -- with no recorded answer, or a slot that started and never ended, once
+  -- older than 6 minutes (maxDuration and a minute: a run still going is
+  -- neither). The pilot resumes from the next ISO week, once switched on.
+  if exists (select 1 from public.kb_badge_run r
+             where r.iso_week = new.iso_week and r.phase = 'end'
+               and (r.status = 'stopped' or r.evidence_missing > 0))
+     or exists (select 1 from public.kb_badge_obs o
+                join public.kb_badge_attempt a
+                  on a.marketplace = o.marketplace and a.run_date = o.run_date and a.seq = o.seq
+                where a.iso_week = new.iso_week and o.page_state not in ('product', 'other_asin'))
+     or exists (select 1 from public.kb_badge_attempt a
+                where a.iso_week = new.iso_week
+                  and a.attempted_at < v_now - interval '360 seconds'
+                  and not exists (select 1 from public.kb_badge_obs o
+                                  where o.marketplace = a.marketplace and o.run_date = a.run_date and o.seq = a.seq))
+     or exists (select 1 from public.kb_badge_run s
+                where s.iso_week = new.iso_week and s.phase = 'start'
+                  and s.written_at < v_now - interval '360 seconds'
+                  and not exists (select 1 from public.kb_badge_run e
+                                  where e.marketplace = s.marketplace and e.run_date = s.run_date and e.phase = 'end')) then
+    raise exception 'kb_badge: % had a stop; no more requests that week, in either market (the pilot resumes the next ISO week, once switched on)', new.iso_week;
+  end if;
   new.attempted_at := v_now;
   return new;
 end
@@ -488,6 +572,7 @@ create trigger kb_badge_attempt_gate
 -- through the gate.)
 revoke all on function public.kb_badge_control_touch() from public, anon, authenticated, service_role;
 revoke all on function public.kb_badge_clock()         from public, anon, authenticated, service_role;
+revoke all on function public.kb_badge_stamp()         from public, anon, authenticated, service_role;
 revoke all on function public.kb_badge_attempt_gate()  from public, anon, authenticated, service_role;
 
 -- ─── Grants ──────────────────────────────────────────────────────────────────
@@ -538,7 +623,7 @@ alter table public.kb_badge_obs     enable row level security;
 -- postgres — nothing else depends on these tables; the app then stands every
 -- slot down as "not provisioned" and asks Amazon nothing:
 --   drop table if exists public.kb_badge_obs, public.kb_badge_attempt, public.kb_badge_run, public.kb_badge_control;
---   drop function if exists public.kb_badge_attempt_gate(), public.kb_badge_clock(), public.kb_badge_control_touch();
+--   drop function if exists public.kb_badge_attempt_gate(), public.kb_badge_stamp(), public.kb_badge_clock(), public.kb_badge_control_touch();
 -- The evidence pages stay in Storage (kb-raw, folder badge/) until you delete them there.
 
 -- The API (PostgREST) learns of the tables when it reloads its schema cache.
@@ -555,10 +640,11 @@ notify pgrst, 'reload schema';
 --   named_rules                       41     (every CHECK, UNIQUE and FOREIGN KEY rule above)
 --   switch_stamps_its_time            true   (the updated_at trigger is in place)
 --   attempts_gated                    true   (the gate trigger is in place and runs as its owner)
+--   rows_stamp_their_time             true   (run and observation rows carry the database's time, never the app's)
 --   service_role_reads_and_appends    true
 --   service_role_cannot_change        true   (no update/delete/truncate anywhere;
 --                                             not even insert on the switch)
---   functions_locked                  true   (no role but the owner can run the three functions)
+--   functions_locked                  true   (no role but the owner can run the four functions)
 --   browser_roles_denied              true
 --   rls_on_all_four                   true
 --   policies                          0
@@ -588,6 +674,11 @@ select
     where t.tgrelid = 'public.kb_badge_attempt'::regclass
       and t.tgname = 'kb_badge_attempt_gate' and not t.tgisinternal and t.tgenabled <> 'D'
       and p.prosecdef)                                                                      as attempts_gated,
+  (select count(*) from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+    where t.tgrelid in ('public.kb_badge_run'::regclass, 'public.kb_badge_obs'::regclass)
+      and t.tgname in ('kb_badge_run_stamp', 'kb_badge_obs_stamp')
+      and not t.tgisinternal and t.tgenabled <> 'D' and t.tgtype & 2 = 2 and t.tgtype & 4 = 4
+      and p.proname = 'kb_badge_stamp' and p.prosecdef) = 2                                  as rows_stamp_their_time,
   has_table_privilege('service_role', 'public.kb_badge_control', 'select')
     and has_table_privilege('service_role', 'public.kb_badge_run', 'select')
     and has_table_privilege('service_role', 'public.kb_badge_run', 'insert')
@@ -602,6 +693,9 @@ select
   not has_function_privilege('service_role', 'public.kb_badge_clock()', 'execute')
     and not has_function_privilege('service_role', 'public.kb_badge_attempt_gate()', 'execute')
     and not has_function_privilege('service_role', 'public.kb_badge_control_touch()', 'execute')
+    and not has_function_privilege('service_role', 'public.kb_badge_stamp()', 'execute')
+    and not has_function_privilege('anon', 'public.kb_badge_stamp()', 'execute')
+    and not has_function_privilege('authenticated', 'public.kb_badge_stamp()', 'execute')
     and not has_function_privilege('anon', 'public.kb_badge_clock()', 'execute')
     and not has_function_privilege('anon', 'public.kb_badge_attempt_gate()', 'execute')
     and not has_function_privilege('anon', 'public.kb_badge_control_touch()', 'execute')
