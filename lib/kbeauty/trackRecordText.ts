@@ -217,12 +217,12 @@ export function laneSentence(lane: Pick<TrackLane, "latestRead" | "counts">): st
   return `Latest read ${dayMonthLabel(lane.latestRead)}: ${o} of its top 10 ${isAre(o)} in the track-record top 10, and ${stayers}; ${spikers}.`;
 }
 
-/** The five counts. */
+/** The five counts; each label agrees with its count, as the lane sentence above them does ("1 … is", "1 is a stayer"). */
 export function tiles(lane: Pick<TrackLane, "counts">): { value: string; label: string }[] {
   const c = lane.counts;
   return [
-    { value: `${c.top10Overlap} / 10`, label: "of the latest top 10 are also in the track-record top 10" },
-    { value: `${c.latest10Stayers} / 10`, label: "of the latest top 10 are stayers" },
+    { value: `${c.top10Overlap} / 10`, label: `of the latest top 10 ${isAre(c.top10Overlap)} also in the track-record top 10` },
+    { value: `${c.latest10Stayers} / 10`, label: `of the latest top 10 ${c.latest10Stayers === 1 ? "is a stayer" : "are stayers"}` },
     { value: String(c.spikersTop20), label: `${c.spikersTop20 === 1 ? "spiker" : "spikers"} in the latest top ${SPIKER_TOP}` },
     { value: String(c.occasional), label: `of the latest 100 ${isAre(c.occasional)} occasional` },
     { value: String(c.distinctTop10), label: `different listings reached the top 10 in the ${TRACK_WINDOW_DAYS} days` },

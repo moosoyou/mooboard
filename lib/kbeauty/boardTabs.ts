@@ -88,7 +88,7 @@ export const SHELF_VIEWS: readonly ShelfViewDef[] = [
   {
     id: "track",
     label: "Track record",
-    title: "Track record — the latest read beside its last 30 days of reads: which listings hold a slot, and which are spikers",
+    title: "Track record — the latest read beside its last 30 days of reads: which listings keep a slot, and which are spikers",
   },
   { id: "history", label: "History", title: "Shelf history — longevity and trend over up to 180 days of banked reads" },
   {

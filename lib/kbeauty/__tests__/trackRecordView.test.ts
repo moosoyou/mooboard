@@ -105,6 +105,29 @@ describe("the rendered view", () => {
     expect(text(h)).toContain("Read in two halves at the market-wide turnover of 8 Oct");
   });
 
+  it("marks the selected market's glance row as the current one (a plain table row has no selected state)", () => {
+    const rows = [...html.matchAll(/<tr tabindex="0"[^>]*>/g)].map((m) => m[0]);
+    expect(rows).toHaveLength(p.lanes.length);
+    expect(rows.filter((r) => r.includes('aria-current="true"'))).toHaveLength(1);
+    expect(html).not.toContain("aria-selected");
+  });
+
+  it("gives a K-brand listing's title its own lines below sm, so a long brand and owner never clamp it away", () => {
+    // From sm the brand, owner and title run on in two clamped lines; below sm the brand and owner head a column and the
+    // title clamps to two lines of its own under them. A non-K title clamps alone.
+    const k = [...html.matchAll(/<span class="min-w-0 max-sm:flex max-sm:flex-col sm:line-clamp-2" data-name="k">([\s\S]*?)<\/li>/g)].map((m) => m[1]);
+    expect(k.length).toBeGreaterThan(0);
+    // The dash before the title is drawn from sm only: below sm the title starts its own line (no dash left alone there).
+    for (const n of k) expect(n).toMatch(/^<span>[\s\S]*?<span class="max-sm:hidden">\s*—\s*<\/span><\/span><span class="max-sm:line-clamp-2"><span class="text-text-dim">/);
+    expect(html).toContain('<span class="line-clamp-2 min-w-0"><span class="text-text-dim">Untitled listing · UNTUS</span></span>');
+  });
+
+  it("keeps the brand table's share figures apart below sm: 6px of their own on the left, none on the right", () => {
+    const cells = [...brandTable(html).matchAll(/<td data-k-figure="" class="([^"]*)"/g)].map((m) => m[1]);
+    expect(cells.length).toBeGreaterThan(0);
+    for (const c of cells) expect(c).toMatch(/\bpl-1\.5 pr-0 /);
+  });
+
   it("gives the glance's sticky column an edge where it scrolls, and its group row a sticky first cell", () => {
     const edge = "max-lg:after:absolute max-lg:after:inset-y-0 max-lg:after:right-0 max-lg:after:w-px max-lg:after:bg-border max-lg:after:content-[&#x27;&#x27;]";
     expect(html).toContain(`<tr class="text-micro uppercase tracking-wider text-text-faint"><th class="sticky left-0 z-10 bg-panel ${edge}"></th><th colSpan="6"></th><th colSpan="3" scope="colgroup" class="whitespace-nowrap `);

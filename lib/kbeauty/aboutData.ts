@@ -568,7 +568,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it. " +
       `${K_BRAND_DEFINITION} ${FLOOR_ROUNDING}`,
     cadence:
-      `Read once a day at ${readTimesSentence()}; the board's reads are cached for 15 minutes, and a copy up to an hour older may be shown while it refreshes; ${SHELF_TRACK_RECORD}'s answer is cached until the next 07:30 KST (between 15 minutes and 6 hours), and a copy up to a day older may be shown while it refreshes; the view prints the dates its figures rest on. ` +
+      `Read once a day at ${readTimesSentence()}; the board's reads are cached for 15 minutes, and a copy up to an hour older may be shown while it refreshes; ${SHELF_TRACK_RECORD}'s answer is cached for up to 6 hours at a time (at least 15 minutes), so a new morning's reads show from about 07:30 KST, and a copy up to a day older may be shown while it refreshes; the view prints the dates its figures rest on. ` +
       `History reads a window of the last ${SHELF_HISTORY_WINDOW_DAYS} calendar days of banked reads. A day that failed to read is a gap — never filled in.`,
     limits: [
       RANK_DEFINITION,

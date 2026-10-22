@@ -76,8 +76,8 @@ describe("the Shelf tab's views", () => {
 
   it("titles the Track record by what it sets side by side, in the board's words: a listing holds a slot, never a place", () => {
     const track = SHELF_VIEWS.find((v) => v.id === "track")!;
-    expect(track.title).toBe("Track record — the latest read beside its last 30 days of reads: which listings hold a slot, and which are spikers");
-    expect(track.title).toContain("hold a slot");
+    expect(track.title).toBe("Track record — the latest read beside its last 30 days of reads: which listings keep a slot, and which are spikers");
+    expect(track.title).toContain("keep a slot");
     expect(track.title).not.toMatch(/\bplaces?\b/);
     // The one-line Shelf lede describes the latest pair: it stays over Today and Movement only.
     expect([...LATEST_PAIR_VIEWS]).toEqual(["today", "movement"]);

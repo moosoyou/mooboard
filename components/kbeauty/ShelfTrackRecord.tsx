@@ -63,7 +63,7 @@ import { AboutLink, BrandName, TurnoverTerm } from "./ReferenceLinks";
 
 /**
  * Shelf · Track record — each list's latest read set beside its last 30 days
- * of reads, per market: which listings hold a slot (stayers), which come and
+ * of reads, per market: which listings keep a slot (stayers), which come and
  * go (occasional), which are spikers, and what the snapshot misses. Every
  * figure is a count over the board's once-a-day reads of Amazon's rank; the
  * lede says, in the board's own sentences, that neither the snapshot nor the
@@ -262,7 +262,7 @@ function Glance({ data, selected, onSelect }: { data: TrackRecordPayload; select
                 <tr
                   key={r.market}
                   tabIndex={0}
-                  aria-selected={on}
+                  aria-current={on ? "true" : undefined}
                   onClick={() => onSelect(r.market)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
@@ -387,24 +387,50 @@ function Lane({ lane, list }: { lane: TrackLane; list: string }) {
   );
 }
 
-/** A listing's name: for a K-brand, the brand (it opens its owner's profile) and its owner, then the title. */
-function Name({ row, date }: { row: TrackRow; date: string }): ReactNode {
+/**
+ * A K-brand listing's brand (it opens its owner's profile) and its owner, then the dash before its title. Below sm the
+ * title starts a line of its own, so the dash is not drawn there: no space can hold it to an ownership chip (an atomic
+ * box), and at 320 it was left alone on a line under "Beauty Selection PRIVATE".
+ */
+function BrandHead({ row, date }: { row: TrackRow; date: string }): ReactNode {
+  if (!row.brand) return null;
   return (
     <>
-      {row.brand && (
+      <BrandName brand={row.brand} asOf={date} className="font-semibold text-text" />
+      {row.owner && ownerEstablished(row.owner) && (
         <>
-          <BrandName brand={row.brand} asOf={date} className="font-semibold text-text" />
-          {row.owner && ownerEstablished(row.owner) && (
-            <>
-              {" · "}
-              <OwnerTag owner={row.owner} />
-            </>
-          )}
-          {" — "}
+          {" · "}
+          <OwnerTag owner={row.owner} />
         </>
       )}
-      <span className="text-text-dim">{titleOf(row)}</span>
+      <span className="max-sm:hidden">{" — "}</span>
     </>
+  );
+}
+
+/**
+ * A listing's name: for a K-brand, the brand and its owner, then the title. From sm the three run on in two clamped lines;
+ * below sm a K-brand's brand and owner take their own line(s) and the title two lines under them, so a long brand and owner
+ * ("Beauty of Joseon · GOODAI GLOBAL INC. IPO PENDING") never clamp its title away and a brand's two listings stay apart
+ * at 320 (round 3: d'Alba's 50 ml and 100 ml read alike). `lead` (a call-out's rank) starts the first line.
+ */
+function Name({ row, date, lead }: { row: TrackRow; date: string; lead?: ReactNode }): ReactNode {
+  const title = <span className="text-text-dim">{titleOf(row)}</span>;
+  if (!row.brand)
+    return (
+      <span className="line-clamp-2 min-w-0">
+        {lead}
+        {title}
+      </span>
+    );
+  return (
+    <span className="min-w-0 max-sm:flex max-sm:flex-col sm:line-clamp-2" data-name="k">
+      <span>
+        {lead}
+        <BrandHead row={row} date={date} />
+      </span>
+      <span className="max-sm:line-clamp-2">{title}</span>
+    </span>
   );
 }
 
@@ -422,7 +448,7 @@ function Row({ row, date, rank, meta, hover, onHover }: { row: TrackRow; date: s
         <span className="num w-7 shrink-0 text-right text-data tabular-nums text-text-faint">{rank}</span>
         <ClassGlyph cls={row.cls} label={classLabel(row)} />
         {row.spiker && <SpikerTag />}
-        <span className="line-clamp-2 min-w-0 text-data leading-snug">
+        <span className="min-w-0 text-data leading-snug">
           <Name row={row} date={date} />
         </span>
       </div>
@@ -443,9 +469,15 @@ function CallOut({ heading, empty, rows, line, date }: { heading: string; empty:
             const l = line(r);
             return (
               <li key={r.asin} className="text-data leading-snug">
-                <span className="line-clamp-2">
-                  <span className="num text-text-faint">{l.lead}</span> <Name row={r} date={date} />
-                </span>
+                <Name
+                  row={r}
+                  date={date}
+                  lead={
+                    <>
+                      <span className="num text-text-faint">{l.lead}</span>{" "}
+                    </>
+                  }
+                />
                 <span className="num block text-label text-text-faint">{l.tail}</span>
               </li>
             );
@@ -551,7 +583,7 @@ function KCard({ lane }: { lane: TrackLane }) {
                         <span className="sr-only">{TABLE_HEADS.cls}</span>
                       </th>
                       {bcols.map((c) => (
-                        <th key={c.head} scope="col" className={`py-1 pr-1 text-right font-semibold sm:pr-2 ${c.part == null && bcols.length > 1 ? "border-l border-border pl-1 sm:pl-2" : ""}`}>
+                        <th key={c.head} scope="col" className={`py-1 pl-1.5 pr-0 text-right font-semibold sm:pr-2 ${c.part == null && bcols.length > 1 ? "border-l border-border sm:pl-2" : "sm:pl-0"}`}>
                           <ColumnHead head={c.head} narrow />
                         </th>
                       ))}
@@ -582,8 +614,10 @@ function KCard({ lane }: { lane: TrackLane }) {
                           <td className="hidden py-1 pr-2 text-label sm:table-cell">{owner ? <OwnerTag owner={owner} /> : null}</td>
                           <td className="hidden py-1 pr-2 sm:table-cell">{glyph}</td>
                           {brandCells(lane, b).map((c, i) => (
-                            // Below sm the brand table's figures are a step smaller (text-label), so brand, owner and three shares fit 320.
-                            <td key={i} data-k-figure="" className={`num py-1 pr-1 text-right align-top text-label tabular-nums text-text sm:pr-2 sm:text-data ${bcols[i].part == null && bcols.length > 1 ? "border-l border-border pl-1 sm:pl-2" : ""}`}>
+                            // Below sm the brand table's figures are a step smaller (text-label), so brand, owner and three shares fit 320;
+                            // each figure keeps 6px of its own on the left and none on the right (they ran 4–6px apart in round 3, and the three
+                            // columns still fit beside the sticky brand at 320).
+                            <td key={i} data-k-figure="" className={`num py-1 pl-1.5 pr-0 text-right align-top text-label tabular-nums text-text sm:pr-2 sm:text-data ${bcols[i].part == null && bcols.length > 1 ? "border-l border-border sm:pl-2" : "sm:pl-0"}`}>
                               {c}
                             </td>
                           ))}

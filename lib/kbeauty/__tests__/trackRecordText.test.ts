@@ -127,6 +127,23 @@ describe("§3 — the exact lines", () => {
     expect(at(9, 9, 3)).toBe("Latest read 21 Oct: 9 of its top 10 are in the track-record top 10, and 9 are stayers; 3 of the top 20 are spikers.");
   });
 
+  it("gives every tile the verb of its count, as the lane sentence does", () => {
+    const at = (top10Overlap: number, latest10Stayers: number, spikersTop20: number, occasional: number) =>
+      T.tiles({ counts: { top10Overlap, latest10Stayers, spikersTop20, occasional, latestDistinct: 100, distinctTop10: 20 } }).map((t) => t.label);
+    expect(at(1, 1, 1, 1).slice(0, 4)).toEqual([
+      "of the latest top 10 is also in the track-record top 10",
+      "of the latest top 10 is a stayer",
+      "spiker in the latest top 20",
+      "of the latest 100 is occasional",
+    ]);
+    expect(at(0, 0, 0, 0).slice(0, 4)).toEqual([
+      "of the latest top 10 are also in the track-record top 10",
+      "of the latest top 10 are stayers",
+      "spikers in the latest top 20",
+      "of the latest 100 are occasional",
+    ]);
+  });
+
   it("prints the five counts, the two lists' headings and their rows", () => {
     const es = lane(p, "ES");
     expect(T.tiles(es)).toEqual([

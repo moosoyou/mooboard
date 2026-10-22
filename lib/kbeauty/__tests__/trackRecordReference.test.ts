@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ABOUT_THE_DATA, DERIVED_SIGNALS, MARKET_WIDE_TURNOVER_RULE, TRACK_RECORD_LEAVES_OUT, TRACK_RECORD_READINGS } from "../aboutData";
 import { FLOOR_REASONS, LISTING_DEFINITION, RANK_POINTS_LINE, RANK_SHORT, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, SNAPSHOT_RECORD_LINE, TRACK_RECORD_LIMIT, snapshotLine } from "../amazonTerms";
 import { trackCacheControl } from "../cachePolicy";
+import { TRACK_WINDOW_DAYS } from "../trackRecord";
 
 /**
  * Shelf · Track record in the Reference and across the board (T12, T18): the
@@ -53,9 +54,14 @@ describe("T18 — the Reference", () => {
     expect(TRACK_RECORD_LEAVES_OUT.join(" ")).not.toMatch(/automated-access|most days/);
   });
 
+  it("names the Track record's window in the framing constants as the fold sets it (amazonTerms writes it by hand: no import cycle)", () => {
+    // If TRACK_WINDOW_DAYS changed, the lede, Today's snapshot line and the Reference's slot definition would still say 30.
+    for (const s of [SNAPSHOT_RECORD_LINE, SLOT_DEFINITION, snapshotLine("07:00 KST")]) expect(s).toContain(`last ${TRACK_WINDOW_DAYS} days of reads`);
+  });
+
   it("says how long the Track record's answer is cached, as trackCacheControl sets it, and that the view prints its dates", () => {
     expect(amazon.cadence).toContain(
-      "Shelf\u00a0·\u00a0Track record's answer is cached until the next 07:30 KST (between 15 minutes and 6 hours), and a copy up to a day older may be shown while it refreshes; the view prints the dates its figures rest on.",
+      "Shelf\u00a0·\u00a0Track record's answer is cached for up to 6 hours at a time (at least 15 minutes), so a new morning's reads show from about 07:30 KST, and a copy up to a day older may be shown while it refreshes; the view prints the dates its figures rest on.",
     );
     // 07:30 KST is 22:30 UTC; 15 minutes and 6 hours are its floor and cap; a day of stale-while-revalidate.
     expect(trackCacheControl(Date.parse("2026-10-22T22:29:00Z"))).toBe("public, s-maxage=900, stale-while-revalidate=86400");

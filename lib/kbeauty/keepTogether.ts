@@ -26,8 +26,10 @@ import { Fragment, cloneElement, createElement, isValidElement, type Key, type R
  *     "#76." left the second figure alone on the owner card's last line.
  *  7. A bare "%" is held to the word before it, so it never begins a line ("…per
  *     press), % and price undisclosed").
- *  8. A count of reads is one unit: "of 30 reads" (Shelf · Track record's row
- *     lines broke "on 24 of 30" / "reads" at 320).
+ *  8. A count of reads is one unit, its ratio whole: "24 of 30 reads" (Shelf ·
+ *     Track record's row lines broke "on 24 of 30" / "reads", then "on 24" /
+ *     "of 30 reads", at 320); the break falls before the count ("on" /
+ *     "24 of 30 reads").
  *
  * Every rule swaps one space for one no-break space (U+00A0) and never a word or
  * any other character: the wording stays exactly as written, and so does every
@@ -87,9 +89,10 @@ const RULES: readonly [RegExp, string][] = [
   [/(→) (?=\S)/g, NBSP],
   // 7. "press), % and".
   [/(\S) (?=%)/g, NBSP],
-  // 8. "of 30 reads": "of" to its count, the count to "reads".
+  // 8. "24 of 30 reads": "of" to its count, the count to "reads", then the count before "of" to the rest.
   [/(\bof) (?=\d[\d,]* reads?\b)/g, NBSP],
   [/(\bof\u00a0\d[\d,]*) (?=reads?\b)/g, NBSP],
+  [/(\b\d[\d,]*) (?=of\u00a0\d[\d,]*\u00a0reads?\b)/g, NBSP],
 ];
 
 function hold(s: string): string {

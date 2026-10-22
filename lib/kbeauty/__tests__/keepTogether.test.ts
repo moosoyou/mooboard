@@ -84,11 +84,13 @@ describe("keepTogether — one set of no-break rules for display text", () => {
     expect(keepTogether("banked 26 Jul → 22 Oct · 1,234 market-days read")).toBe(`banked${NB}26${NB}Jul${NB}→${NB}22${NB}Oct${NB}· 1,234 market-days read`);
   });
 
-  it("holds a count of reads as one unit: 'of 30 reads'", () => {
-    // Shelf · Track record's row lines broke "on 24 of 30" / "reads" and "top 10 on 23 of 30" / "reads · median #8" at 320.
-    expect(keepTogether("track record #14 · on 24 of 30 reads")).toBe(`track record #14${NB}· on 24 of${NB}30${NB}reads`);
-    expect(keepTogether("latest #9 · top 10 on 23 of 30 reads · median #8")).toBe(`latest #9${NB}· top${NB}10 on 23 of${NB}30${NB}reads${NB}· median #8`);
-    expect(keepTogether("— on 1 of 21 reads")).toBe(`— on 1 of${NB}21${NB}reads`);
+  it("holds a count of reads as one unit, its ratio whole: '24 of 30 reads'", () => {
+    // Shelf · Track record's row lines broke "on 24 of 30" / "reads" and "top 10 on 23 of 30" / "reads · median #8" at 320,
+    // then (round 3) "on 24" / "of 30 reads": the break now falls before the count.
+    expect(keepTogether("track record #14 · on 24 of 30 reads")).toBe(`track record #14${NB}· on 24${NB}of${NB}30${NB}reads`);
+    expect(keepTogether("latest #9 · top 10 on 23 of 30 reads · median #8")).toBe(`latest #9${NB}· top${NB}10 on 23${NB}of${NB}30${NB}reads${NB}· median #8`);
+    expect(keepTogether("— on 1 of 21 reads")).toBe(`— on 1${NB}of${NB}21${NB}reads`);
+    expect(keepTogether("on 1,204 of 1,500 reads")).toBe(`on 1,204${NB}of${NB}1,500${NB}reads`);
     // Not a count of reads: "of the 30 days", "30 reads in".
     expect(keepTogether("read on 22 of the 30 days")).toBe("read on 22 of the 30 days");
   });
