@@ -14,7 +14,6 @@ import {
   brandColumns,
   brandTableHeading,
   classLabel,
-  classWord,
   FLOORS_NOTE,
   GLANCE_CAPTION,
   GLANCE_COLUMNS,
@@ -161,19 +160,20 @@ export function ShelfTrackRecord({ onNode }: { onNode?: (node: string | null) =>
   );
 }
 
-function Legend() {
+/** The legend: each glyph is decoration beside its text, which begins with the class word (a name would say it twice). */
+export function Legend() {
   return keepTogetherIn(
     <p className="mt-2 flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-1 text-label text-text-faint">
       <span className="inline-flex items-center gap-1">
-        <ClassGlyph cls="STAYER" label={classWord("STAYER")} />
+        <ClassGlyph cls="STAYER" label={null} />
         {LEGEND.stayer}
       </span>
       <span className="inline-flex items-center gap-1">
-        <ClassGlyph cls="REGULAR" label={classWord("REGULAR")} />
+        <ClassGlyph cls="REGULAR" label={null} />
         {LEGEND.regular}
       </span>
       <span className="inline-flex items-center gap-1">
-        <ClassGlyph cls="OCCASIONAL" label={classWord("OCCASIONAL")} />
+        <ClassGlyph cls="OCCASIONAL" label={null} />
         {LEGEND.occasional}
       </span>
       <span>

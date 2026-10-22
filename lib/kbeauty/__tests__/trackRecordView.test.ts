@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ExposureTicker } from "@/components/kbeauty/ExposureTicker";
 import { OwnerTag } from "@/components/kbeauty/OwnerTag";
 import { CompanyName } from "@/components/kbeauty/ReferenceLinks";
-import { TrackListView } from "@/components/kbeauty/ShelfTrackRecord";
+import { Legend, TrackListView } from "@/components/kbeauty/ShelfTrackRecord";
 import { EXPRESSION_CHIP } from "../signal";
 import type { OwnerChip } from "../trackRecord";
 import { salePayload } from "./trackFixtures";
@@ -59,7 +59,17 @@ describe("the rendered view", () => {
   it("draws every class as the one neutral glyph, named for a screen reader, never a unicode circle", () => {
     expect(html).not.toMatch(/[●◐○]/);
     expect(html).toMatch(/<svg[^>]*role="img"[^>]*aria-label="Stayer: on 30 of 30 reads"/);
+    expect(html).toMatch(/<svg[^>]*role="img"[^>]*aria-label="Regular: on 14 of 30 reads"/);
     expect(count(html, "<svg")).toBeGreaterThan(20);
+  });
+
+  it("draws the legend's glyphs as decoration: its text already begins with the class word, so a screen reader reads it once", () => {
+    const legend = renderToStaticMarkup(createElement(Legend));
+    expect(count(legend, "<svg")).toBe(3);
+    expect(count(legend, 'aria-hidden="true"')).toBe(3);
+    expect(legend).not.toMatch(/role="img"|aria-label=|<title>/);
+    const words = text(legend);
+    for (const w of ["Stayer · in the top 100", "Regular · 40%", "Occasional · under 40%"]) expect(count(words, w)).toBe(1);
   });
 
   it("names an untitled listing by its ASIN, and marks a K-brand row by its brand and owner", () => {

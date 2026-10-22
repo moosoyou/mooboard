@@ -55,6 +55,14 @@ describe("§3 — the exact lines", () => {
     expect(T.LEGEND.stayer).toBe("Stayer · in the top 100 on 80% or more of the reads");
     expect(T.LEGEND.regular).toBe("Regular · 40% to under 80%");
     expect(T.LEGEND.occasional).toBe("Occasional · under 40%");
+    // The class word every glyph is named by (rows, brands) is the word the legend shows, class by class: one cannot be
+    // reworded without the other.
+    expect((["STAYER", "REGULAR", "OCCASIONAL"] as const).map((c) => T.classWord(c))).toEqual(["Stayer", "Regular", "Occasional"]);
+    expect([T.LEGEND.stayer, T.LEGEND.regular, T.LEGEND.occasional]).toEqual(
+      (["STAYER", "REGULAR", "OCCASIONAL"] as const).map((c) => expect.stringMatching(new RegExp(`^${T.classWord(c)} · `))),
+    );
+    // The glance's column says the same word.
+    expect(T.GLANCE_COLUMNS.map((c) => c.head)).toContain(T.classWord("OCCASIONAL"));
     // The newness test counts one market's reads of the list (a lane's), never the list's across its markets.
     expect(T.LEGEND.spiker).toBe("in the latest top 20, and either occasional or first held a slot within that market's last 7 reads of the list");
     expect(T.LEGEND.kBrand.startsWith(K_BRAND_SHORT)).toBe(true);
@@ -170,6 +178,8 @@ describe("§3 — the exact lines", () => {
     expect(T.outLine(out).tail).toMatch(/^— (latest #\d+|not in the latest 100) · top 10 on \d+ of 30 reads$/);
     expect(T.recordMeta({ ...out, latestRank: null, medianRank: 4.5 })).toBe(`not in the latest 100 · top 10 on ${out.top10Days} of 30 reads · median #4.5`);
     expect(T.classLabel({ cls: "STAYER", present: 30, reads: 30 })).toBe("Stayer: on 30 of 30 reads");
+    expect(T.classLabel({ cls: "REGULAR", present: 18, reads: 30 })).toBe("Regular: on 18 of 30 reads");
+    expect(T.classLabel({ cls: "OCCASIONAL", present: 3, reads: 30 })).toBe("Occasional: on 3 of 30 reads");
     // A brand's glyph is named with its counts, as a listing's is.
     expect(T.brandClassLabel({ cls: "REGULAR", present: 18 }, 30)).toBe("Regular: on 18 of 30 reads with any of its listings in the top 100");
     expect(T.brandClassLabel({ cls: "STAYER" }, 30)).toBe("Stayer: by reads with any of its listings in the top 100");
@@ -179,8 +189,9 @@ describe("§3 — the exact lines", () => {
       "No listing in the latest top 20 is a spiker.",
       "Every listing in the track-record top 10 is in the latest top 10.",
       "No K-brand listing held a slot in this market's list over the 30 days.",
-      // All three of laneGate's gates (thin, stale, break), not two: stale lanes alone can leave nothing to show.
-      "No market's list can be shown yet: each needs 14 reads in its last 30 days, no break in them, and a latest read fewer than 3 days behind the board's newest.",
+      // All three of laneGate's gates (thin, break, stale), not two: stale lanes alone can leave nothing to show. The break
+      // in the Reference's words (a missed day is a gap the board allows, so not "no break").
+      "No market's list can be shown yet: each needs 14 reads in its last 30 days with no reshuffle or gap across which more than 25% of the list changed, and a latest read fewer than 3 days behind the board's newest.",
     ]);
   });
 
@@ -235,6 +246,17 @@ describe("§3 — the exact lines", () => {
     const three = lane(salePayload("2026-10-21", { back: "2026-10-15" }), "US");
     expect(T.partsHeading(three)).toBe("Read in three parts at the market-wide turnovers of 8 Oct and 15 Oct");
     expect(T.kColumns(three).map((c) => c.head)).toEqual(["before 8 Oct · 16 reads", "8–14 Oct · 7 reads", "from 15 Oct · 7 reads", "30 days · 30 reads"]);
+    // Four, five and six parts (three to five turnovers in one window, every part drawn) are worded, never a numeral.
+    const withSplits = (dates: string[]): TrackLane => {
+      const last = three.k.parts[three.k.parts.length - 1];
+      const extra = dates.map((d) => ({ ...last, splitBefore: null, splitFrom: d }));
+      return { ...three, k: { ...three.k, parts: [...three.k.parts, ...extra], brands: [] } };
+    };
+    expect(T.partsHeading(withSplits(["2026-10-18"]))).toBe("Read in four parts at the market-wide turnovers of 8 Oct, 15 Oct and 18 Oct");
+    expect(T.partsHeading(withSplits(["2026-10-18", "2026-10-19"]))).toBe("Read in five parts at the market-wide turnovers of 8 Oct, 15 Oct, 18 Oct and 19 Oct");
+    expect(T.partsHeading(withSplits(["2026-10-18", "2026-10-19", "2026-10-20"]))).toBe(
+      "Read in six parts at the market-wide turnovers of 8 Oct, 15 Oct, 18 Oct, 19 Oct and 20 Oct",
+    );
     expect(T.K_CARD_NOTE).toBe(`Every read counts in the 30 days column. ${T.FLOORS_NOTE}`);
     expect(T.BRAND_TABLE_SUB).toBe(
       `Rank points: 101 − its rank on each read, 0 when absent. Share: the brand's rank points as a share of all listings' rank points in this market's list, K-brand or not, over the reads of each column. ${RANK_POINTS_LINE} Class: reads with any of the brand's listings in the top 100. Shares are floors (≥).`,

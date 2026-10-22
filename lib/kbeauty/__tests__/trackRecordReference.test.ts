@@ -77,7 +77,7 @@ describe("T18 — the Reference", () => {
     const rule = MARKET_WIDE_TURNOVER_RULE[1];
     expect(src.slice(src.indexOf("The Track record does so"), src.indexOf("The Track record does so") + 200)).toContain("${TRACK_WINDOW_DAYS} days");
     expect(rule).toContain(
-      "The Track record does so for its K-brand figures (in three parts across two turnovers), and every read still counts in its K-brand figure for all 30 days; its classes, spikers, overlap and order are not split: they count all 30 days, under the lane's label.",
+      "The Track record does so for its K-brand figures (in three parts across two turnovers), and every read still counts in its K-brand figure for all 30 days; its classes, spikers, overlap and order are not split: they are read across the turnover, under the lane's label.",
     );
   });
 

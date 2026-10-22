@@ -4,6 +4,7 @@ import { spanText, turnoverSentence, type TurnoverSubject } from "./historyText"
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKET_NAME, SHELF_STALE_DAYS } from "./overview";
 import { REGULAR_MIN, STAYER_MIN } from "./persistence";
+import { TAXONOMY_BREAK_CHURN } from "./shelf";
 import { dayMonthLabel } from "./tradePeriods";
 import { SPIKER_RECENT_READS, SPIKER_TOP, TRACK_WINDOW_DAYS, type KBrand, type KPart, type TrackLane, type TrackRecordPayload, type TrackRow } from "./trackRecord";
 
@@ -83,8 +84,11 @@ export function trackHeader(readTime: string): string {
   return `${TRACK_WINDOW_DAYS} days of reads at ${readTime} · snapshot against track record`;
 }
 
-/** No list has a lane to show: the three gates of laneGate (thin, stale, break), from their constants. */
-export const NO_LANE = `No market's list can be shown yet: each needs ${MIN_HISTORY_DAYS} reads in its last ${TRACK_WINDOW_DAYS} days, no break in them, and a latest read fewer than ${SHELF_STALE_DAYS} days behind the board's newest.`;
+/**
+ * No list has a lane to show: the three gates of laneGate (thin, break, stale), from their constants, the break in the
+ * Reference's own words (TRACK_RECORD_LEAVES_OUT): a missed day is a gap, not a break, so "no break" alone would misread.
+ */
+export const NO_LANE = `No market's list can be shown yet: each needs ${MIN_HISTORY_DAYS} reads in its last ${TRACK_WINDOW_DAYS} days with no reshuffle or gap across which more than ${pct(TAXONOMY_BREAK_CHURN)} of the list changed, and a latest read fewer than ${SHELF_STALE_DAYS} days behind the board's newest.`;
 
 /** The payload could not be read, or is not one this build can render. */
 export const TRACK_UNAVAILABLE = "The track record could not be loaded.";
