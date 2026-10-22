@@ -13,7 +13,12 @@ import {
   type SeriesDay,
 } from "../history";
 import { marketWideTurnover, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "../shelf";
-import { moveLine, ownerRead, shownMove, turnoverCards } from "../historyText";
+import { OWNER_CARD_FLOORS, moveLine, ownerRead, shownMove, turnoverCards, turnoversWithin } from "../historyText";
+import { SLOT_CHANGE_CAVEAT, snapshotLine } from "../amazonTerms";
+import fs from "node:fs";
+import path from "node:path";
+
+const read = (f: string) => fs.readFileSync(path.join(process.cwd(), f), "utf8");
 
 /** A full 100-slot ladder. `titled(rank)` supplies titles; undefined = bare.
  *  `shift` slides the ASIN sequence, so a shift of N replaces N ASINs with
@@ -402,7 +407,7 @@ describe("compareWindows — medians, withheld when coverage differs", () => {
     const s = [...Array.from({ length: 7 }, (_, i) => day(i, 2, 10, 3)), ...Array.from({ length: 7 }, (_, i) => day(i + 7, 1, 12, 3 + BARE_TOLERANCE))];
     const c = compareWindows(s)!;
     expect(c.comparable).toBe(false);
-    expect(c.reason).toMatch(/bare slots/);
+    expect(c.reason).toMatch(/untitled slots/);
   });
 
   it("withholds the whole comparison when a continuity break falls inside the fourteen days", () => {
@@ -470,6 +475,33 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
     expect(r.cannot).not.toContain("not this owner");
   });
 
+  it("says on every card what a change in slots can come from (framing point 2): its Watch line reads the 7 vs 7", () => {
+    const r = ownerRead(owner({ expression: "direct", ticker: "001040.KS", viaName: "CJ Corp" }), "Beauty · Top 100");
+    // After the rank and floor sentences, before the ownership clause.
+    expect(r.cannot).toContain(`printed without\u00a0≥. ${SLOT_CHANGE_CAVEAT} Consolidated into 001040.KS via CJ Corp;`);
+    expect(r.cannot.split("it does not show that K-brands sold more").length - 1).toBe(1);
+    // The floor sentence is amazonTerms' (floorSentence), naming what the card prints with ≥ — slots and titled listings — and
+    // then its day counts, printed bare and floors too: an owner's day with its listings untitled or missed is not counted.
+    // Days read ("84 / 84 days read") are exact and not named.
+    expect(r.cannot).toContain(`${OWNER_CARD_FLOORS} `);
+    expect(r.cannot).toContain(
+      "Every slot and listing count is a floor\u00a0(≥): untitled slots and titles the matcher misses are not counted. Days present and top-10 listing-days are floors for the same reasons, printed without\u00a0≥.",
+    );
+    expect(r.cannot).not.toContain("Every count is a floor");
+    expect(r.cannot).not.toMatch(/days read are floors|days read (is|are) a floor/);
+  });
+
+  it("names the card's own figures as the track record: days present and top-10 listing-days, never \"top-10 days\"", () => {
+    const r = ownerRead(owner({ expression: "direct", ticker: "001040.KS", viaName: "CJ Corp" }), "Beauty · Top 100");
+    // The card's stat prints "243 top-10 listing-days" (a sum over listings, which can exceed the days read): its Cannot say names that figure.
+    expect(r.cannot).toContain("each read is a snapshot, and days present and top-10 listing-days are a track record, still not sales.");
+    expect(r.cannot).not.toMatch(/top-10 days/);
+    expect(read("components/kbeauty/ShelfHistoryPanel.tsx")).toContain("${mk.top10Days} top-10 listing-days");
+    // Shelf · Today points at History for the figures History prints, by the same names.
+    expect(snapshotLine("07:20 KST")).toBe("One read a day at 07:20 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (days present, top-10 listing-days) is in Shelf · History.");
+    expect(snapshotLine("07:00 KST")).not.toMatch(/top-10 days/);
+  });
+
   it("names the ancestor a consolidating ticker belongs to", () => {
     const r = ownerRead(
       owner({ expression: "direct", ticker: "001040.KS", viaName: "CJ Corp" }),
@@ -483,9 +515,40 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
     const fr = { ...market, marketplace: "FR", listingCount: 7, transient: 4, slotDays: 30 };
     const es = { ...market, marketplace: "ES", listingCount: 9, transient: 8, slotDays: 10 };
     const two = ownerRead(owner({ expression: "direct", markets: { FR: fr, ES: es } }), "Beauty · Top 100");
-    expect(two.watch).toContain("Across 2 markets, 12 of 16 titled listings at ≤ 25% residency.");
+    expect(two.watch).toContain("Across 2 markets, 12 of ≥16 titled listings at ≤\u00a025% residency.");
     const one = ownerRead(owner({ expression: "direct", markets: { FR: fr } }), "Beauty · Top 100");
-    expect(one.watch).toContain("In Amazon France, 4 of 7 titled listings at ≤ 25% residency.");
+    expect(one.watch).toContain("In Amazon France, 4 of ≥7 titled listings at ≤\u00a025% residency.");
+    // One rule in the card: the listings total is a floor (≥) wherever it prints, its parts bare.
+    expect(one.shows).toMatch(/: ≥7 titled listings, \d+ durable \(/);
+  });
+
+  it("names the whole when every titled listing is transient: never \"1 of ≥1 titled listing\"", () => {
+    // Mediheal on History (Beauty), 22 Oct: one titled listing in Amazon Japan, transient.
+    const jp1 = { ...market, marketplace: "JP", listingCount: 1, transient: 1, slotDays: 3 };
+    const single = ownerRead(owner({ expression: "direct", markets: { JP: jp1 } }), "Beauty · Top 100");
+    // Worded from the floored count in Shows ("≥1 titled listing"): the one seen, never "its only" or "single visible".
+    expect(single.shows).toContain(": ≥1 titled listing, ");
+    expect(single.watch).toContain("In Amazon Japan, the one titled listing seen is at ≤\u00a025% residency.");
+    expect(single.watch).toContain("One titled listing seen in Amazon Japan.");
+    expect(single.watch).not.toMatch(/1 of ≥1|its only|single visible/);
+    const fr = { ...market, marketplace: "FR", listingCount: 3, transient: 3, slotDays: 6 };
+    const es = { ...market, marketplace: "ES", listingCount: 2, transient: 2, slotDays: 4 };
+    const all = ownerRead(owner({ expression: "direct", markets: { FR: fr, ES: es } }), "Beauty · Top 100");
+    expect(all.watch).toContain("Across 2 markets, all ≥5 titled listings at ≤\u00a025% residency.");
+    // "≥" and "≤" never end a line apart from their figure: a no-break space after each in the card's prose.
+    expect(all.shows).toContain("(≥\u00a075% residency and on the latest read day)");
+    expect(`${all.shows} ${all.watch}`).not.toMatch(/[≥≤] /);
+  });
+});
+
+describe("turnoversWithin — a whole-window figure names the turnovers its days span", () => {
+  const ev = (date: string) => ({ date });
+  it("names each turnover from the first day to the last, both counted, and nothing outside them", () => {
+    expect(turnoversWithin([ev("2026-10-08")], "2026-07-26", "2026-10-21")).toBe("the market-wide turnover of 8 Oct");
+    expect(turnoversWithin([ev("2026-10-10"), ev("2026-10-08"), ev("2026-10-08")], "2026-10-08", "2026-10-10")).toBe("the market-wide turnovers of 8 Oct and 10 Oct");
+    expect(turnoversWithin([ev("2026-10-08")], "2026-10-09", "2026-10-21")).toBeNull();
+    expect(turnoversWithin([ev("2026-10-08")], "2026-09-01", "2026-10-07")).toBeNull();
+    expect(turnoversWithin(null, "2026-09-01", "2026-10-21")).toBeNull();
   });
 });
 
@@ -500,7 +563,7 @@ describe("shownMove — a 7 vs 7 is shown only where it is a reading", () => {
 
   it("keeps a move into or out of the ladder", () => {
     expect(shownMove(m((i) => (i < 7 ? 0 : 2)))).toMatchObject({ slotsPrior: 0, slotsLast: 2 });
-    expect(moveLine(m((i) => (i < 7 ? 2 : 0)))).toMatch(/^Amazon US: 2 → 0 slots/);
+    expect(moveLine(m((i) => (i < 7 ? 2 : 0)))).toMatch(/^Amazon US: ≥2 → 0 slots a day \(medians\)/);
   });
 });
 
@@ -607,8 +670,9 @@ describe("territory — the fold passes each slot's marketplace to both gates", 
 
 /**
  * A market-wide sale day is not a reshuffle (history.ts rule 2). The shapes
- * below are the banked ones: on 8 Oct 2026 (Amazon's October Prime event)
- * the Beauty top 100 turned over US 47%, UK 42%, DE 35%, FR 28%, ES 38% from
+ * below are the banked ones: on the read of 8 Oct 2026 (07:00 KST, 22:00 UTC
+ * on 7 Oct, at the end of Amazon's 6–7 Oct Prime Big Deal Days) the
+ * Beauty top 100 turned over US 47%, UK 42%, DE 35%, FR 28%, ES 38% from
  * 7 Oct, and no Western Beauty ladder had crossed 25% on any earlier banked
  * day; Facial skin care US 35%, UK 33%, DE 26%, ES 29%, with France not read
  * on 7 or 8 Oct; Japan was read on 6 and 7 Oct (6%) and not on 8 Oct.
@@ -855,12 +919,12 @@ describe("market events — a sale day across the Western markets is not a reshu
     ]);
   });
 
-  it("names the ladder's other Western markets on the card, by why each is not a row: not read on the day, or turned over a quarter or less", () => {
+  it("names the ladder's other Western markets on the card, by why each is not a row: not read on the day, or turned over 25% or less", () => {
     // Facial skin care on 8 Oct: France not read on 7 or 8 Oct; and a market read on both days under the threshold.
     const h = westernSale({ US: 35, UK: 33, DE: 26, ES: 29 }, { FR: lane("FR", FROM, SALE, {}, ["2026-10-07", SALE]) });
     expect(turnoverCards(h)[0].rows.map((r) => r.market)).toEqual(["US", "UK", "DE", "ES"]);
     expect(turnoverCards(h)[0].note).toBe("Not read on 8 Oct: France.");
     const under = westernSale({ US: 30, UK: 40, DE: 26, FR: 10, ES: 10 });
-    expect(turnoverCards(under)[0].note).toBe("Turned over a quarter or less: France and Spain.");
+    expect(turnoverCards(under)[0].note).toBe("Turned over 25% or less: France and Spain.");
   });
 });

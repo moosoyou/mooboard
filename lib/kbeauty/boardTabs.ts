@@ -82,8 +82,8 @@ export interface ShelfViewDef {
 }
 
 export const SHELF_VIEWS: readonly ShelfViewDef[] = [
-  { id: "today", label: "Today", title: "Charting SKUs — the K-beauty listings on the latest captured ladders" },
-  { id: "movement", label: "Movement", title: "Rank movement — each listing's move since the prior capture" },
+  { id: "today", label: "Today", title: "Today — the K-brand listings on each market's latest read of the Beauty top 100" },
+  { id: "movement", label: "Movement", title: "Rank movement — each listing's move since the read before" },
   { id: "history", label: "History", title: "Shelf history — longevity and trend over up to 180 days of banked reads" },
   {
     id: "ranking",

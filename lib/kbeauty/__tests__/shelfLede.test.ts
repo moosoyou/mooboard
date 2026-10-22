@@ -108,17 +108,17 @@ describe("describeMovement wording", () => {
 
   it("states counts as facts, never as interpretation", () => {
     const s = describeMovement({ ...base, netSkus: 13, climbs: 11, entries: 8 });
-    expect(s).toBe("+13 SKUs · 11 climbing · 8 new across 5 markets");
+    expect(s).toBe("+13 listings · 11 climbing · 8 new across 5 markets");
     // No forecasting or recommendation language anywhere.
     expect(s).not.toMatch(/accelerat|surg|momentum|buy|sell|strong|weak/i);
   });
 
   it("handles a decline without editorialising", () => {
     expect(describeMovement({ ...base, netSkus: -2, falls: 3, exits: 2, markets: ["US"] })).toBe(
-      "−2 SKUs · 3 falling · 2 dropped across 1 market",
+      "−2 listings · 3 falling · 2 dropped across 1 market",
     );
     // A true minus sign (U+2212) like the rest of the board, and a singular for one.
-    expect(describeMovement({ ...base, netSkus: -1, markets: ["US"] })).toBe("−1 SKU across 1 market");
+    expect(describeMovement({ ...base, netSkus: -1, markets: ["US"] })).toBe("−1 listing across 1 market");
   });
 
   it("says 'steady' when nothing changed", () => {
@@ -130,7 +130,7 @@ describe("markets with no usable prior are excluded, not counted as gains", () =
   const planted = { 10: { asin: "A", brand: "medicube" }, 20: { asin: "B", brand: "medicube" } };
 
   it("returns null when NO market has a usable prior", () => {
-    // Every held rank would otherwise book as "+2 SKUs · 2 new".
+    // Every held rank would otherwise book as "+2 listings · 2 new".
     expect(shelfLede({ US: ladder("US", "2026-07-26", planted) }, undefined)).toBeNull();
   });
 

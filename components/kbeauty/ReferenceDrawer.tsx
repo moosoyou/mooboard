@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, type Dispatch, type RefObject } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, type Dispatch, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useQuotesAll } from "@/lib/hooks";
 import { KBEAUTY_COMPANIES, UNIVERSE_CHANGES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "@/lib/kbeauty/universe";
@@ -17,6 +17,8 @@ import { MIN_HISTORY_DAYS } from "@/lib/kbeauty/historyNodes";
 import { NODES } from "@/lib/kbeauty/nodes";
 import { absentListedOwners, heldLaddersLine, laddersFrom, presenceLine, readFrom, readTo, shelfDay, type LadderHistory } from "@/lib/kbeauty/shelfPresence";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
+import { turnoversWithin } from "@/lib/kbeauty/historyText";
+import { atLeast } from "@/lib/kbeauty/amazonTerms";
 import {
   byTier,
   companySources,
@@ -38,9 +40,10 @@ import {
 } from "@/lib/kbeauty/reference";
 import { isHistoryCompany, type HistoryCompanyId } from "@/lib/kbeauty/boardTabs";
 import { CompanyName } from "./ReferenceLinks";
-import { LISTING_LABEL, MATERIALITY, OwnerRow, TickerButton } from "./UniverseRows";
+import { LISTING_LABEL, MATERIALITY, MATERIALITY_JUDGEMENT, OwnerRow, TickerButton } from "./UniverseRows";
 import { LongRunDisclosure, PROFILE_ANCHOR_ID, scrollBodyTo } from "./LongRunDisclosure";
 import type { LinkProps } from "./links";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 
 /**
  * The Reference drawer — the universe map as a lookup that opens over the
@@ -289,7 +292,8 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
   // brand is still in this company's current set.
   const highlight = state.brand && g.brands.some((b) => b.brand === state.brand) ? [state.brand] : [];
 
-  return (
+  // The profile's prose with its breaks held (keepTogether): a ticker to the word before it, a "—" or "·" never starting a line.
+  return keepTogetherIn(
     <section aria-labelledby={headingId} className="px-4 py-3">
       {state.brand && (
         <p className="mb-1 text-label text-text-faint">
@@ -321,15 +325,19 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
               {chain.map((s, i) => (
                 <li key={s.company.id}>
                   <span className="text-text-faint">{i === 0 ? "rolls into" : "which rolls into"}</span>{" "}
-                  <CompanyName id={s.company.id} className="text-text">
-                    {s.company.nameEn}
-                  </CompanyName>
-                  {s.company.ticker && (
-                    <>
-                      {" "}
-                      <TickerButton ticker={s.company.ticker} onSelect={onSelect} />
-                    </>
-                  )}
+                  {/* The name and its ticker in one no-wrap unit: a no-break space does not hold a button, and "001040.KS — 51.2% held"
+                      began a line at 320 ("rolls into CJ Corp" / "001040.KS"). */}
+                  <span className="whitespace-nowrap">
+                    <CompanyName id={s.company.id} className="text-text">
+                      {s.company.nameEn}
+                    </CompanyName>
+                    {s.company.ticker && (
+                      <>
+                        {" "}
+                        <TickerButton ticker={s.company.ticker} onSelect={onSelect} />
+                      </>
+                    )}
+                  </span>
                   <span className="text-text-faint">
                     {" — "}
                     {s.link.stakePct != null ? `${s.link.stakePct}% held, ` : ""}
@@ -389,6 +397,9 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
             <dt className="text-micro font-semibold uppercase tracking-wider text-text-faint">Amazon channel</dt>
             <dd className="text-text-dim">
               {materiality.label}
+              {/* The note states the judgement's reason; the marker says it is one ("A direct-to-Amazon brand." alone read as a measured fact). */}
+              {/* A no-break space before "·", so a line never starts with it. */}
+              <span className="text-text-faint">{"\u00a0· "}{MATERIALITY_JUDGEMENT}</span>
               <span className="block text-label text-text-faint">{c.channelNote ?? materiality.title}</span>
               {/* What the shelf shows, read live — the note above says only why the label was given. */}
               {c.brands.length > 0 && <ShelfPresence companyId={c.id} />}
@@ -530,7 +541,8 @@ function Search({ ctx, searchRef }: { ctx: SectionCtx; searchRef: RefObject<HTML
 /* ── About the data ───────────────────────────────────────────────── */
 
 function About({ entry }: { entry: ReferenceState["aboutEntry"] }) {
-  return (
+  // Every entry's text with its breaks held (keepTogether): "21 Oct 2026", "top-10", "K-brand", a ticker, a "—" or "·".
+  return keepTogetherIn(
     <section aria-label="About the data" className="px-4 py-3">
       <p className="max-w-[70ch] text-data text-text-dim">
         One entry per source the board reads: what it measures, how often and how late it arrives, and what it cannot tell you. Where a source is missing or a figure is incomplete, it is left out — never estimated; each entry says what the board leaves out, and why.
@@ -541,6 +553,7 @@ function About({ entry }: { entry: ReferenceState["aboutEntry"] }) {
           // place in the drawer, not a signal.
           <article key={s.id} id={`about-${s.id}`} aria-current={entry === s.id ? "true" : undefined} className={`rounded border p-3 ${entry === s.id ? "border-accent-2/60" : "border-border"}`}>
             <h3 className="text-sm font-semibold text-text">{s.name}</h3>
+            {/* A "—" or "·" never begins a line (keepTogether, over the section): at 390 the Amazon entry's "…; Companies" / "— On Amazon · last 30 days" did. */}
             <p className="mt-0.5 text-label text-text-faint">Read on: {s.feeds}</p>
             <dl className="mt-2 space-y-2 text-data">
               <div>
@@ -625,6 +638,9 @@ function NotCompared({ companyId }: { companyId: string }) {
 /** Every ladder the board reads, in declared order (Beauty, Facial skin care, Makeup). */
 const LADDER_KEYS = NODES.map((n) => n.key);
 
+/** The untitled-slot rank bands, in rank order, as the ledger keys them. */
+const BLIND_BANDS = ["1-30", "31-50", "51-80", "81-100"] as const;
+
 /**
  * Every ladder's history — the Shelf tab's own queries — named by its short
  * label, once ALL of them are loaded: null before, and null if any read
@@ -647,7 +663,7 @@ function ShelfPresence({ companyId }: { companyId: string }) {
   const children = useMemo(() => KBEAUTY_COMPANIES.filter((x) => x.parent?.companyId === companyId && x.brands.length > 0).map((x) => x.nameEn), [companyId]);
   const line = ladders ? presenceLine(companyId, ladders, children) : null;
   if (!line) return null;
-  return <span className="mt-0.5 block text-label text-text-dim">{line}</span>;
+  return <span className="mt-0.5 block text-label text-text-dim">{keepTogetherIn(line)}</span>;
 }
 
 /**
@@ -678,29 +694,42 @@ function ShelfCoverage() {
           .filter((e) => onAmazonLeftOut(companyShelf({ [COMPANY_SHELF_NODES[0]]: root, [COMPANY_SHELF_NODES[1]]: face }, { companyId: e.companyId, ticker: e.record.ticker })))
           .map((e) => e.fold.name)
       : [];
-  const share = h.totalSlotDays ? ((100 * h.attributedSlotDays) / h.totalSlotDays).toFixed(1) : "0.0";
+  // A floor, printed by atLeast as every floor is: rounded down (6,398 of 38,195 is 16.75%, so "≥16.8%" claimed more than the reads
+  // hold), to its first non-zero decimal under 0.1, and a zero bare. No slot-day banked reads as zero, never a division by it.
+  const share = `${atLeast(h.totalSlotDays ? (100 * h.attributedSlotDays) / h.totalSlotDays : 0, 1)}%`;
   // Its days are the days READ, as the absent-owner line's below: a window end can be a day every lane failed on.
   const beauty = [{ label: "Beauty", history: h }];
   const [from, to] = [readFrom(beauty), readTo(beauty)];
   if (!from) return null;
-  return (
+  // Both figures count every day read: a market-wide turnover among them is spanned, and said so (framing point 4), as the scorecard says it.
+  const spanned = turnoversWithin(h.marketEvents, from, to);
+  return keepTogetherIn(
     <ul className="mt-1 list-disc space-y-0.5 pl-4 text-text-dim">
       <li>
-        On the Beauty ladder, {shelfDay(from, to)} to {dayMonthLabel(to)}: mapped K-brands hold <span className="num">{share}%</span> of banked slot-days; untitled slots by rank band 1–30{" "}
-        <span className="num">{h.blindByBand["1-30"]}%</span> · 31–50 <span className="num">{h.blindByBand["31-50"]}%</span> · 51–80 <span className="num">{h.blindByBand["51-80"]}%</span> · 81–100{" "}
-        <span className="num">{h.blindByBand["81-100"]}%</span>.
+        {/* Each band held to its figure, and a no-break space before each "·": at 320 a line began "· 31–50 1.4%", and "K-" / "brands" and "slot-" / "days" split at the hyphen. */}
+        On the Beauty list, {shelfDay(from, to)} to {dayMonthLabel(to)}: <span className="whitespace-nowrap">K-brands</span> hold <span className="num">{share}</span> of banked <span className="whitespace-nowrap">slot-days</span>; untitled slots by rank band{" "}
+        {BLIND_BANDS.map((b, i) => (
+          <Fragment key={b}>
+            {i > 0 && " "}
+            <span className="whitespace-nowrap">
+              {b.replace("-", "–")} <span className="num">{h.blindByBand[b]}%</span>
+              {i < BLIND_BANDS.length - 1 && "\u00a0·"}
+            </span>
+          </Fragment>
+        ))}
+        .{spanned && ` Both count every day read, so they span ${spanned}.`}
       </li>
       {/* The list says what it is itself; no static sentence above points at it, so nothing points at a list not shown. */}
       {ladders && absent.length > 0 && (
         <li>
-          Listed owners with no attributed slot on any ladder, in any market, on any day read to {dayMonthLabel(readTo(ladders))} ({laddersFrom(ladders)}) — a floor, not proof of absence:{" "}
+          Listed owners with no attributed slot on any list, in any market, on any day read to {dayMonthLabel(readTo(ladders))} ({laddersFrom(ladders)}) — a floor, not proof of absence:{" "}
           {absent.map((c) => `${c.nameEn}${c.ticker ? ` ${c.ticker}` : ""}`).join(" · ")}.
         </li>
       )}
       {held && <li>{held}</li>}
       {leftOut.length > 0 && (
         <li>
-          Companies › On Amazon · last {COMPANY_SHELF_WINDOW_DAYS} days is left out for {andList(leftOut)}: their only slots on the {andList(COMPANY_SHELF_NODES.map(nodeShortLabel))} ladders in
+          Companies › On Amazon · last {COMPANY_SHELF_WINDOW_DAYS} days is left out for {andList(leftOut)}: their only slots on the {andList(COMPANY_SHELF_NODES.map(nodeShortLabel))} lists in
           that window are on lanes read on fewer than {MIN_HISTORY_DAYS} of its days.
         </li>
       )}

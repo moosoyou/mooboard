@@ -100,7 +100,7 @@ describe("which node is rendered", () => {
     expect(pickNode(null, o)).toBeNull();
     expect(o.pending).toEqual([]);
     const panel = fs.readFileSync(path.resolve(__dirname, "../../../components/kbeauty/ShelfHistoryPanel.tsx"), "utf8");
-    expect(panel).toMatch(/No ladder has \{MIN_HISTORY_DAYS\} banked days yet/);
+    expect(panel).toMatch(/No list has \{MIN_HISTORY_DAYS\} banked days yet/);
   });
 });
 

@@ -120,6 +120,7 @@ const COVERED = new Set([
   "hasWeightRow",
   "listSep",
   "AMAZON_ROW_LABEL",
+  "AMAZON_ROWS_NOTE",
   "amazonChange",
   "amazonLevelParts",
 ]);
@@ -187,7 +188,9 @@ function drawBoard(mods: Mods, data: any): string[] {
     mods.rows.hasWeightRow(data.markets);
     mods.rows.hasWeightRow(data.markets.filter((m: any) => m.reporter === "US"));
   }
-  return data.markets.flatMap((m: any) => drawBlock(mods, m));
+  // The header's line on the Amazon rows (a constant, where the page has one), then every block.
+  const head = typeof mods.shelf.AMAZON_ROWS_NOTE === "string" ? [mods.shelf.AMAZON_ROWS_NOTE as string] : [];
+  return [...head, ...data.markets.flatMap((m: any) => drawBlock(mods, m))];
 }
 
 const storeMock = vi.hoisted(() => ({

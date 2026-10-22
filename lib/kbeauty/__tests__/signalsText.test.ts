@@ -86,27 +86,43 @@ describe("R2.1 On Amazon · last 30 days", () => {
       // 64 of 154 K slot-days (MC1 30 + MC2 29 + AG1 5, of AN1, MC1, CX1, EQ1 every day plus MC2 and AG1);
       // MC1's weight 96 × 30 of 96 × 30 + 81 × 29 + 61 × 5, and #5 outranks the bare #70 every day.
       // That untitled slots make the counts floors is the limit's, once — not a clause in the sentence.
-      "On Amazon US · Beauty, APR Corp held 42% of attributed K-brand slots over the last 30 days, across 3 listings of 2 brands (1 durable); its top listing was ≤52% of its rank-weighted presence.",
+      // The brand count is a K count too (framing point 5): "of ≥2 brands", as Today's "≥19 K-brands".
+      "On Amazon US · Beauty, APR Corp held 42% of attributed K-brand slot-days over the last 30 days, across ≥3 listings of ≥2 brands (1 durable); its top listing was ≤52% of its rank-weighted slot-days.",
     );
     expect(r.limit).toBe(COMPANY_SHELF_LIMIT);
-    expect(r.limit).toMatch(/untitled slots make every count a floor/);
+    // The floor sentence names the brand count it prints with ≥ ("of ≥2 brands"), and its top-10 days, floors too though bare (amazonTerms.floorSentence).
+    expect(r.limit).toContain("Every slot, listing and brand count is a floor\u00a0(≥): untitled slots, brands outside the board's map and titles the matcher misses are not counted. Top-10 days are floors for the same reasons, printed without\u00a0≥.");
+    // Framing point 2 in the board's one wording (amazonTerms), ending on what a change does not show.
+    expect(r.limit).toContain(
+      "read once a day — Amazon's own relative ranking; slots are listings, not units, revenue or market share. A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",
+    );
     expect(r.notes).toContain("Equity-accounted, not counted: Equity Co.");
     expect(r.notes.at(-1)).toMatch(/^Ownership map reviewed \d{1,2} [A-Z][a-z]{2} 20\d\d\.$/);
   });
 
-  it("puts 'among titled listings' after the presence it qualifies", () => {
+  it("puts 'among titled listings' after the slot-days it qualifies", () => {
     const lane = apr.lanes.find((l) => l.node === "beauty" && l.market === "US")!;
     const unbound = { ...apr, lanes: [{ ...lane, topListing: { ...lane.topListing!, bound: false } }] };
     const text = companyShelfText("APR Corp", "brand", unbound).text!;
-    expect(text).toMatch(/; its top listing was 52% of its rank-weighted presence among titled listings\./);
+    expect(text).toMatch(/; its top listing was 52% of its rank-weighted slot-days among titled listings\./);
     expect(text).not.toMatch(/among titled listings of its/);
+  });
+
+  it("words a lane whose slots were one titled listing from the floored count before it: the one seen, never \"one listing\" beside \"≥1\"", () => {
+    const lane = apr.lanes.find((l) => l.node === "beauty" && l.market === "US")!;
+    const one = { ...apr, lanes: [{ ...lane, listings: 1, durable: 1, brands: [lane.brands[0]], topListing: { ...lane.topListing!, single: true, bound: false } }] };
+    const text = companyShelfText("APR Corp", "brand", one).text!;
+    expect(text).toMatch(/across ≥1 \S+ listing \(1 durable\); all of it was the one titled listing seen\.$/);
+    expect(text).not.toMatch(/all of it was one listing/);
   });
 
   it("gives ODMs and the distributor one neutral sentence, an absent company one sentence, never a row of zeros", () => {
     expect(companyShelfText("Cosmax", "odm", null).text).toBe(NO_OWN_BRANDS);
     expect(companyShelfText("Silicon2", "distributor", null).text).toBe(NO_OWN_BRANDS);
     const none = companyShelf({ beauty: ROOT }, { companyId: "lg-hnh", ticker: "051900.KS" });
-    expect(companyShelfText("LG H&H", "conglomerate", none).text).toBe("LG H&H held no K-brand slot on the Beauty or Facial skin care ladders on the days read in the last 30 days.");
+    expect(companyShelfText("LG H&H", "conglomerate", none).text).toBe(
+      "LG H&H held no attributed K-brand slot on the Beauty or Facial skin care lists on the days read in the last 30 days (a floor, not proof of absence).",
+    );
     // "No slot" is a fact only when every ladder was read.
     expect(companyShelfText("LG H&H", "conglomerate", none, { allRead: false }).text).toBeNull();
   });
@@ -116,7 +132,7 @@ describe("R2.1 On Amazon · last 30 days", () => {
     expect(held.lanes.map((l) => l.state)).toEqual(["held"]);
     expect(companyShelfText("APR Corp", "brand", held).text).toBeNull();
     const short = companyShelf({ beauty: ledgerOf("2026-09-10", TO, { US: usDay }) }, { companyId: "apr", ticker: "278470.KS" });
-    expect(companyShelfText("APR Corp", "brand", short).text).toMatch(/^On Amazon US · Beauty, APR Corp held 42% of attributed K-brand slots over 10 Sep – 29 Sep, /);
+    expect(companyShelfText("APR Corp", "brand", short).text).toMatch(/^On Amazon US · Beauty, APR Corp held 42% of attributed K-brand slot-days over 10 Sep – 29 Sep, /);
   });
 
   it("words a share taken on fewer days than the span as what it is — never 'the last 30 days'", () => {
@@ -127,7 +143,7 @@ describe("R2.1 On Amazon · last 30 days", () => {
     expect(lane.span.full).toBe(true);
     expect(lane.days).toBe(28);
     const text = companyShelfText("APR Corp", "brand", { ...read, lanes: [lane] }).text!;
-    expect(text).toMatch(/^On Amazon US · Beauty, APR Corp held \d+% of attributed K-brand slots on the 28 days read in the last 30, /);
+    expect(text).toMatch(/^On Amazon US · Beauty, APR Corp held \d+% of attributed K-brand slot-days on the 28 days read in the last 30, /);
     expect(text).not.toMatch(/over the last 30 days/);
     // A shorter lane with a gap: its own span, and the days read inside it.
     const shortGappy = companyShelf(
@@ -135,7 +151,7 @@ describe("R2.1 On Amazon · last 30 days", () => {
       { companyId: "apr", ticker: "278470.KS" },
     );
     const sl = shortGappy.lanes.find((l) => l.market === "US")!;
-    expect(companyShelfText("APR Corp", "brand", { ...shortGappy, lanes: [sl] }).text).toMatch(/slots on the 19 days read from 10 Sep to 29 Sep, /);
+    expect(companyShelfText("APR Corp", "brand", { ...shortGappy, lanes: [sl] }).text).toMatch(/slot-days on the 19 days read from 10 Sep to 29 Sep, /);
   });
 
   it("carries Amorepacific's standing note on the Holdings brands", () => {
@@ -262,7 +278,7 @@ describe("R2.3 Who holds the K-beauty shelf", () => {
     expect(laneConcentrationText(lanes[0]).text).toBe(
       // 23–29 Sep: APR 15 slots (MC1 7, MC2 6, AG1 2) of 36 K slots; on 29 Sep AN1, MC1, CX1 and EQ1, all there since 1 Aug.
       // "At least 30 days" is a floor the Reference states once — no censoring clause on the face.
-      "On Amazon US · Beauty, at least 4 K-brands from at least 4 owners charted on the median read day of the 7 days to 29 Sep; APR Corp held the most K-brand slots, 2.1 of 5.1 a day (42%). 4 of 4 listings on the latest ladder first charted 30 or more days earlier.",
+      "On Amazon US · Beauty, ≥4 K-brands from ≥4 owners charted on the median read day of the 7 days to 29 Sep; APR Corp held the most K-brand slots, ≥2.1 of ≥5.1 a day (42%). All ≥4 K-brand listings on the latest read were first seen 30 or more days earlier.",
     );
     expect(lanes[1].state).toBe("held");
     expect(laneConcentrationText(lanes[0]).limit).toBe(SHELF_CONCENTRATION_LIMIT);

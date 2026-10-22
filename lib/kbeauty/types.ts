@@ -199,7 +199,7 @@ export interface ParentLink {
 }
 
 /**
- * How much of this company's business the Amazon shelf can see — DECLARED by a
+ * How much of this company's business runs through Amazon — DECLARED by a
  * human, never inferred from a slot count.
  *
  * Absence on the ladder is otherwise ambiguous: a company with no slots may be
@@ -258,7 +258,7 @@ export interface Company {
   tier1?: boolean;
   /** The company this one's results roll into, when it has one. */
   parent?: ParentLink;
-  /** How much of this company the Amazon shelf can see. Declared, not inferred;
+  /** How much of this company's business runs through Amazon. Declared, not inferred;
    *  `unassessed` is the honest default for a name nobody has judged yet. */
   channelMateriality?: ChannelMateriality;
   /** Why that materiality was assigned — the sentence a reader needs to trust

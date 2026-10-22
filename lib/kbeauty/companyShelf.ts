@@ -1,3 +1,4 @@
+import { floorChange } from "./amazonTerms";
 import { BARE_TOLERANCE, DEPTH, DURABLE_RESIDENCY, TOP_BAND, TRANSIENT_RESIDENCY, spansTurnover, type ShelfHistory, type TurnoverLabel } from "./history";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKETS } from "./marketplaces";
@@ -113,6 +114,8 @@ export interface LaneRead {
   change: LaneChange;
   /** The market-wide turnovers the change's label names, from the start of the 30 days before to the end of the window (history.ts `spansTurnover`): the change is labelled, never adjusted. */
   turnovers: TurnoverLabel;
+  /** The turnovers the 30-day LEVEL's own window spans or follows: the share is labelled as well as its change (framing point 4). */
+  levelTurnovers: TurnoverLabel;
   listings: number;
   durable: number;
   transient: number;
@@ -241,7 +244,7 @@ function lane(h: ShelfHistory, market: string, ticker: string, windowDays: numbe
   }
   const lag = h.window.last ? dayDiff(newest, h.window.last) : 0;
   if (lag >= SHELF_STALE_DAYS) {
-    cautions.push({ kind: "stale", label: "stale", title: `The newest read for this lane is ${dayMonthLabel(newest)}, ${lag} days behind the ladder's newest day.` });
+    cautions.push({ kind: "stale", label: "stale", title: `The newest read for this lane is ${dayMonthLabel(newest)}, ${lag} days behind the list's newest day.` });
   }
 
   const share = kSlotDays > 0 ? slotDays / kSlotDays : null;
@@ -261,11 +264,12 @@ function lane(h: ShelfHistory, market: string, ticker: string, windowDays: numbe
   } else if (days < MIN_HISTORY_DAYS || pri.length < MIN_HISTORY_DAYS) {
     change = withheld("thin", `${pri.length} and ${days} days read in the two windows (at least ${MIN_HISTORY_DAYS} needed)`, true);
   } else if (brk) {
-    change = withheld("break", brk.kind === "reshuffle" ? `the ladder was reshuffled on ${dayMonthLabel(brk.date)}` : `turnover is unobservable across a gap before ${dayMonthLabel(brk.date)}`, true);
+    change = withheld("break", brk.kind === "reshuffle" ? `the list was reshuffled on ${dayMonthLabel(brk.date)}` : `turnover is unobservable across a gap before ${dayMonthLabel(brk.date)}`, true);
   } else if (Math.abs(meanBare(win) - meanBare(pri)) >= BARE_TOLERANCE) {
-    change = withheld("bare", `bare slots ${meanBare(pri).toFixed(1)} → ${meanBare(win).toFixed(1)} a day, so the floor moved on its own`, true);
+    change = withheld("bare", `untitled slots ${meanBare(pri).toFixed(1)} → ${meanBare(win).toFixed(1)} a day, so the floor moved on its own`, true);
   } else {
-    const delta = meanSlots! - prior.meanSlots!;
+    // The difference of the two levels as printed (amazonTerms.floorChange): "≥0.05" beside "+0.05", never "+0.1".
+    const delta = floorChange(meanSlots!, prior.meanSlots!);
     change = {
       delta,
       sharePp: share != null && prior.share != null ? (share - prior.share) * 100 : null,
@@ -294,6 +298,7 @@ function lane(h: ShelfHistory, market: string, ticker: string, windowDays: numbe
     prior: change.why === "not_collected" ? null : prior,
     change,
     turnovers: spansTurnover([{ from, to: newest }, { from: priorFrom, to: priorTo }], h.marketEvents, market),
+    levelTurnovers: spansTurnover([{ from, to: newest }], h.marketEvents, market),
     listings: listings.length,
     durable: listings.filter((x) => x.residency >= DURABLE_RESIDENCY && x.m.ranks[last] != null).length,
     transient: listings.filter((x) => x.residency <= TRANSIENT_RESIDENCY).length,

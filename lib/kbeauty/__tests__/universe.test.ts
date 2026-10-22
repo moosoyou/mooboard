@@ -985,6 +985,80 @@ describe("channel materiality is declared, never inferred", () => {
     expect(brandNotes).toBeGreaterThan(20);
   });
 
+  it("a note never reads a slot as demand or sales (the agreed Amazon framing, 21 Oct 2026)", () => {
+    // Cosmax's note called a customer's slots "a demand read", Genic's a Biodance slot "demand for its owner": a slot is a
+    // place in Amazon's ranking, never demand, sales or market share.
+    // "A real read" (Dongkook), "slots read … the business" (Amorepacific, LG H&H), "its read is indirect" (Amorepacific Holdings)
+    // and "a customer's shelf move" (four ODMs) framed a slot as a reading of the business or a customer's revenue; "its Amazon
+    // slots show one channel of the business" (Amorepacific, LG H&H, round 1's swap for "read") said the same with another verb.
+    const SALES_READ = /\bdemand\b|\bbest[- ]selling\b|\bsells? most\b|\bmarket share\b|\bsales growth\b|\breal read\b|\bshelf move\b|\bslots read\b|\bslots show\b|\bits read\b|\bread is\b/i;
+    for (const c of KBEAUTY_COMPANIES) {
+      if (c.channelNote) expect(c.channelNote, c.nameEn).not.toMatch(SALES_READ);
+      for (const b of c.brands) if (b.note) expect(b.note, `${c.nameEn} · ${b.brand}`).not.toMatch(SALES_READ);
+    }
+    expect(KBEAUTY_COMPANIES.find((c) => c.id === "cosmax")!.channelNote).toBe(
+      "An ODM earns manufacturing margin on its customers' products. A customer's Amazon slots are places in Amazon's ranking, not sales, and never revenue for this ticker.",
+    );
+    for (const c of KBEAUTY_COMPANIES.filter((x) => x.tier === "odm_oem")) expect(c.channelNote, c.nameEn).toMatch(/places? in Amazon's ranking[^.]*not sales/);
+    // The channel is a part of the business; the slots are places in a ranking — said of each, never "its slots show" a part of it.
+    expect(KBEAUTY_COMPANIES.find((c) => c.id === "amorepacific")!.channelNote).toContain(
+      "through channels this shelf cannot see. Amazon is one channel of the business; its slots there are places in Amazon's ranking, not sales.",
+    );
+    expect(KBEAUTY_COMPANIES.find((c) => c.id === "lg-hnh")!.channelNote).toContain(
+      "duty-free included. Amazon is a small part of the business, and its slots there are places in Amazon's ranking, not sales.",
+    );
+    // The notes speak of the channel, never of the board's slots as a lens on a ticker ("the wrong lens for this ticker" implied a right one elsewhere).
+    for (const c of KBEAUTY_COMPANIES) if (c.channelNote) expect(c.channelNote, c.nameEn).not.toMatch(/wrong lens|shelf weighs/);
+    expect(KBEAUTY_COMPANIES.find((c) => c.id === "pfd")!.channelNote).toBe(
+      "A small company whose main brand, Mizon, sells abroad with Amazon among its shelves, so Amazon matters more to it than to a large group.",
+    );
+  });
+
+  it("CJ Olive Young's note no longer says the shelf cannot see it: its house brand BIOHEAL BOH is attributed (2026-10-21)", () => {
+    const cj = KBEAUTY_COMPANIES.find((c) => c.id === "cj-olive-young")!;
+    expect(cj.brands.some((b) => b.brand === "BIOHEAL BOH")).toBe(true);
+    expect(cj.channelMateriality).toBe("not_applicable");
+    expect(cj.channelNote).toBe(
+      "Korea's dominant beauty retailer and the channel most private brands on this board sell through. Its business runs mainly through its own stores and online mall. Amazon is judged not to be a channel the retailer relies on, though its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the retail tier is not left empty.",
+    );
+    // Its last sentence says why the row is here, with no "that" left pointing back at the slots.
+    expect(cj.channelNote).not.toMatch(/say that out loud/);
+    // The note agrees with the declared label ('not this channel'), never with 'shelf minor' ("a small side"), and words it as a judgement;
+    // "a declared judgement" itself is said beside every note (the profile, the chip), so the note no longer repeats it.
+    // "Judged not to be", as the label's own title words it ("judged not a channel"): "not judged" read as no judgement made, under
+    // "a declared judgement". The house brands' slots follow "though", a concession: after a colon they read as the reason.
+    expect(cj.channelNote).toContain("Amazon is judged not to be a channel the retailer relies on, though its house brands can hold Amazon slots");
+    expect(cj.channelNote).not.toMatch(/not judged|relies on:/);
+    expect(cj.channelNote).not.toMatch(/does not meaningfully sell/);
+    expect(cj.channelNote).not.toMatch(/small side|small part/);
+    expect(cj.channelNote).not.toMatch(/cannot see/);
+    // "Mainly": its house brands also sell through third-party marketplaces (BIOHEAL BOH's official Qoo10 store; Amazon.co.jp B0D82F2CXR).
+    expect(cj.channelNote).not.toMatch(/Its business is its own stores/);
+    // "Small" is said of Amazon as a channel, never of the slots: a place in a ranking is not a part of the business.
+    expect(cj.channelNote).not.toMatch(/those are places/);
+  });
+
+  it("Amorepacific Holdings' note says how its brands reach Amazon, never that its slots are a read of it, nor 'indirect' beside its DIRECT chip", () => {
+    const h = KBEAUTY_COMPANIES.find((c) => c.id === "amorepacific-holdings")!;
+    expect(h.channelMateriality).toBe("minor");
+    // The reason for "minor" first, worded as a judgement; the counting rule after it, a sentence of its own, so the
+    // "a declared judgement" marker beside the note no longer sits on the rule alone.
+    expect(h.channelNote).toBe(
+      "A holding company: most of its revenue is that of Amorepacific Corp, the operating company it consolidates, and Amazon is judged a minor channel for that business, about half of whose revenue is booked in Korea. Its own brands here, such as Innisfree, sit in subsidiaries it consolidates, so their slots count for\u00a0002790.KS.",
+    );
+    // The same reason as the opco's own note gives for its "shelf minor".
+    const opco = KBEAUTY_COMPANIES.find((c) => c.id === "amorepacific")!;
+    expect(opco.channelMateriality).toBe("minor");
+    expect(opco.channelNote).toContain("About half of its revenue is booked in Korea");
+    expect(h.channelNote).not.toMatch(/indirect/);
+    // Credited as the scorecard credits them (DIRECT · listed, consolidated) and as the presence line under the note says ("Its own brands only"):
+    // never "not the holding company's own". The opco's brands are named by that presence line, so the note does not repeat it.
+    expect(h.channelNote).not.toMatch(/not the holding company's own|those subsidiaries'|090430/);
+    // The board credits each company with its own brands: Innisfree is Holdings', and the opco is a consolidated child of it.
+    expect(h.brands.some((b) => b.brand === "Innisfree" && b.consolidated)).toBe(true);
+    expect(KBEAUTY_COMPANIES.find((c) => c.ticker === "090430.KS")!.parent).toMatchObject({ companyId: "amorepacific-holdings", consolidated: true });
+  });
+
   it("a channel note naming a brand whose link to the company is reported, not disclosed, says so", () => {
     // Genic's note said "any Biodance slot is Genic's customer's demand" — as fact — beside a map that marks the link
     // (Beauty Selection's readThrough to Genic, disclosed: false) "reported, not disclosed".
@@ -996,7 +1070,7 @@ describe("channel materiality is declared, never inferred", () => {
         if (named.length) expect(target!.channelNote, `${target!.nameEn} · ${owner.nameEn}`).toMatch(/reported, not disclosed/);
       }
     expect(KBEAUTY_COMPANIES.find((c) => c.id === "genic")!.channelNote).toBe(
-      "ODM — Genic is reported, not disclosed, to make Biodance masks; a Biodance slot would be demand for its owner, Beauty Selection, not Genic's revenue.",
+      "ODM — Genic is reported, not disclosed, to make Biodance masks; a Biodance slot is a place in Amazon's ranking held by its owner, Beauty Selection: not sales, and not Genic's revenue.",
     );
   });
 

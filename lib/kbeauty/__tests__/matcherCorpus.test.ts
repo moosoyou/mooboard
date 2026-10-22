@@ -82,6 +82,19 @@ const AFTER: Record<string, number> = {
  */
 const HEAD_MINUS_AFTER: Record<string, number> = { "goodai-global DE": 4 };
 
+/**
+ * The 2026-10-21 pass (BIOHEAL BOH's Japanese name, バイオヒールボ) moves
+ * nothing here, and the corpus stays the 2026-10-07 export it says it is:
+ * Amazon.co.jp B0D82F2CXR, titled by the brand in katakana only, was first
+ * banked with a title on 2026-10-15 (kb_asin_obs: JP Beauty 15, 20 and 21 Oct,
+ * Facial skin care 21 Oct), so its slots to 7 Oct were untitled on the export.
+ * The board counts them today only because it hydrates earlier untitled slots
+ * from kb_asin retroactively. The gain is pinned on the real banked title in
+ * attribution.test.ts ("BIOHEAL BOH's Japanese name"); checked over every
+ * banked title (1,973 kb_asin, 149 earlier kb_asin_obs versions): 1 gained,
+ * 0 lost, 0 moved to another owner.
+ */
+
 describe(`banked attributions (corpus exported ${CORPUS_EXPORTED_ON})`, () => {
   it("credits each owner on each marketplace exactly the pinned slot-days", () => {
     expect(ownerTable()).toEqual(AFTER);
@@ -99,6 +112,11 @@ describe(`banked attributions (corpus exported ${CORPUS_EXPORTED_ON})`, () => {
     const total = Object.values(AFTER).reduce((a, b) => a + b, 0);
     expect(total).toBe(8063);
     expect(total + Object.values(HEAD_MINUS_AFTER).reduce((a, b) => a + b, 0)).toBe(8067);
+  });
+
+  it("holds no BIOHEAL BOH title: its listing was first titled after the export, so the 2026-10-21 key moves nothing here", () => {
+    expect(MATCHER_CORPUS.some(([, asin]) => asin === "B0D82F2CXR")).toBe(false);
+    expect(MATCHER_CORPUS.filter(([m, , , , t]) => attributeTitle(t, ALIASES, m)?.brand === "BIOHEAL BOH")).toEqual([]);
   });
 
   it("banks no Physiogel listing yet, so its territory moves nothing today", () => {

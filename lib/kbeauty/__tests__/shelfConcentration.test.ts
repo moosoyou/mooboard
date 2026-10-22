@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS } from "../history";
 import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN, dayCounts, laneConcentration, shelfConcentration } from "../shelfConcentration";
 import { concentrationChangeTone, laneConcentrationText, ownerTone } from "../signalsText";
+import { floorChange } from "../amazonTerms";
 import { L, ledgerOf, type Place } from "./shelfFixtures";
 
 /**
@@ -115,7 +116,7 @@ describe("a tie at the top", () => {
     expect(l.tiedWith).toEqual([{ id: "apr", name: "APR Corp" }]);
     expect(l.change.previousTop).toBeUndefined();
     expect(l.change.delta).toBe(0);
-    expect(laneConcentrationText(l).text).toMatch(/; The Founders and APR Corp tied for the most K-brand slots, 2\.0 of 6\.0 a day each \(33% each\)\./);
+    expect(laneConcentrationText(l).text).toMatch(/; The Founders and APR Corp tied for the most K-brand slots, ≥2\.0 of ≥6\.0 a day each \(33% each\)\./);
   });
 });
 
@@ -144,7 +145,9 @@ describe("the 7-vs-7 change", () => {
   it("compares the top owner with its own prior 7 days", () => {
     const l = laneConcentration(H, "US");
     expect(l.prior!.slots).toBe(14);
-    expect(l.change.delta).toBeCloseTo(19 / 7 - 2, 12);
+    // The difference of the two levels as printed (amazonTerms.floorChange): "≥2.7" against "≥2.0" is 0.7, not the raw 0.714.
+    expect(l.change.delta).toBe(0.7);
+    expect(l.change.delta).toBe(floorChange(19 / 7, 2));
     expect(l.change.direction).toBe("flat");
     expect(concentrationChangeTone(l)).toBe("flat");
   });
@@ -205,8 +208,8 @@ describe("the 7-vs-7 change", () => {
   });
 });
 
-describe(`charted ≥${INCUMBENCY_DAYS} days`, () => {
-  it("counts the latest ladder's listings first charted 30 or more days earlier, censored ones flagged", () => {
+describe(`first seen ≥${INCUMBENCY_DAYS} days ago`, () => {
+  it("counts the latest ladder's listings first seen 30 or more days earlier, censored ones flagged", () => {
     const l = laneConcentration(H, "US");
     expect(l.incumbency).toEqual({ state: "ok", charted: 5, of: 6, censored: 5, since: FROM });
   });

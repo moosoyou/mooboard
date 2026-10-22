@@ -4,7 +4,8 @@ import { IMPORT_AMAZON_STORES } from "./importRules";
 import type { ImportReporter } from "./importSource";
 import { MARKET_LABEL } from "./marketplaces";
 import { MARKET_NAME, SHELF_LOOKBACK_DAYS, SHELF_STALE_DAYS, SHELF_WINDOW_DAYS, shelfDirection, type Direction, type ShelfMarketRead } from "./overview";
-import { slots } from "./overviewText";
+import { slotChange } from "./overviewText";
+import { SLOT_CHANGE_CAVEAT, atLeast } from "./amazonTerms";
 import { dayMonthLabel } from "./tradePeriods";
 
 /**
@@ -51,6 +52,14 @@ export { IMPORT_AMAZON_STORES };
  * or more of its 30) are not this row's, and the Reference names it bare.
  */
 export const AMAZON_ROW_LABEL = "Amazon top 100 · K-brands, wherever made (the board's own daily read)";
+
+/**
+ * The page's own words on the Amazon rows (framing points 1–2), in the lede
+ * where every block's import shares are introduced: a page about shares is
+ * where a slot is likeliest to be read as one, and a coloured slot change as
+ * demand behind Korea's import share.
+ */
+export const AMAZON_ROWS_NOTE = `The Amazon rows count K-brands, wherever made. A slot there is a listing in Amazon's ranking, not units, revenue or market share. ${SLOT_CHANGE_CAVEAT}`;
 
 export interface AmazonLine {
   market: string;
@@ -116,7 +125,8 @@ export function amazonLines(reporter: ImportReporter, markets: readonly ShelfMar
  */
 export function amazonLevelParts(l: AmazonLine): { lead: string; mean: string; when: string; read: string | null } {
   return {
-    lead: `${l.store}, Beauty top 100: ${l.floor ? "≥" : ""}${l.k.toFixed(1)} K-brand slots a day`,
+    // Always a floor (≥): untitled slots, brands outside the map and matcher misses are never counted (amazonTerms).
+    lead: `${l.store}, Beauty top 100: ${atLeast(l.k, 1)} K-brand slots a day`,
     mean: `${SHELF_WINDOW_DAYS}-day mean`,
     when: daySpan(l.window),
     read: l.days < SHELF_WINDOW_DAYS ? `${l.days} of ${SHELF_WINDOW_DAYS} days read` : null,
@@ -131,7 +141,7 @@ export function amazonLevel(l: AmazonLine): string {
 
 /** The change clause after the level: the figure ("+2.1", the Overview's form) and its words; null when left out. */
 export function amazonChange(l: AmazonLine): { value: string; words: string } | null {
-  return l.delta == null ? null : { value: slots(l.delta), words: `vs ${SHELF_LOOKBACK_DAYS} days earlier` };
+  return l.delta == null ? null : { value: slotChange(l.delta), words: `vs ${SHELF_LOOKBACK_DAYS} days earlier` };
 }
 
 /** The readings the turnover sentence names: each change by the Overview's own name for it, each level by its measure. */
@@ -142,7 +152,7 @@ export const AMAZON_LEVEL_SUBJECT: TurnoverSubject = [`the ${SHELF_WINDOW_DAYS}-
  * The row's one turnover sentence, under its lines: the changes first, by
  * their own label, then the levels, by theirs (historyText.turnoverText) —
  * "The 30-day change in Germany spans the market-wide turnover of 8 Oct; the
- * 7-day means include days within 5 weeks after that of 8 Oct." A store is
+ * 7-day means include days within 5 weeks after the 8 Oct turnover." A store is
  * named wherever its reading is not labelled as every line's is, so a change
  * shown on one line of three names its store. Null when nothing is labelled.
  */
@@ -157,7 +167,10 @@ export function amazonTurnoverSentence(lines: readonly AmazonLine[]): string | n
     lines.length,
     AMAZON_LEVEL_SUBJECT,
   );
-  // The second clause points back to the first's term, as turnoverText's own later clauses do ("that of 8 Oct").
-  const t = change && level ? `${change}; ${level.replace(/the market-wide turnover(s?) of/, (_, s: string) => (s ? "those of" : "that of"))}` : (change ?? level);
+  // The second clause names the turnover by its date, as turnoverText's own later clauses do ("the 8 Oct turnover"): the term is the first clause's.
+  const t =
+    change && level
+      ? `${change}; ${level.replace(/the market-wide (turnovers?) of ((?:\d{1,2} [A-Z][a-z]{2}(?:, | and )?)+)/, (_, word: string, dates: string) => `the ${dates} ${word}`)}`
+      : (change ?? level);
   return t && `${t.charAt(0).toUpperCase()}${t.slice(1)}.`;
 }

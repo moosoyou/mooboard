@@ -14,7 +14,7 @@
 
 export const EXPORTS_UNAVAILABLE = "The export series could not be loaded.";
 export const HISTORY_UNAVAILABLE = "The shelf history could not be loaded.";
-export const LADDERS_UNAVAILABLE = "The Amazon ladders could not be loaded.";
+export const LADDERS_UNAVAILABLE = "The Amazon lists could not be loaded.";
 export const CLOSES_UNAVAILABLE = "The daily closes could not be loaded.";
 export const COMPANIES_UNAVAILABLE = "The Companies view is not available right now.";
 export const FX_UNAVAILABLE = "USD/KRW could not be loaded.";

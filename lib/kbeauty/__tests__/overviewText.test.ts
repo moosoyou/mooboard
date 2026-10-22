@@ -184,15 +184,22 @@ describe("formatting", () => {
   });
 
   it("prints a slot change with a true minus and no signed zero", () => {
-    expect(slots(2.44)).toBe("+2.4");
-    expect(slots(-5.62)).toBe("−5.6");
-    expect(slots(-0.04)).toBe("0.0");
+    // A change is the difference of two printed floors (amazonTerms.floorChange): printed exactly, as many decimals as it holds, at least one.
+    expect(slots(2.4)).toBe("+2.4");
+    expect(slots(-5.6)).toBe("−5.6");
     expect(slots(0)).toBe("0.0");
-    // Inside the flat band a change never prints as the band's edge (UK, 8 Oct 2026: 0.976).
-    expect(slots(0.976)).toBe("+0.97");
-    expect(slots(-0.996)).toBe("−0.99");
-    expect(slots(0.94)).toBe("+0.9");
-    expect(slots(1.04)).toBe("+1.0");
+    expect(slots(1)).toBe("+1.0");
+    expect(slots(0.9)).toBe("+0.9");
+    // A floor under 0.1 prints to its first non-zero decimal ("≥0.05"), so a change against it ends there too.
+    expect(slots(0.05)).toBe("+0.05");
+    expect(slots(-0.25)).toBe("−0.25");
+    expect(slots(0.004)).toBe("+0.004");
+    // Floating point's own noise is not a decimal: 64/30 − 85/30 is −0.7.
+    expect(slots(64 / 30 - 85 / 30)).toBe("−0.7");
+    // A figure off every grid of up to three decimals is cut toward zero at one: never more movement than it holds, never the flat band's edge.
+    expect(slots(0.97651)).toBe("+0.9");
+    expect(slots(-0.99651)).toBe("−0.9");
+    expect(slots(0.00049)).toBe("0.0");
   });
 });
 
@@ -259,19 +266,23 @@ describe("the Shelf tile's sentence", () => {
   it("gives the range across markets, then which way each comparable market moved over 30 days — the others unnamed", () => {
     const r = shelfText(six)!;
     expect(r.text).toBe(
-      "Mapped Korean brands held 9 (UK) to 20 (Spain) of the top 100 Beauty ranks on the latest ladders. Over 30 days (7-day means) the count rose in Spain, fell in UK and Germany and moved less than 1 slot in France.",
+      "K-brands held ≥9 (UK) to ≥20 (Spain) of the Amazon Best Sellers Beauty top 100 on each market's latest read (one day's snapshot). Over 30 days (7-day means) the count rose in Spain, fell in the UK and Germany and moved less than 1 slot in France.",
     );
-    expect(r.limit).toBe("A floor (≥): untitled slots (up to 2 on a latest ladder) and brands the map does not know are not counted. Rank orders listings by recent unit sales on one Amazon node; it is not revenue or market share.");
+    expect(r.limit).toBe(
+      "A floor (≥): untitled slots (up to 2 on a latest read), brands outside the board's map and titles the matcher misses are not counted. A rank is Amazon's own relative ranking in one category on one marketplace, recalculated about hourly from sales and read here once a day; slots are listings, not units, revenue or market share. A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",
+    );
+    // The agreed framing (21 Oct 2026): rank, not sales — no unit-sales, velocity or demand reading of a rank.
+    expect(r.limit).not.toMatch(/unit sales|velocity|demand|best-selling|node/i);
   });
 
   it("names every market at a tied end", () => {
     const r = shelfText([shelfRead("US", "US", 9, 1), shelfRead("UK", "UK", 9, 2), shelfRead("DE", "Germany", 12, null)])!;
-    expect(r.text).toBe("Mapped Korean brands held 9 (US and UK) to 12 (Germany) of the top 100 Beauty ranks on the latest ladders. Over 30 days (7-day means) the count rose in US and UK.");
+    expect(r.text).toBe("K-brands held ≥9 (US and UK) to ≥12 (Germany) of the Amazon Best Sellers Beauty top 100 on each market's latest read (one day's snapshot). Over 30 days (7-day means) the count rose in the US and the UK.");
   });
 
   it("handles one market, equal markets, no comparable change and no market read", () => {
-    expect(shelfText([shelfRead("US", "US", 15, 3)])!.text).toBe("Mapped Korean brands held 15 of the top 100 Beauty ranks in US on the latest ladder. Over 30 days (7-day means) the count rose in US.");
-    expect(shelfText([shelfRead("US", "US", 15, null), shelfRead("UK", "UK", 15, null)])!.text).toBe("Mapped Korean brands held 15 of the top 100 Beauty ranks in each of 2 marketplaces on the latest ladders.");
+    expect(shelfText([shelfRead("US", "US", 15, 3)])!.text).toBe("K-brands held ≥15 of the Amazon Best Sellers Beauty top 100 in the US on the latest read (one day's snapshot). Over 30 days (7-day means) the count rose in the US.");
+    expect(shelfText([shelfRead("US", "US", 15, null), shelfRead("UK", "UK", 15, null)])!.text).toBe("K-brands held ≥15 of the Amazon Best Sellers Beauty top 100 in each of 2 marketplaces on each one's latest read (one day's snapshot).");
     expect(shelfText([shelfRead("US", "US", null, null)])).toBeNull();
   });
 
@@ -286,8 +297,13 @@ describe("the Shelf tile's sentence", () => {
     expect(BARE_TOLERANCE).toBe(2.5);
     expect(SHELF_RULE).toContain(`Shown where each window has at least ${WINDOW_OK_DAYS} days read`);
     expect(SHELF_RULE).toContain(`differ by less than ${BARE_TOLERANCE}`);
-    // The gate in the Reference's own words (aboutData's Amazon limit), not a second phrasing of it.
-    expect(SHELF_RULE).toContain(`the ladder was not reshuffled between them, and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`);
+    // The gate in the Reference's own words (aboutData's reshuffle: "in one or two markets alone, or in Japan"), not a second
+    // phrasing of it: a turnover in two Western markets is a reshuffle in each and blanks the change; three or more is the
+    // market-wide turnover, labelled. "In one market alone" read as if two were market-wide.
+    expect(SHELF_RULE).toContain(
+      `the list was not reshuffled between them (more than 25% of its listings turned over in one or two markets alone, or in Japan; a market-wide turnover is labelled, never excluded), and the two windows' mean untitled slots a day differ by less than ${BARE_TOLERANCE}.`,
+    );
+    expect(SHELF_RULE).not.toMatch(/in one market alone/);
     expect(SHELF_RULE).not.toMatch(/withheld|amber/i);
   });
 });
@@ -297,25 +313,30 @@ describe("the Shelf tile's sentence", () => {
 describe("the Brands tile's sentence", () => {
   it("names who moved most between the header pair's dates, who entered and the largest climb", () => {
     const r = brandsText(brands())!;
-    expect(r.text).toBe("medicube moved most between 30 Sep and 1 Oct: +1 SKU · 2 climbing · 1 falling across 2 markets. New or returning SKUs: Biodance (2). Largest single climb: medicube, up 55 ranks.");
-    expect(r.limit).toContain('"Moved most" is the Shelf lede\'s order — rank moves plus 12 per SKU in or out — a sort, not a score.');
-    expect(r.limit).toContain("the markets captured on both days of the pair");
+    expect(r.text).toBe("medicube moved most between 30 Sep and 1 Oct: +1 listing · 2 climbing · 1 falling across 2 markets. New or returning listings: Biodance (2). Largest single climb: medicube, up 55 ranks.");
+    // A dash never begins a line: each is held to the word before it (at 390 "— rank moves" began one).
+    expect(r.limit).toContain('"Moved most" is the Shelf lede\'s order\u00a0— rank moves plus 12 per listing in or out\u00a0— a sort, not a score.');
+    expect(r.limit).not.toMatch(/ —/);
+    expect(r.limit).toContain("a climb can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.");
+    expect(r.limit).toContain("the markets read on both days of the pair");
+    // Its counts are K counts: floors, as every other Amazon tile says (framing point 5).
+    expect(r.limit.endsWith("Counts are floors: untitled slots, brands outside the board's map and titles the matcher misses are not counted.")).toBe(true);
   });
 
   it("lists at most three entrants and counts the rest", () => {
     const e = ["A", "B", "C", "D", "E"].map((b) => ({ brand: b, entries: 1, markets: ["US"] }));
-    expect(brandsText(brands({ entrants: e }))!.text).toContain("New or returning SKUs: A (1), B (1), C (1) and 2 more brands.");
+    expect(brandsText(brands({ entrants: e }))!.text).toContain("New or returning listings: A (1), B (1), C (1) and 2 more brands.");
     expect(brandsText(brands({ entrants: e.slice(0, 4) }))!.text).toContain("C (1) and 1 more brand.");
   });
 
   it("says when no brand added a SKU and there was no climb", () => {
     const r = brandsText(brands({ entrants: [], climb: { brand: "Anua", ranks: 1 } }))!;
-    expect(r.text).toContain(" No mapped brand added a SKU. Largest single climb: Anua, up 1 rank.");
+    expect(r.text).toContain(" No K-brand added a listing. Largest single climb: Anua, up 1 rank.");
     expect(brandsText(brands({ climb: null }))!.text).not.toContain("Largest single climb");
   });
 
   it("keeps a quiet day quiet, and has no sentence without a pair", () => {
-    expect(brandsText(brands({ lede: null }))!.text).toBe("No mapped brand moved between 30 Sep and 1 Oct.");
+    expect(brandsText(brands({ lede: null }))!.text).toBe("No K-brand moved between 30 Sep and 1 Oct.");
     expect(brandsText(brands({ baseline: true, lede: null }))).toBeNull();
   });
 
@@ -405,7 +426,7 @@ describe("the exports-and-shelf rows' words", () => {
     ({
       def: { key: "US", label: "United States", region: "US", amazon: ["US"] },
       exports: { key: "US", pct: 0.49, why: null, period: "2026-08", direction: "up" },
-      shelf: [cell("US", "US", -1.26, "2026-10-09")],
+      shelf: [cell("US", "US", -1.3, "2026-10-09")],
       ...over,
     }) as CrossRow;
 
@@ -416,28 +437,33 @@ describe("the exports-and-shelf rows' words", () => {
   });
 
   it("states an Amazon fact with its own 7 days", () => {
-    expect(crossShelfFacts(row({}))).toEqual([{ label: "Amazon US K-brand slots, 7 days to 9 Oct vs 30 days earlier", values: [{ market: "US", name: null, value: "−1.3", direction: "down" }] }]);
+    expect(crossShelfFacts(row({}))).toEqual([{ label: "Amazon US K-brand slots a day, 7-day mean to 9 Oct vs 30 days earlier", values: [{ market: "US", name: null, value: "−1.3", direction: "down" }] }]);
   });
 
   it("names each market of a several-market row, and splits it where the markets' days differ", () => {
     const eu = row({
       def: { key: "EU27", label: "EU-27", region: "EU27", amazon: ["DE", "FR", "ES"] },
-      shelf: [cell("DE", "Germany", 1.1, "2026-10-08"), cell("FR", "France", 0.73, "2026-10-08"), cell("ES", "Spain", 0.51, "2026-10-09")],
+      // Deltas as the board computes them: differences of printed floors, on their one-decimal grid (amazonTerms.floorChange).
+      shelf: [cell("DE", "Germany", 1.1, "2026-10-08"), cell("FR", "France", 0.7, "2026-10-08"), cell("ES", "Spain", 0.5, "2026-10-09")],
     });
     expect(crossShelfFacts(eu)).toEqual([
       {
-        label: "Amazon K-brand slots, 7 days to 8 Oct vs 30 days earlier",
+        label: "Amazon K-brand slots a day, 7-day mean to 8 Oct vs 30 days earlier",
         values: [
           { market: "DE", name: "Germany", value: "+1.1", direction: "up" },
-          { market: "FR", name: "France", value: "+0.7", direction: "flat" },
+          { market: "FR", name: "France", value: "flat (+0.7)", direction: "flat" },
         ],
       },
-      { label: "Amazon K-brand slots, 7 days to 9 Oct vs 30 days earlier", values: [{ market: "ES", name: "Spain", value: "+0.5", direction: "flat" }] },
+      { label: "Amazon K-brand slots a day, 7-day mean to 9 Oct vs 30 days earlier", values: [{ market: "ES", name: "Spain", value: "flat (+0.5)", direction: "flat" }] },
     ]);
   });
 
   it("says what the two facts are, and joins them with no verdict", () => {
     expect(EXPORTS_SHELF_LEDE).toContain("neither is read against the other");
+    // Why neither is sales: shipments, and listings in a ranking; why a change does not show K-brands sold more: other listings can slow.
+    expect(EXPORTS_SHELF_LEDE).toContain(
+      "exports are shipments and slots are listings in Amazon's ranking, so neither is K-brand sales. A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",
+    );
     for (const t of [EXPORTS_SHELF_LEDE, ...crossShelfFacts(row({})).map((f) => f.label), crossExportsFact(row({})).label]) {
       expect(t).not.toMatch(/\bagree|diverge|mixed|confirm|consistent|link\b/i);
     }
@@ -495,18 +521,18 @@ describe("what changed since you last looked", () => {
       expect(shelfChangeLines(null, SINCE)).toEqual([]);
       // 30 Sep 00:56 KST: the 30 Sep capture (07:00) is new. Germany has one of the two, Japan none: the
       // largest count is not every market's, so it reads "up to" — never "2" as if every market had two.
-      expect(shelfChangeLines(h, SINCE)).toEqual([{ source: "shelf", text: "Amazon: up to 2 new daily captures through 1 Oct." }]);
-      expect(shelfChangeLines(h, "2026-09-30T23:30:00Z")).toEqual([{ source: "shelf", text: "Amazon: no new daily capture (latest 1 Oct)." }]);
+      expect(shelfChangeLines(h, SINCE)).toEqual([{ source: "shelf", text: "Amazon: up to 2 new daily reads through 1 Oct." }]);
+      expect(shelfChangeLines(h, "2026-09-30T23:30:00Z")).toEqual([{ source: "shelf", text: "Amazon: no new daily read (latest 1 Oct)." }]);
       const all = ledger("2026-09-25", "2026-10-01", { US: { days: days("2026-09-25", "2026-10-01", () => 1) } });
-      expect(shelfChangeLines(all, "2026-09-30T00:00:00Z")[0].text).toBe("Amazon: 1 new daily capture through 1 Oct.");
+      expect(shelfChangeLines(all, "2026-09-30T00:00:00Z")[0].text).toBe("Amazon: 1 new daily read through 1 Oct.");
     });
 
     it("repeats the latest pair's lede only when the pair is newer than the last look", () => {
       expect(brandsChangeLines(null, SINCE)).toEqual([]);
       expect(brandsChangeLines(brands({ baseline: true }), SINCE)).toEqual([]);
       expect(brandsChangeLines(brands(), "2026-10-01T00:00:00Z")).toEqual([]);
-      expect(brandsChangeLines(brands(), SINCE)).toEqual([{ source: "brands", text: "Latest pair (30 Sep → 1 Oct): medicube moved most — +1 SKU · 2 climbing · 1 falling across 2 markets." }]);
-      expect(brandsChangeLines(brands({ lede: null }), SINCE)).toEqual([{ source: "brands", text: "Latest pair (30 Sep → 1 Oct): no mapped brand moved." }]);
+      expect(brandsChangeLines(brands(), SINCE)).toEqual([{ source: "brands", text: "Latest pair (30 Sep → 1 Oct): medicube moved most — +1 listing · 2 climbing · 1 falling across 2 markets." }]);
+      expect(brandsChangeLines(brands({ lede: null }), SINCE)).toEqual([{ source: "brands", text: "Latest pair (30 Sep → 1 Oct): no K-brand moved." }]);
     });
   });
 
@@ -747,7 +773,7 @@ describe("Release 2: who holds the most K-brand slots", () => {
     expect(us.change.delta).toBe(0);
     // Seen before the tie (APR one slot), and now: the column showed The Founders alone, now a tie — no "changed" line.
     expect(ownerChangeLines(h, "2026-08-30T00:00:00Z")).toEqual([]);
-    expect(topOwnerClause([us])).toBe("The Founders and APR Corp tie for the most K-brand slots in US (7-day means)");
+    expect(topOwnerClause([us])).toBe("The Founders and APR Corp tie for the most K-brand slots in US (7-day means, reads in the 7 days to 29 Sep)");
   });
 
   it("never names 'Parent not established' as an owner — the map's own bucket, not only the ledger's fallback id", () => {
@@ -767,7 +793,7 @@ describe("Release 2: who holds the most K-brand slots", () => {
     const h = ledgerOf("2026-08-01", "2026-09-29", { US: apr, UK: apr, JP: (d) => (d >= "2026-09-20" && !(d >= "2026-09-23" && d <= "2026-09-26") ? day() : null) });
     const reads = largestOwner(h);
     expect(reads.find((r) => r.market === "JP")!.now).toBeNull();
-    expect(topOwnerClause(reads)).toBe("APR Corp holds the most K-brand slots in each of the 2 markets with a named owner (7-day means)");
+    expect(topOwnerClause(reads)).toBe("APR Corp holds the most K-brand slots in each of the 2 markets with a named owner (7-day means, reads in the 7 days to 29 Sep)");
   });
 
   it("joins the Shelf tile's sentence when the owners are passed, and leaves it unchanged when not", () => {
@@ -781,7 +807,7 @@ describe("Release 2: who holds the most K-brand slots", () => {
     });
     const h = ledgerOf("2026-08-01", "2026-09-29", { US: day, UK: () => ({ place: { 5: L("MC1", "medicube cream") } }) });
     // Last looked 30 Aug 09:00 KST: APR held the most in the US then.
-    expect(ownerChangeLines(h, "2026-08-30T00:00:00Z")).toEqual([{ source: "shelf", text: "US: top K-brand owner changed from APR Corp to The Founders." }]);
+    expect(ownerChangeLines(h, "2026-08-30T00:00:00Z")).toEqual([{ source: "shelf", text: "US: the owner with the most K-brand slots (7-day mean) changed from APR Corp to The Founders." }]);
     expect(ownerChangeLines(h, "2026-09-28T00:00:00Z")).toEqual([]);
     expect(largestOwner(h).find((r) => r.market === "US")!.change.why).toBe("owner_changed");
   });
@@ -792,17 +818,17 @@ describe("Release 2: who holds the most K-brand slots", () => {
       place: d < "2026-09-01" ? { 5: L("MC1", "medicube cream"), 20: L("MC2", "medicube pad"), 3: L("BJ1", "Joseon sunscreen") } : { 5: L("MC1", "medicube cream"), 3: L("BJ1", "Joseon sunscreen"), 9: L("BJ2", "Joseon serum") },
     });
     const h = ledgerOf("2026-08-01", "2026-09-29", { US: day });
-    expect(ownerChangeLines(h, "2026-08-30T00:00:00Z")).toEqual([{ source: "shelf", text: "US: top K-brand owner changed from APR Corp to GOODAI GLOBAL INC." }]);
+    expect(ownerChangeLines(h, "2026-08-30T00:00:00Z")).toEqual([{ source: "shelf", text: "US: the owner with the most K-brand slots (7-day mean) changed from APR Corp to GOODAI GLOBAL INC." }]);
   });
 
   it("ends the line once when the new owner's registered name ends in a full stop", () => {
-    // Live, 3 Oct 2026: "Germany: top K-brand owner changed from APR Corp to GOODAI GLOBAL INC.." — two stops.
+    // Live, 3 Oct 2026: "Germany: the owner with the most K-brand slots (7-day mean) changed from APR Corp to GOODAI GLOBAL INC.." — two stops.
     const day = (d: string): { place: Record<number, Place> } => ({
       place: d < "2026-09-01" ? { 5: L("MC1", "medicube cream"), 20: L("MC2", "medicube pad"), 3: L("AN1", "Anua toner") } : { 5: L("MC1", "medicube cream"), 3: L("AN1", "Anua toner"), 9: L("AN2", "Anua oil") },
     });
     const h = ledgerOf("2026-08-01", "2026-09-29", { US: day });
     const dotted = { ...h, owners: h.owners.map((o) => (o.name === "The Founders" ? { ...o, name: "The Founders Inc." } : o)) };
-    expect(ownerChangeLines(dotted, "2026-08-30T00:00:00Z").map((l) => l.text)).toEqual(["US: top K-brand owner changed from APR Corp to The Founders Inc."]);
+    expect(ownerChangeLines(dotted, "2026-08-30T00:00:00Z").map((l) => l.text)).toEqual(["US: the owner with the most K-brand slots (7-day mean) changed from APR Corp to The Founders Inc."]);
   });
 });
 

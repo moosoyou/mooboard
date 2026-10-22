@@ -46,7 +46,7 @@ describe("the ownership as-of on the K-Beauty panels", () => {
     expect(s).toMatch(/if \(today === null\) return null;/);
     // Every ownership read waits for it: the cell's ticker and rail (an
     // established owner only), and the company lens.
-    expect(s).toMatch(/const \{ ticker \} = known \? exposureOf\(res\) : \{ ticker: undefined \};/);
+    expect(s).toMatch(/const \{ ticker, via \} = known \? exposureOf\(res\) : \{ ticker: undefined, via: undefined \};/);
     expect(s).toMatch(/const owned = known && ownerEstablished\(res\);/);
     expect(s).toMatch(/const rail = owned && res \? railShadow/);
     expect(s).toMatch(/if \(resolved === null\) return \[\];/);

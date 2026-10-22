@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { COMPANY_SHELF_NODES, companyShelf, largestLane, nodeShortLabel, onAmazonLeftOut } from "../companyShelf";
 import { DURABLE_RESIDENCY } from "../history";
 import { L, ledgerOf, type Place } from "./shelfFixtures";
+import { atLeast, floorChange } from "../amazonTerms";
+import { slotChange } from "../overviewText";
 
 /**
  * "On Amazon · last 30 days". The ledgers are real `buildHistory` folds of
@@ -177,9 +179,31 @@ describe("the change against the prior 30 days", () => {
     const us = companyShelf({ beauty: US }, APR).lanes[0];
     // Prior: MC1 30 + MC2 30 + MC0 25 = 85 slot-days over 30 days.
     expect(us.prior!.meanSlots).toBeCloseTo(85 / 30, 12);
-    expect(us.change.delta).toBeCloseTo(64 / 30 - 85 / 30, 12);
+    // The difference of the two levels as printed: "≥2.1" against "≥2.8" is −0.7 (amazonTerms.floorChange).
+    expect(us.change.delta).toBe(floorChange(64 / 30, 85 / 30));
+    expect(us.change.delta).toBe(-0.7);
     expect(us.change.direction).toBe("flat");
     expect(us.change.sharePp).toBeCloseTo((64 / 214 - 85 / 235) * 100, 9);
+  });
+
+  it("prints a level under 0.1 to its first non-zero decimal, and its change as the difference of the printed levels (d'Alba Global, France · Beauty, 21 Oct 2026)", () => {
+    // One medicube slot-day over the 20 days read in the window, none over the 30 before: 0.05 a day, which "≥0.0" hid
+    // and beside which the raw change, rounded half-up, printed "flat (+0.1)" — a rise larger than its level.
+    const day = (d: string, i: number) => {
+      if (i >= 30 && i % 3 === 0) return null;
+      const place: Record<number, Place> = { 3: L("AN1", "Anua toner"), 8: L("CX1", "COSRX snail"), 70: "bare" };
+      if (d === "2026-09-20") place[40] = L("MC1", "medicube cream");
+      return { place };
+    };
+    const l = companyShelf({ beauty: ledgerOf(FROM, TO, { FR: day }) }, APR).lanes[0];
+    expect([l.market, l.state, l.days, l.slotDays]).toEqual(["FR", "shown", 20, 1]);
+    expect(l.meanSlots).toBeCloseTo(0.05, 12);
+    expect(l.prior!.meanSlots).toBe(0);
+    expect(l.change.why).toBeNull();
+    expect(atLeast(l.meanSlots!, 1)).toBe("≥0.05");
+    expect(l.change.delta).toBe(0.05);
+    expect(slotChange(l.change.delta!)).toBe("flat (+0.05)");
+    expect(l.change.direction).toBe("flat");
   });
 
   it("is withheld across a continuity break (a reshuffle)", () => {
@@ -197,7 +221,7 @@ describe("the change against the prior 30 days", () => {
     expect(sale.lanes.map((l) => l.market)).toEqual(["DE", "FR", "ES"]);
     for (const l of sale.lanes) {
       expect(l.change.why, l.market).toBeNull();
-      expect(l.change.delta, l.market).toBeCloseTo(64 / 30 - 85 / 30, 12);
+      expect(l.change.delta, l.market).toBe(-0.7);
     }
     const two = companyShelf({ beauty: ledgerOf(FROM, TO, { DE: turned, FR: turned, ES: usDay }) }, APR);
     expect(two.lanes.map((l) => l.change.why)).toEqual(["break", "break", null]);
@@ -213,7 +237,7 @@ describe("the change against the prior 30 days", () => {
     });
     const c = companyShelf({ beauty: es }, APR).lanes[0].change;
     expect(c.why).toBe("bare");
-    expect(c.detail).toBe("bare slots 1.0 → 6.0 a day, so the floor moved on its own");
+    expect(c.detail).toBe("untitled slots 1.0 → 6.0 a day, so the floor moved on its own");
   });
 
   it("is withheld on a thin window", () => {

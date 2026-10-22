@@ -2,7 +2,7 @@ import { andList, stop, type ConcentrationRows } from "./companiesView";
 import type { CompanyKind } from "./companyDrivers";
 import { COMPANY_SHELF_NODES, largestLane, nodeShortLabel, type CompanyShelfRead, type LaneRead } from "./companyShelf";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
-import { MARKETS } from "./marketplaces";
+import { FLOOR_REASONS, SLOT_CHANGE_CAVEAT, atLeast, floorSentence, partOfFloor } from "./amazonTerms";
 import { INCUMBENCY_DAYS, type LaneConcentration } from "./shelfConcentration";
 import { formatPct, formatPp, formatTonnes, formatUsd } from "./tradeFormat";
 import { markText } from "./tradeNotes";
@@ -70,9 +70,19 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** "Beauty" and "Facial skin care": the ladders On Amazon reads, named — never "the Amazon ladders", as if Japan's Makeup ladder were among them. */
 const SHELF_LADDERS = COMPANY_SHELF_NODES.map(nodeShortLabel);
 
-export const COMPANY_SHELF_LIMIT = `Amazon Best Sellers top-100 ranks on the ${andList(SHELF_LADDERS)} ladders in ${MARKETS.length} markets — a rank, not sales; untitled slots make every count a floor.`;
+/**
+ * On Amazon's floor sentence: it prints slot, listing and brand counts with ≥
+ * ("≥3 listings of ≥2 brands", "≥0.05" a day, "≥4 (1)"), and the company's
+ * top-10 days bare — a floor too: a day its only top-10 listing was untitled or
+ * missed is not counted. The top listing's own days on the list ("on 12 of 20
+ * days read") are its ASIN's, not a floor (amazonTerms.FloorDays).
+ */
+export const COMPANY_SHELF_FLOORS = floorSentence(["slot", "listing", "brand"], { days: ["top-10 days"], reasons: FLOOR_REASONS });
 
-export const NO_OWN_BRANDS = "No brands of its own; the ladder credits brand owners, not their manufacturers or distributors.";
+// Framing points 1, 2 and 5 (amazonTerms), clear of BANNED_WORDS. "The markets shown": a lane under MIN_HISTORY_DAYS (Japan's, for now) is left out of the table.
+export const COMPANY_SHELF_LIMIT = `Ranks in the Amazon Best Sellers top 100 on the ${andList(SHELF_LADDERS)} lists in the markets shown, read once a day — Amazon's own relative ranking; slots are listings, not units, revenue or market share. ${SLOT_CHANGE_CAVEAT} ${COMPANY_SHELF_FLOORS}`;
+
+export const NO_OWN_BRANDS = "No brands of its own; the board credits a listing to its brand's owner, not to its manufacturer or distributor.";
 
 /** Standing, neutral notes per company (Amorepacific's Holdings brands). */
 export const COMPANY_SHELF_NOTES: Record<string, string> = {
@@ -80,18 +90,26 @@ export const COMPANY_SHELF_NOTES: Record<string, string> = {
     "Innisfree and Etude belong to Amorepacific Holdings (002790.KS) and are not counted here, although some of their overseas sales run through Amorepacific's subsidiaries and sit in its revenue lines.",
 };
 
+/**
+ * "≥29 medicube listings", "≥3 listings of ≥2 brands": counts of attributed
+ * listings and brands, so floors (≥), as the lane's table prints them — an
+ * untitled slot or a matcher miss can hide another of its brands, as Today,
+ * Movement and Who holds mark theirs. One brand is named, not counted.
+ */
 function listingsPhrase(l: LaneRead): string {
   const n = l.listings;
-  return l.brands.length === 1 ? `${plural(n, `${l.brands[0]} listing`)}` : `${plural(n, "listing")} of ${l.brands.length} brands`;
+  const listings = n === 1 ? "listing" : "listings";
+  return l.brands.length === 1 ? `${atLeast(n)} ${l.brands[0]} ${listings}` : `${atLeast(n)} ${listings} of ${atLeast(l.brands.length)} brands`;
 }
 
 function topListingClause(l: LaneRead): string {
   const t = l.topListing;
   if (!t) return "";
-  if (t.single) return "; all of it was one listing";
+  // One listing: worded from the floored count before it ("≥1 … listing"), as On Amazon's cell is — never "one listing" beside a floor.
+  if (t.single) return "; all of it was the one titled listing seen";
   return t.bound
-    ? `; its top listing was ≤${pct0(t.share)} of its rank-weighted presence`
-    : `; its top listing was ${pct0(t.share)} of its rank-weighted presence among titled listings`;
+    ? `; its top listing was ≤${pct0(t.share)} of its rank-weighted slot-days`
+    : `; its top listing was ${pct0(t.share)} of its rank-weighted slot-days among titled listings`;
 }
 
 /** "the last 30 days", or a shorter lane's own span: "20 Sep – 5 Oct". */
@@ -133,11 +151,12 @@ export function companyShelfText(name: string, kind: CompanyKind, read: CompanyS
   if (kind === "odm" || kind === "distributor") return { text: NO_OWN_BRANDS, limit, notes };
   if (!read) return { text: null, limit, notes };
   // "On the days read": a floor over the days each ladder was read, as the Reference says of the same fact.
-  if (read.none) return { text: opts.allRead === false ? null : `${name} held no K-brand slot on the ${SHELF_LADDERS.join(" or ")} ladders on the days read in the last 30 days.`, limit, notes };
+  // A zero is a floor too (framing point 5), worded as the Reference words it: "no attributed slot … — a floor, not proof of absence".
+  if (read.none) return { text: opts.allRead === false ? null : `${name} held no attributed K-brand slot on the ${SHELF_LADDERS.join(" or ")} lists on the days read in the last 30 days (a floor, not proof of absence).`, limit, notes };
   const l = largestLane(read);
   if (!l) return { text: null, limit, notes };
   const text =
-    `On Amazon ${l.marketLabel} · ${l.nodeLabel}, ${name} held ${pct0(l.share ?? 0)} of attributed K-brand slots ${laneShareSpanText(l)}, ` +
+    `On Amazon ${l.marketLabel} · ${l.nodeLabel}, ${name} held ${pct0(l.share ?? 0)} of attributed K-brand slot-days ${laneShareSpanText(l)}, ` +
     `across ${listingsPhrase(l)} (${l.durable} durable)${topListingClause(l)}.`;
   return { text, limit, notes };
 }
@@ -242,8 +261,9 @@ export function slotTooltip(s: BreadthMonth["slots"][number], period: string, le
 
 // ─── R2.3 Who holds the K-beauty shelf ──────────────────────────────────────
 
+// Framing points 1, 2 and 5 (amazonTerms): the change caveat in the board's one wording, ending on what it does not show.
 export const SHELF_CONCENTRATION_LIMIT =
-  "Share of attributed K-brand slot-days on one Amazon top-100 ladder — not a share of sales; untitled slots and brands the map does not know are not counted; the top owner may be private.";
+  `Share of attributed K-brand slot-days on one Amazon Best Sellers top-100 list, read once a day — not a share of sales; ${FLOOR_REASONS}. ${SLOT_CHANGE_CAVEAT} The top owner may be private.`;
 
 /** The top owner's bar and chip: blue only when it can be bought today, grey otherwise. */
 export function ownerTone(o: { tradable: boolean } | null): Tone {
@@ -262,14 +282,22 @@ export function laneConcentrationText(l: LaneConcentration): SignalText {
   const limit = SHELF_CONCENTRATION_LIMIT;
   const where = `On Amazon ${l.marketLabel} · ${l.nodeLabel}`;
   if (l.state === "held") return { text: `${where}: ${plural(l.observed, "banked day")} — shown from ${MIN_HISTORY_DAYS}.`, limit };
-  if (!l.top || l.counts.brands == null) return { text: `${where}: no K-brand charted in the 7 days to ${l.latest ? dayMonthLabel(l.latest) : "the newest read"}.`, limit };
-  const ge = l.counts.floor ? "at least " : "";
+  if (l.counts.brands == null || (!l.top && !l.topUnnamed)) return { text: `${where}: no K-brand charted in the 7 days to ${l.latest ? dayMonthLabel(l.latest) : "the newest read"}.`, limit };
+  // Every K count is a floor (amazonTerms), whether or not a slot was untitled — marked ≥ as the visible cells are; a zero prints bare.
+  const ge = (x: number) => (x > 0 ? `≥${median1(x)}` : median1(x));
+  const counts = `${where}, ${ge(l.counts.brands)} K-brands from ${ge(l.counts.owners ?? 0)} owners charted on the median read day of the 7 days to ${dayMonthLabel(l.window.to)}`;
+  // Fewer than 4 days read: no owner named (shelfConcentration's TOP OWNER), so the sentence stops at the counts.
+  if (!l.top) return { text: `${counts}.`, limit };
   let text =
-    `${where}, ${ge}${median1(l.counts.brands)} K-brands from ${ge}${median1(l.counts.owners ?? 0)} owners charted on the median read day of the 7 days to ${dayMonthLabel(l.window.to)}; ` +
+    `${counts}; ` +
     (l.tiedWith.length
-      ? `${andList([l.top.name, ...l.tiedWith.map((o) => o.name)])} tied for the most K-brand slots, ${l.top.meanSlots.toFixed(1)} of ${l.top.meanK.toFixed(1)} a day each (${pct0(l.top.share ?? 0)} each).`
-      : `${l.top.name} held the most K-brand slots, ${l.top.meanSlots.toFixed(1)} of ${l.top.meanK.toFixed(1)} a day (${pct0(l.top.share ?? 0)}).`);
-  if (l.incumbency.state === "ok") text += ` ${l.incumbency.charted} of ${l.incumbency.of} listings on the latest ladder first charted ${INCUMBENCY_DAYS} or more days earlier.`;
+      ? `${andList([l.top.name, ...l.tiedWith.map((o) => o.name)])} tied for the most K-brand slots, ${atLeast(l.top.meanSlots, 1)} of ${atLeast(l.top.meanK, 1)} a day each (${pct0(l.top.share ?? 0)} each).`
+      : `${l.top.name} held the most K-brand slots, ${atLeast(l.top.meanSlots, 1)} of ${atLeast(l.top.meanK, 1)} a day (${pct0(l.top.share ?? 0)}).`);
+  // Listings first seen 30+ days earlier are a floor like every count here ("≥12 of ≥18"), and all of them are the whole ("All ≥4"), never "4 of ≥4".
+  if (l.incumbency.state === "ok") {
+    const charted = partOfFloor(l.incumbency.charted, l.incumbency.of, { floorPart: true });
+    text += ` ${charted.charAt(0).toUpperCase()}${charted.slice(1)} K-brand listings on the latest read were first seen ${INCUMBENCY_DAYS} or more days earlier.`;
+  }
   return { text, limit };
 }
 

@@ -1,6 +1,6 @@
 import type { ShelfHistory } from "./history";
 import { bankedDays, MIN_HISTORY_DAYS } from "./historyNodes";
-import { MARKETS } from "./marketplaces";
+import { MARKETS, marketInProse } from "./marketplaces";
 import { NODES } from "./nodes";
 import { dayMonthLabel } from "./tradePeriods";
 import type { Company } from "./types";
@@ -96,15 +96,19 @@ function lateMarkets(l: LadderHistory): [string, string][] {
  * The days a ladder's clause covers, for the markets it names — `only`, or
  * every market read on it:
  *
- *   "from 26 Jul, JP from 20 Sep" — the first day a market named was READ,
+ *   "from 26 Jul, Japan from 20 Sep" — the first day a market named was READ,
  *     then each market that joined late with its own (the later of its
  *     declared `since` and its first day read; the first only while a market
- *     named was read from it: "JP from 20 Sep" alone for Innisfree);
- *   "from 20 Sep, FR to 14 Oct, JP to 7 Oct" — a market whose newest read is
+ *     named was read from it: "Japan from 20 Sep" alone for Innisfree);
+ *   "from 20 Sep, France to 14 Oct, Japan to 7 Oct" — a market whose newest read is
  *     older than `to` (the line's "Read to" day) carries its own last day, as
  *     the Amazon entry's rule says;
  *   "23 Sep to 12 Oct" — and when every market named stopped on the same
  *     earlier day, the clause's range closes there.
+ *
+ * Markets are named in prose (marketInProse: "Japan", "the UK"), as the
+ * Reference names them; a bare "JP from 20 Sep" read as a code used as a noun.
+ * The list after a clause's colon keeps its codes: it is a list of labels.
  *
  * Both ends are days read, and a day in an earlier year than `to` carries its
  * year (`shelfDay`). Japan's Facial skin care and Makeup reads stopped
@@ -134,13 +138,13 @@ function spanText(l: LadderHistory, to: string, only?: readonly string[]): strin
         const e = ends[i];
         if (e) stopped.set(e, [...(stopped.get(e) ?? []), m]);
       });
-      for (const [e, ms] of stopped) parts.push(`${listJoin(ms)} to ${day(e)}`);
+      for (const [e, ms] of stopped) parts.push(`${listJoin(ms.map(marketInProse))} to ${day(e)}`);
     }
   }
   for (const m of named.filter((x) => late.has(x))) {
     const e = end(m);
     const from = day(opensOn(l, [m], late.get(m)));
-    parts.push(e ? `${m} ${from} to ${day(e)}` : `${m} from ${from}`);
+    parts.push(e ? `${marketInProse(m)} ${from} to ${day(e)}` : `${marketInProse(m)} from ${from}`);
   }
   return parts.join(", ");
 }
@@ -157,8 +161,8 @@ function opensOn(l: LadderHistory, markets: readonly string[], since = ""): stri
 }
 
 /**
- * "Beauty from 26 Jul, JP from 20 Sep; Facial skin care from 20 Sep, JP to 7
- * Oct; Makeup 23 Sep to 12 Oct" — the ladders read, each with its days read (a
+ * "Beauty from 26 Jul, Japan from 20 Sep; Facial skin care from 20 Sep, Japan
+ * to 7 Oct; Makeup 23 Sep to 12 Oct" — the ladders read, each with its days read (a
  * market that stopped early carries its own last day); ladders read over the
  * same days are named together.
  */
@@ -193,8 +197,8 @@ function ownBrandsOnly(children: readonly string[]): string {
  * History view credits them — across every ladder given:
  *
  *   "Read to 11 Oct: AESTURA, COSRX, Illiyoon and Laneige held an attributed
- *    slot on some day — Beauty (from 26 Jul, JP from 20 Sep): US, UK, DE, ES,
- *    JP; Facial skin care (from 20 Sep): US, UK, DE, FR, ES, JP."
+ *    slot on some day — Beauty (from 26 Jul, Japan from 20 Sep): US, UK, DE,
+ *    ES, JP; Facial skin care (from 20 Sep): US, UK, DE, FR, ES, JP."
  *
  * A market that joined a ladder late carries its own first day, and one
  * whose newest read is older than the line's "Read to" day its own last day
@@ -220,7 +224,7 @@ export function presenceLine(companyId: string, ladders: readonly LadderHistory[
     parts.push(`${l.label} (${spanText(l, last, markets)}): ${markets.join(", ")}`);
   }
   const own = ownBrandsOnly(children);
-  if (!parts.length) return `Read to ${to} (${laddersFrom(read)}): no attributed slot on any ladder — a floor, not proof of absence.${own}`;
+  if (!parts.length) return `Read to ${to} (${laddersFrom(read)}): no attributed slot on any list — a floor, not proof of absence.${own}`;
   const names = [...brands].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
   return `Read to ${to}: ${listJoin(names)} held an attributed slot on some day — ${parts.join("; ")}.${own}`;
 }

@@ -77,6 +77,12 @@ export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
     on: "2026-10-20",
     what: "changed Silicon2's note to say the two CVC Capital Partners executives nominated for the 2026-10-01 EGM were elected non-executive directors",
   },
+  // ready/kbeauty-amazon-alignment. Dated for a merge on 2026-10-22; whoever merges it on a later day moves this date,
+  // and the two reference.test.ts pins (the entry and the dates list), to the merge day.
+  {
+    on: "2026-10-22",
+    what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), by which its Amazon.co.jp listing is titled (it names the brand in Latin only as 'BOH', three letters too common elsewhere to be a key), and reworded CJ Olive Young's note, which said the Amazon shelf cannot see it, and the notes of Amorepacific, Amorepacific Holdings, LG H&H, Hugel, Dongkook Pharmaceutical, PFD and six ODMs, so that no Amazon slot reads as demand, sales or revenue",
+  },
 ];
 
 export const KBEAUTY_COMPANIES: Company[] = [
@@ -288,7 +294,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // group's": on the opco's profile "the group" read as the holdco.
     channelNote:
       "About half of its revenue is booked in Korea (domestic 39%; duty-free and cross-border 13%), through " +
-      "channels this shelf cannot see: its Amazon slots read one part of the business, not the whole of it.",
+      "channels this shelf cannot see. Amazon is one channel of the business; its slots there are places in Amazon's ranking, not sales.",
     reviewBy: "2026-12-31",
     brands: [
       { brand: "Laneige", brandJa: "ラネージュ", brandKo: "라네즈", confidence: "verified", note: "Cosmetics division" },
@@ -398,9 +404,19 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "four 100% — plus Osulloc Farm 98.6% and Pacific Tech 100%.",
     reviewBy: "2026-12-31",
     channelMateriality: "minor",
+    // Not "indirect": beside the scorecard's DIRECT chip (consolidated) that read as the ticker not carrying the slot.
+    // Not "not the holding company's own" either: the scorecard credits Innisfree to 002790.KS as DIRECT, and the
+    // presence line under this note says "Its own brands only". The board credits each company with its OWN brands:
+    // the opco's are on the opco's row and profile (that line says so), Innisfree and the rest here.
+    // The note gives the reason for "minor" first, worded as the judgement it is: with the attribution rule alone beside
+    // "shelf minor · a declared judgement" (to 2026-10-22), the counting rule read as the judgement and "minor" had no reason.
+    // The reason is the opco's own (its note: about half its revenue is booked in Korea), since the opco is the bulk of the
+    // top line Holdings consolidates; the counting rule stays, as a sentence of its own. The opco is named, not its ticker:
+    // where the opco's slots count is the presence line's to say ("Its own brands only").
     channelNote:
-      "A holding company: it reaches the shelf through the opco it consolidates and its own subsidiaries' " +
-      "brands, so its read is indirect.",
+      "A holding company: most of its revenue is that of Amorepacific Corp, the operating company it consolidates, and " +
+      "Amazon is judged a minor channel for that business, about half of whose revenue is booked in Korea. Its own brands " +
+      "here, such as Innisfree, sit in subsidiaries it consolidates, so their slots count for\u00a0002790.KS.",
     brands: [
       { brand: "Innisfree", brandJa: "イニスフリー", brandKo: "이니스프리", stakePct: 90.4, consolidated: true, confidence: "verified" },
       {
@@ -461,8 +477,8 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelNote:
       "The Beauty segment (from FY2026 also holding Dr.Groot, Euthymol and Physiogel) is about half of its " +
       "revenue, beside household goods and beverages, and about two-thirds of its revenue is sold in Korea, " +
-      "duty-free included: its Amazon slots read a small part of the business, and the shelf is the wrong " +
-      "lens for this ticker.",
+      "duty-free included. Amazon is a small part of the business, and its slots there are places in Amazon's " +
+      "ranking, not sales.",
     brands: [
       {
         brand: "The History of Whoo",
@@ -1032,7 +1048,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "them in 2026. Once the staff shares are delivered, the same stake is ~48.5% of the shares that " +
       "vote — no longer a majority. With special relations the group holds 45.58% of issued. KOSDAQ since " +
       "2015-12-24. A toxin company with a skincare line: Wellage cosmetics was ₩36.5bn, 14.35% of H1 2026 " +
-      "consolidated revenue of ₩254.5bn (toxin 57.8%, filler/skinbooster 25.9%), so a Wellage shelf move " +
+      "consolidated revenue of ₩254.5bn (toxin 57.8%, filler/skinbooster 25.9%), so the Wellage line " +
       "is a small part of this ticker. Aphrodite's co-largest holders are CBC's C-Bridge V Investment Six " +
       "and Dione Limited (Malta), 42.11% each. The whole stake is pledged: 5,355,651 shares re-pledged " +
       "2026-06-17 for a ₩765bn refinancing (lenders Samsung Securities and FN Hebe, to 2029-06-17), plus " +
@@ -1129,18 +1145,18 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelMateriality: "material",
     channelNote:
       "The cosmetics arm (Centellian 24) is about 30% of consolidated revenue (1Q26) and is expanding " +
-      "offline in Japan and the US; Amazon is one of its shelves, so the shelf is a real read here, unlike " +
+      "offline in Japan and the US; Amazon is one of its shelves, so the shelf is a relevant channel here, unlike " +
       "for most pharma issuers.",
     source: "https://www.dkpharm.co.kr/m/esg/esg_result3.php",
     revenueNote:
       "KOSDAQ since 2007-05; never KOSPI. The cosmetics arm is now the largest division — 1Q26 Healthcare " +
       "₩99.8bn vs OTC ₩44.5bn + ETC ₩53.7bn — but cosmetics is ₩76.3bn of that Healthcare line, i.e. ~30% " +
-      "of consolidated revenue, so a shelf move is roughly a 0.3x revenue move at the group line, NOT 1:1. " +
+      "of consolidated revenue, so the cosmetics line is about 0.3x of the group line, NOT all of it. " +
       "ITS HOLDCO IS PRIVATE: DK&Com Inc. (디케이앤컴, renamed from 동국헬스케어홀딩스 Jan 2026) holds 20.62% and is " +
       "unlisted, so unlike Amorepacific there is no holdco ticker to prefer — 086450 IS the expression. " +
       "NAME TRAPS: not 동국홀딩스 001230.KS (Dongkuk Steel), not 동국생명과학, not 동아제약. Also consolidates a " +
       "separate cosmetics ODM subsidiary, 리봄화장품 Ribom (~₩32.1bn FY2025), reported on its own line — " +
-      "Centellian 24 is NOT in it, so a Ribom-made brand appearing on the ladder is a distinct ODM row, " +
+      "Centellian 24 is NOT in it, so a Ribom-made brand appearing on an Amazon list is a distinct ODM row, " +
       "never a second Centellian 24 row, or the roll-up double-counts this ticker.",
     reviewBy: "2026-12-31",
     brands: [
@@ -1432,7 +1448,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "odm_oem",
     confidence: "verified",
     channelMateriality: "not_applicable",
-    channelNote: "ODM — a customer's shelf move is not this company's revenue.",
+    channelNote: "ODM — a customer's Amazon slots are places in Amazon's ranking, not sales, and never this company's revenue.",
     parent: {
       companyId: "cosmecca",
       stakePct: 66.67,
@@ -1522,7 +1538,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     nameKo: "록시땅 그룹",
     nameEn: "L'Occitane Group",
     listed: false,
-    ipoStatus: "delisted — taken private 2024-10",
+    ipoStatus: "delisted — taken private\u00a02024-10",
     ipoState: "blocked",
     tier: "brand_owner",
     confidence: "verified",
@@ -1560,7 +1576,8 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "verified",
     channelMateriality: "material",
-    channelNote: "A small company whose main brand, Mizon, sells abroad with Amazon among its shelves, so the shelf weighs more for it than for a large group.",
+    // "So the shelf weighs more for it" (to 2026-10-22) read the board's slots as a lens on the company: the note speaks of the channel.
+    channelNote: "A small company whose main brand, Mizon, sells abroad with Amazon among its shelves, so Amazon matters more to it than to a large group.",
     source: "https://mizon.pfdbrand.com/about-us",
     revenueNote:
       "Small: whole-company revenue ₩27.3bn with ₩2.99bn OP. UNIT TRAP — several English summaries render " +
@@ -1732,10 +1749,18 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "retailer",
     confidence: "verified",
     channelMateriality: "not_applicable",
+    // Until 2026-10-21 the note said "which is exactly why the Amazon shelf cannot see it": true while no slot was
+    // attributed, false once BIOHEAL BOH's Japanese name (below) put its house brand on Amazon Japan's lists. The
+    // label stays 'not this channel', and the note words it as a judgement ("judged not to be", and the house brands' slots a concession, not the reason, after "though"; the profile and the chip mark every
+    // note "a declared judgement", as the Reference words channel materiality), with no shelf fact by hand: the profile reads where its
+    // brands held a slot live (shelfPresence.ts). "Mainly through its own stores and online mall": its own app and site sell
+    // too, and its house brands also reach third-party marketplaces (BIOHEAL BOH's official Qoo10 store, below; 16 JP
+    // slot-days on Amazon.co.jp to 21 Oct), so "Its business is its own stores and online mall" (to 2026-10-22) overstated it.
     channelNote:
       "Korea's dominant beauty retailer and the channel most private brands on this board sell " +
-      "through — which is exactly why the Amazon shelf cannot see it. Here so the board can say that " +
-      "out loud rather than leaving the retail tier empty.",
+      "through. Its business runs mainly through its own stores and online mall. Amazon is judged not to be a channel the retailer relies on, " +
+      "though its house brands can hold Amazon slots — places in Amazon's ranking, not sales. Here so the " +
+      "retail tier is not left empty.",
     source: "https://corp.oliveyoung.com/ko/business/brand",
     revenueNote:
       "Unlisted; ~51% held by CJ Corp (001040.KS), which is the only listed door to it. Its private " +
@@ -1749,7 +1774,14 @@ export const KBEAUTY_COMPANIES: Company[] = [
       note: "CJ Corp consolidates Olive Young, so 100% of its revenue reaches the group top line.",
     },
     brands: [
-      { brand: "BIOHEAL BOH", brandKo: "바이오힐보", confidence: "verified" },
+      // brandJa: the brand's own Japanese name — CJ OLIVE YOUNG Japan's press releases (PR TIMES) and its official Qoo10 store
+      // write "BIOHEAL BOH（バイオヒールボ）". Added 2026-10-21 for a REAL miss: Amazon.co.jp B0D82F2CXR is titled
+      // "バイオヒールボ(BOH)プロバイオダーム 3Dリフティング クリーム…" — the brand only in katakana, the Latin "(BOH)" three letters
+      // and no key — so 16 JP slot-days (all 11 Facial skin care reads to 21 Oct, #7 on the latest) went uncounted.
+      // Checked over every banked title (1,973 kb_asin + 149 earlier kb_asin_obs versions): 1 gained, 0 lost, 0 moved,
+      // and バイオヒール appears in no other title. NOT added: "BOH" (three letters, an ordinary token elsewhere — Italian
+      // "boh", "back of house") and bare バイオヒール ("bio-heal", generic; and it cannot fire inside the joined name).
+      { brand: "BIOHEAL BOH", brandKo: "바이오힐보", brandJa: "バイオヒールボ", confidence: "verified" },
       { brand: "Bring Green", brandKo: "브링그린", confidence: "likely" },
       { brand: "Wakemake", brandKo: "웨이크메이크", confidence: "likely" },
     ],
@@ -2775,7 +2807,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "not_applicable",
     channelNote:
-      "An ODM earns manufacturing margin on its customers' SKUs. Its customers' slots are a demand read on the customer, never revenue for this ticker.",
+      "An ODM earns manufacturing margin on its customers' products. A customer's Amazon slots are places in Amazon's ranking, not sales, and never revenue for this ticker.",
     brands: [],
   },
   {
@@ -2807,7 +2839,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "not_applicable",
     channelNote:
-      "Same as every ODM: a customer's shelf move is not this company's revenue.",
+      "Same as every ODM: a customer's Amazon slots are places in Amazon's ranking, not sales, and never this company's revenue.",
     brands: [],
   },
   {
@@ -2840,7 +2872,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "not_applicable",
     channelNote:
-      "ODM — a customer's shelf move is not this company's revenue.",
+      "ODM — a customer's Amazon slots are places in Amazon's ranking, not sales, and never this company's revenue.",
     brands: [],
   },
   {
@@ -2881,7 +2913,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelNote:
       // The map marks the Biodance link "reported, not disclosed" (Beauty Selection's readThrough, disclosed: false):
       // the note carries that qualifier rather than stating the link as a fact.
-      "ODM — Genic is reported, not disclosed, to make Biodance masks; a Biodance slot would be demand for its owner, Beauty Selection, not Genic's revenue.",
+      "ODM — Genic is reported, not disclosed, to make Biodance masks; a Biodance slot is a place in Amazon's ranking held by its owner, Beauty Selection: not sales, and not Genic's revenue.",
     brands: [],
   },
   {
@@ -2919,7 +2951,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     reviewBy: "2026-12-31",
     channelMateriality: "not_applicable",
     channelNote:
-      "ODM — a customer's shelf move is not this company's revenue.",
+      "ODM — a customer's Amazon slots are places in Amazon's ranking, not sales, and never this company's revenue.",
     brands: [],
   },
 

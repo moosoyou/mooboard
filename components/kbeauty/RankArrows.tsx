@@ -12,6 +12,9 @@ import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
 import { SHELF_NODE } from "@/lib/kbeauty/overview";
 import { ownPairTurnover } from "@/lib/kbeauty/overviewText";
 import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
+import { MOVE_CAVEAT, atLeast } from "@/lib/kbeauty/amazonTerms";
+import { ExposureTicker } from "./ExposureTicker";
 import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 
 /**
@@ -59,6 +62,16 @@ interface Move {
   market: string;
 }
 
+/** A floored count with its ≥ small and faint, so the count column stays narrow (Today's rail does the same); 0 prints bare. */
+function FloorCount({ n }: { n: number }) {
+  return (
+    <>
+      {n > 0 && <span className="text-micro font-normal text-text-faint">≥</span>}
+      {n}
+    </>
+  );
+}
+
 export function RankArrows({
   captures,
   priors,
@@ -78,7 +91,7 @@ export function RankArrows({
   const { allMoves, markets } = useMemo(() => {
     const out: Move[] = [];
     const read: string[] = [];
-    // A turnover across the Western markets is a sale, not a reshuffle: moves are read — on a lagging market's own pair too, from the recorded events.
+    // A turnover across the Western markets is a market-wide turnover, not a reshuffle: moves are read — on a lagging market's own pair too, from the recorded events.
     const saleDay = marketWideTurnover(captures, priors, events);
     for (const m of Object.keys(captures)) {
       const { diff } = diffShelf(captures[m], priors?.[m] ?? null, {}, { marketEvent: saleDay.has(m) });
@@ -175,39 +188,41 @@ export function RankArrows({
     }
     return c;
   }, [shown]);
+  const moveTotal = counts.up + counts.down + counts.new + counts.exit;
 
   const selected = roster.find((r) => r.brand === brand);
 
   return (
     <div className="flex h-full overflow-hidden">
-      {/* ── Brand rail — same navigation as Charting SKUs ───────────────── */}
+      {/* ── Brand rail — same navigation as Today ──────────────────────── */}
       {/* 224px was over half a 375px phone, leaving ~150px for the SKU rows
           and clipping them by 61px. Narrower rail on small screens, and
           narrower again under 360px, where a row's brand was cut to two letters. */}
       <aside className="flex w-36 shrink-0 flex-col border-r border-border max-[359px]:w-28 sm:w-56">
-        <div className="shrink-0 border-b border-border px-3 py-2">
+        {keepTogetherIn(<div className="shrink-0 border-b border-border px-3 py-2">
           <h3 className="text-label font-semibold uppercase tracking-wider text-text-dim">
             Brands moving
           </h3>
+          {/* Floors (≥), as Today's rail: K-brands and their listings' moves, untitled slots never counted. */}
           <p className="mt-0.5 text-label text-text-faint">
-            {roster.length} brands · {moves.filter((m) => m.kind !== "flat").length} moves
+            {atLeast(roster.length)} K-brands · {atLeast(moves.filter((m) => m.kind !== "flat").length)} moves
           </p>
-        </div>
+        </div>)}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <button
             type="button"
             onClick={() => setBrand(null)}
             aria-current={brand === null ? "true" : undefined}
-            className={`flex w-full items-baseline gap-2 border-b border-border/30 px-3 py-1.5 text-left ${brand === null ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
+            className={`flex w-full items-baseline gap-2 border-b border-border/30 px-3 py-1.5 text-left max-[359px]:gap-1 max-[359px]:pr-2 ${brand === null ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
           >
             <span className="flex-1 text-data font-semibold text-text">All brands</span>
-            {/* Faint falls under 4.5:1 on the selected row's panel-2: dim there. */}
-            <span className={`num text-data ${brand === null ? "text-text-dim" : "text-text-faint"}`}>
-              {moves.filter((m) => m.kind !== "flat").length}
+            {/* Faint falls under 4.5:1 on the selected row's panel-2: dim there. The floor mark small, as on Today's rail: at 320 a full-size "≥43" put "All brands" on two lines. */}
+            <span className={`num shrink-0 text-data ${brand === null ? "text-text-dim" : "text-text-faint"}`}>
+              <FloorCount n={moves.filter((m) => m.kind !== "flat").length} />
             </span>
           </button>
           {roster.map((r) => {
-            const { ticker } = exposureOf(r.res);
+            const { ticker, via } = exposureOf(r.res);
             const active = brand === r.brand;
             const movers = r.up + r.down + r.entries + r.exits;
             return (
@@ -216,14 +231,15 @@ export function RankArrows({
                 type="button"
                 onClick={() => setBrand(active ? null : r.brand)}
                 aria-current={active ? "true" : undefined}
-                className={`flex w-full items-start gap-2 border-b border-border/30 px-3 py-1.5 text-left ${active ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
+                // Under 360px a tighter gap and right edge, as on Today's rail, so a name fits beside its floored count.
+                className={`flex w-full items-start gap-2 border-b border-border/30 px-3 py-1.5 text-left max-[359px]:gap-1 max-[359px]:pr-2 ${active ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-data font-semibold text-text">{r.brand}</span>
                   {ownerEstablished(r.res) && r.res && <span className="mt-px block truncate text-meta text-text-dim">{r.res.company.nameEn}</span>}
                   <span className="mt-px flex flex-wrap items-baseline gap-1 text-meta">
                     {ticker ? (
-                      <span className="num text-tradable">{ticker}</span>
+                      <ExposureTicker ticker={ticker} via={via} />
                     ) : ownerEstablished(r.res) && r.res ? (
                       <span
                         className={`rounded-full border px-1 ${EXPRESSION_CHIP[r.res.expression].cls}`}
@@ -245,7 +261,10 @@ export function RankArrows({
                     {r.entries > 0 && <span className="text-up">+{r.entries}</span>}
                   </span>
                 </span>
-                <span className="num shrink-0 text-sm font-semibold text-text">{movers}</span>
+                {/* A brand's moves are a floor too (its untitled or missed listings are not counted): ≥, small, as Today's rail marks each brand. */}
+                <span className="num shrink-0 text-sm font-semibold text-text">
+                  <FloorCount n={movers} />
+                </span>
               </button>
             );
           })}
@@ -253,8 +272,11 @@ export function RankArrows({
       </aside>
 
       {/* ── Movement rows ────────────────────────────────────────────────── */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="shrink-0 border-b border-border px-4 py-2">
+      {/* Below sm the header scrolls away with the rows, as on Today: fixed, the legend and the rank caveat left 45px of
+          list at 390x844 and none at 390x664. From sm the header stays put and the list scrolls under it. */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto sm:overflow-hidden">
+        {/* The header's prose — the dates, the counts, a turnover, the rank caveat — with its breaks held (keepTogether). */}
+        {keepTogetherIn(<header className="shrink-0 border-b border-border px-4 py-2">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <h2 className="text-sm font-semibold text-text">
               {brand ? `${brand} · rank movement` : "Rank movement"}
@@ -276,20 +298,36 @@ export function RankArrows({
                 if (!ticker) return null;
                 return (
                   <>
-                    {via && <span className="text-text-faint"> via</span>}
-                    <span className="num text-tradable"> {ticker}</span>
+                    {" "}
+                    <ExposureTicker ticker={ticker} via={via} />
                   </>
                 );
               })()}
             </p>
           )}
 
+          {/* The moves' total is a floor (≥), as on the rail ("All brands ≥43"); its parts print bare beside it, as each rail row's ▲/▼ do. */}
           <p className="mt-0.5 text-data text-text-dim">
-            Each row is one SKU on a <b className="text-text">#1 → #100</b> track. Sorted by size of
-            move. <span className="text-up">{counts.up} climbing</span> ·{" "}
-            <span className="text-down">{counts.down} falling</span> ·{" "}
-            <span className="text-up">{counts.new} new</span>
-            {counts.exit > 0 && <span className="text-down"> · {counts.exit} dropped</span>}
+            Each row is one listing on a <b className="text-text">#1 → #100</b> track. Sorted by size of
+            move.{" "}
+            {/* Each count kept with its word: at 320 "6" ended a line and "dropped" began the next. Each "·" is held to the item
+                before it by a no-break space, so a line can end on "·" but never start with one ("· 6 dropped" did at 320). */}
+            {moveTotal > 0 && (
+              <>
+                <span className="whitespace-nowrap">
+                  {atLeast(moveTotal)} {moveTotal === 1 ? "move" : "moves"}:
+                </span>{" "}
+              </>
+            )}
+            <span className="whitespace-nowrap text-up">{counts.up} climbing</span>{"\u00a0·"}{" "}
+            <span className="whitespace-nowrap text-down">{counts.down} falling</span>{"\u00a0·"}{" "}
+            <span className="whitespace-nowrap text-up">{counts.new} new</span>
+            {counts.exit > 0 && (
+              <>
+                {"\u00a0·"}{" "}
+                <span className="whitespace-nowrap text-down">{counts.exit} dropped</span>
+              </>
+            )}
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-label text-text-faint">
             <span className="flex items-center gap-1">
@@ -302,7 +340,6 @@ export function RankArrows({
             </span>
             <span>· climbing moves leftward, toward #1</span>
           </p>
-
           <div className="mt-1.5 flex flex-wrap items-center gap-1">
             {["ALL", ...markets].map((m) => (
               <button
@@ -310,7 +347,7 @@ export function RankArrows({
                 type="button"
                 onClick={() => setMarket(m)}
                 aria-current={m === market ? "true" : undefined}
-                title={m === "ALL" ? `The markets captured on ${pair.priorDate ? dayMonthLabel(pair.priorDate) : ""} and ${pair.latestDate ? dayMonthLabel(pair.latestDate) : ""}` : undefined}
+                title={m === "ALL" ? `The markets read on ${pair.priorDate ? dayMonthLabel(pair.priorDate) : ""} and ${pair.latestDate ? dayMonthLabel(pair.latestDate) : ""}` : undefined}
                 className={`rounded border px-2 py-0.5 text-label uppercase tracking-wider ${m === market ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
               >
                 {m}
@@ -322,7 +359,7 @@ export function RankArrows({
               onClick={() => setMovedOnly((v) => !v)}
               className={`ml-2 rounded border px-2 py-0.5 text-label uppercase tracking-wider ${movedOnly ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint hover:text-text-dim"}`}
             >
-              {movedOnly ? "Movers only" : "All SKUs"}
+              {movedOnly ? "Movers only" : "All listings"}
             </button>
 
           </div>
@@ -334,9 +371,11 @@ export function RankArrows({
               : <TurnoverTerm text={ownTurnover} />.
             </p>
           )}
-        </header>
+          {/* Framing points 1–2 (amazonTerms): what a move between two daily reads is, and is not — under the controls, so the market chips come first. */}
+          <p className="mt-1 text-label text-text-faint">{MOVE_CAVEAT}</p>
+        </header>)}
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="sm:min-h-0 sm:flex-1 sm:overflow-y-auto">
           {shown.length === 0 ? (
             <p className="px-4 py-6 text-xs text-text-dim">
               No movement in the visible slots

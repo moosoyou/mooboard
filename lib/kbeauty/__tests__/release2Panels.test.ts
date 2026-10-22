@@ -194,11 +194,12 @@ describe("Release 2 sections — widths", () => {
     expect(s).toMatch(/`\$\{shortMonth\(m\.period\)\} ’\$\{String\(periodYear\(m\.period\)\)\.slice\(2\)\}`/);
     expect(s).toMatch(/const ticks = contributionTicks\(lo, hi, k\);/);
   });
-  it("keeps the shelf table's window date on one line beside a cell of ticker chips ('to 5' / 'Oct' at 1440) — and prints no days-read count", () => {
+  it("keeps the shelf table's window on one line beside a cell of ticker chips ('to 5' / 'Oct' at 1440) — dated, its days read only when fewer, as Korea's share prints them", () => {
     const s = C("ShelfConcentration.tsx");
-    expect(s).toMatch(/<span className="num block whitespace-nowrap text-micro font-normal text-text-faint">to \{dayMonthLabel\(l\.window\.to\)\}<\/span>/);
-    expect(s).toMatch(/<span className="num whitespace-nowrap text-micro text-text-faint">to \{dayMonthLabel\(l\.window\.to\)\}<\/span>/);
-    expect(s).not.toMatch(/l\.window\.days\} of 7|collected since/);
+    // 21 Oct 2026: every Amazon mean names its window ("15–21 Oct"), and "2 of 7 days read" only when a day was not read.
+    expect(s).toMatch(/<span className=\{`num whitespace-nowrap text-micro font-normal text-text-faint \$\{inline \? "" : "block"\}`\}>\s*\{spanText\(l\.window\.from, l\.window\.to\)\}\s*\{readOf\(l\.window\)\}/);
+    expect(s).toContain("const readOf = (w: { days: number }) => (w.days < SHELF_WINDOW_DAYS ? ` · ${w.days} of ${SHELF_WINDOW_DAYS} days read` : \"\");");
+    expect(s).not.toMatch(/collected since/);
   });
 });
 

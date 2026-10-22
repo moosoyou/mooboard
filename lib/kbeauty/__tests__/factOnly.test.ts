@@ -9,13 +9,14 @@ import { COMPANY_HISTORIES, historyRecord } from "../companyHistory";
 import { COMPANIES_METHOD, applyRegister, foldCompany, isCompared, marketContext, registerTouches } from "../companyFold";
 import { foldCompanyHistory, historyFxKeys, type CompanyHistoryFold } from "../companyHistoryFold";
 import * as historyView from "../companyHistoryView";
-import { NOT_FULLY_READ_RULE, REGISTER_RULE, SMALL_LINE_LABEL, WEAK_LINK_RULE } from "../companyRules";
+import { NOT_FULLY_READ_RULE, REGISTER_RULE, SMALL_LINE_LABEL, WEAK_LINK_RULE, dayLabel } from "../companyRules";
 import { HELD_FLAGS, chartDomain, chartLabel, chartModel, drawnLines, exportsLegend, mixText, readout, runningText, shareText, statBoxes } from "../companyHistoryView";
 import type { FxAverage } from "../fx";
 import { MIN_CLOSES_PER_MONTH } from "../fx";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS } from "../history";
 import { MIN_HISTORY_DAYS } from "../historyNodes";
 import { NODES } from "../nodes";
+import { marketInProse } from "../marketplaces";
 import { CROSS_MARKETS, companiesRead, crossCheck, demandRead } from "../overview";
 import * as overviewText from "../overviewText";
 import { breadthLine, companiesText, demandText } from "../overviewText";
@@ -273,7 +274,9 @@ describe("the Reference states every omission once, from the constants that deci
     expect(a).toContain(`differ by less than ${BARE_TOLERANCE}`);
     expect(a).toContain(`fewer than ${MIN_HISTORY_DAYS} banked days`);
     expect(a).toContain(`${INCUMBENCY_MIN_SPAN} days of collection`);
-    for (const n of NODES) for (const [m, d] of Object.entries(n.since ?? {})) expect(a, `${n.key} ${m}`).toContain(`${m} on ${n.label.split("·")[0].trim()} from ${d}`);
+    // Dated as the entry dates its days ("20 Sep 2026"), never an ISO date beside "8 Oct" and "22 Sep–7 Oct".
+    for (const n of NODES) for (const [m, d] of Object.entries(n.since ?? {})) expect(a, `${n.key} ${m}`).toContain(`${marketInProse(m)} on ${n.label.split("·")[0].trim()} from ${dayLabel(d)}`);
+    expect(a).not.toMatch(/from \d{4}-\d{2}-\d{2}/);
     const unresolved = KBEAUTY_COMPANIES.filter((c) => c.confidence === "unresolved").flatMap((c) => c.brands.map((b) => b.brand));
     expect(unresolved.length).toBeGreaterThan(0);
     for (const b of unresolved) expect(a, b).toContain(b);

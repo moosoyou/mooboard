@@ -5,6 +5,7 @@ import { ShelfGallery } from "./ShelfGallery";
 import { RankArrows } from "./RankArrows";
 import { ShelfHistoryPanel } from "./ShelfHistoryPanel";
 import { Silicon2Billboard } from "./Silicon2Billboard";
+import { ExposureTicker } from "./ExposureTicker";
 import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
 import { useLadders } from "@/lib/kbeauty/useLadders";
 import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
@@ -18,6 +19,7 @@ import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { LATEST_PAIR_VIEWS, SHELF_VIEWS, type ShelfView } from "@/lib/kbeauty/boardTabs";
 import type { ShelfCapture } from "@/lib/kbeauty/shelf";
 import { LADDERS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 
 /**
  * Shelf — every shelf view as one tab.
@@ -85,7 +87,7 @@ export function ShelfPanel({
       <div className="min-h-0 flex-1">
         {latestPair &&
           (ladders.isPending ? (
-            <p className="px-4 py-6 text-xs text-text-dim">Loading captured ladders…</p>
+            <p className="px-4 py-6 text-xs text-text-dim">Loading the latest reads…</p>
           ) : ladders.isError || !latest || Object.keys(latest).length === 0 ? (
             <p className="px-4 py-6 text-data text-text-dim">{LADDERS_UNAVAILABLE}</p>
           ) : view === "today" ? (
@@ -146,7 +148,8 @@ function ShelfLedeBar({
   const res = resolveBrand(buildIndex(KBEAUTY_COMPANIES), lede.top.brand, anyDate);
   const { ticker, via } = exposureOf(res);
 
-  return (
+  // The lede's dates, marks and tickers held together (keepTogether): "8 Oct → 9 Oct ·" never breaks inside a date or before a mark.
+  return keepTogetherIn(
     <div className="shrink-0 border-b border-border bg-panel-2/40 px-4 py-2">
       <p className="text-xs leading-snug text-text">
         {pair.priorDate && pair.latestDate && (
@@ -160,17 +163,20 @@ function ShelfLedeBar({
         {res && ownerEstablished(res) && (
           <>
             {" — "}
-            <CompanyName id={res.company.id} className="text-text-dim">
-              {res.company.nameEn}
-            </CompanyName>
             {ticker ? (
-              <>
-                {via && <span className="text-text-faint"> via</span>}
-                <span className="num text-tradable"> {ticker}</span>
-              </>
+              // The owner's name and its ticker in one no-wrap unit: a no-break space does not hold a button (CompanyName), and
+              // the ticker is ExposureTicker's own text, which keepTogetherIn does not see ("APR Corp" / "278470.KS · …" at 390).
+              <span className="whitespace-nowrap">
+                <CompanyName id={res.company.id} className="text-text-dim">
+                  {res.company.nameEn}
+                </CompanyName>{" "}
+                <ExposureTicker ticker={ticker} via={via} />
+              </span>
             ) : (
               <>
-                {" "}
+                <CompanyName id={res.company.id} className="text-text-dim">
+                  {res.company.nameEn}
+                </CompanyName>{" "}
                 <span
                   className={`rounded-full border px-1 text-micro font-semibold tracking-wider ${EXPRESSION_CHIP[res.expression].cls}`}
                   title={

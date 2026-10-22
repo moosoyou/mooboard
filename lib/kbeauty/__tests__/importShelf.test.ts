@@ -66,8 +66,8 @@ describe("a store's line", () => {
     expect(de.direction).toBe("up");
     const [us] = amazonLines("US", [read("US", { k: 20, then: 20.4 })], []);
     // No untitled slot: no floor mark. A move under one slot is flat.
-    expect(amazonLevel(us)).toBe("Amazon US, Beauty top 100: 20.0 K-brand slots a day (7-day mean, 10–16 Oct)");
-    expect(amazonChange(us)).toEqual({ value: "−0.4", words: "vs 30 days earlier" });
+    expect(amazonLevel(us)).toBe("Amazon US, Beauty top 100: ≥20.0 K-brand slots a day (7-day mean, 10–16 Oct)");
+    expect(amazonChange(us)).toEqual({ value: "flat (−0.4)", words: "vs 30 days earlier" });
     expect(us.direction).toBe("flat");
     // Never a percent of the shelf, never a sum across stores.
     const eu = amazonLines("EU27", ALL, []);
@@ -80,7 +80,7 @@ describe("a store's line", () => {
       const [l] = amazonLines("US", [read("US", { why })], []);
       expect(l.delta, why).toBeNull();
       expect(amazonChange(l), why).toBeNull();
-      expect(amazonLevel(l), why).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (7-day mean, 10–16 Oct)");
+      expect(amazonLevel(l), why).toBe("Amazon US, Beauty top 100: ≥17.3 K-brand slots a day (7-day mean, 10–16 Oct)");
     }
   });
 
@@ -103,11 +103,11 @@ describe("a store's line", () => {
     expect(amazonLevelParts(jp)).toEqual({ lead: "Amazon Japan, Beauty top 100: ≥12.7 K-brand slots a day", mean: "7-day mean", when: "9–15 Oct", read: "3 of 7 days read" });
     expect(amazonChange(jp)).toBeNull();
     // One day read is still a reading of that day, and says so; every day read names no count.
-    expect(amazonLevel(amazonLines("US", [read("US", { days: 1, why: "thin" })], [])[0])).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (7-day mean, 10–16 Oct, 1 of 7 days read)");
+    expect(amazonLevel(amazonLines("US", [read("US", { days: 1, why: "thin" })], [])[0])).toBe("Amazon US, Beauty top 100: ≥17.3 K-brand slots a day (7-day mean, 10–16 Oct, 1 of 7 days read)");
     expect(amazonLevelParts(amazonLines("US", [read("US")], [])[0]).read).toBeNull();
     // Four days or more: the change may show; the count is still named under seven.
     const [four] = amazonLines("US", [read("US", { days: WINDOW_OK_DAYS })], []);
-    expect(amazonLevel(four)).toBe("Amazon US, Beauty top 100: 17.3 K-brand slots a day (7-day mean, 10–16 Oct, 4 of 7 days read)");
+    expect(amazonLevel(four)).toBe("Amazon US, Beauty top 100: ≥17.3 K-brand slots a day (7-day mean, 10–16 Oct, 4 of 7 days read)");
     expect(amazonChange(four)).toEqual({ value: "+2.1", words: "vs 30 days earlier" });
   });
 
@@ -130,7 +130,7 @@ describe("the sale label", () => {
     expect(level.changeTurnovers).toBeNull();
     // A turnover inside the level's own window: the level spans it.
     expect(amazonLines("US", [read("US", { why: "thin" })], [ev("2026-10-12")])[0].levelTurnovers).toEqual({ dates: ["2026-10-12"], after: null });
-    // Japan runs its own sale calendar: never labelled.
+    // Japan is outside the market-wide rule: never labelled.
     const [jp] = amazonLines("JP", [read("JP", { why: "not_collected" })], [ev("2026-10-08")]);
     expect(jp.levelTurnovers).toEqual(NO_TURNOVER);
     expect(jp.changeTurnovers).toBeNull();
@@ -142,23 +142,23 @@ describe("the sale label", () => {
     const events = [ev("2026-10-08")];
     // Every store with a change: one clause each, the later pointing back to the first's term.
     expect(amazonTurnoverSentence(amazonLines("EU27", ALL, events))).toBe(
-      "The 30-day changes span the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after that of 8 Oct.",
+      "The 30-day changes span the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after the 8 Oct turnover.",
     );
     // The EU-27 on 16 Oct: Germany's change shown, France's and Spain's withheld. The change names its store, and
     // Germany's own level keeps its label beside France's and Spain's — never "the Amazon reading in Germany spans 8 Oct"
     // under a 9–15 Oct level that falls wholly after it.
     const de16 = [read("DE"), read("FR", { why: "thin" }), read("ES", { why: "thin" })];
     expect(amazonTurnoverSentence(amazonLines("EU27", de16, events))).toBe(
-      "The 30-day change in Germany spans the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after that of 8 Oct.",
+      "The 30-day change in Germany spans the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after the 8 Oct turnover.",
     );
     // One store: no name needed.
     expect(amazonTurnoverSentence(amazonLines("US", [read("US")], events))).toBe(
-      "The 30-day change spans the market-wide turnover of 8 Oct; the 7-day mean includes days within 5 weeks after that of 8 Oct.",
+      "The 30-day change spans the market-wide turnover of 8 Oct; the 7-day mean includes days within 5 weeks after the 8 Oct turnover.",
     );
     expect(amazonTurnoverSentence(amazonLines("US", [read("US", { why: "thin" })], events))).toBe("The 7-day mean includes days within 5 weeks after the market-wide turnover of 8 Oct.");
     expect(amazonTurnoverSentence(amazonLines("US", [read("US", { why: "thin" })], [ev("2026-10-12")]))).toBe("The 7-day mean spans the market-wide turnover of 12 Oct.");
     expect(amazonTurnoverSentence(amazonLines("JP", [read("JP", { why: "not_collected" })], events))).toBeNull();
-    // Japan with a change: the Overview never labels its change (its own sale calendar), nor is its level labelled.
+    // Japan with a change: the Overview never labels its change (it is outside the market-wide rule), nor is its level labelled.
     expect(amazonTurnoverSentence(amazonLines("JP", [{ ...read("JP"), turnovers: NO_TURNOVER }], events))).toBeNull();
     expect(amazonTurnoverSentence([])).toBeNull();
   });
@@ -183,18 +183,18 @@ describe("on the Overview's own read of a real ledger", () => {
     const ms = shelfMarkets(h);
     const eu = amazonLines("EU27", ms, h.marketEvents);
     expect(eu.map((l) => `${amazonLevel(l)}${amazonChange(l) ? ` · ${amazonChange(l)!.value} ${amazonChange(l)!.words}` : ""}`)).toEqual([
-      "Amazon Germany, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct) · 0.0 vs 30 days earlier",
-      "Amazon France, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct) · 0.0 vs 30 days earlier",
-      "Amazon Spain, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct) · 0.0 vs 30 days earlier",
+      "Amazon Germany, Beauty top 100: ≥4.0 K-brand slots a day (7-day mean, 10–16 Oct) · flat (0.0) vs 30 days earlier",
+      "Amazon France, Beauty top 100: ≥4.0 K-brand slots a day (7-day mean, 10–16 Oct) · flat (0.0) vs 30 days earlier",
+      "Amazon Spain, Beauty top 100: ≥4.0 K-brand slots a day (7-day mean, 10–16 Oct) · flat (0.0) vs 30 days earlier",
     ]);
-    expect(amazonTurnoverSentence(eu)).toBe("The 30-day changes span the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after that of 8 Oct.");
+    expect(amazonTurnoverSentence(eu)).toBe("The 30-day changes span the market-wide turnover of 8 Oct; the 7-day means include days within 5 weeks after the 8 Oct turnover.");
     // Each label is the fold's own: the change's the Overview's, the level's from its own window.
     for (const l of eu) {
       expect(l.changeTurnovers).toEqual(ms.find((x) => x.market === l.market)!.turnovers);
       expect(l.levelTurnovers).toEqual({ dates: [], after: "2026-10-08" });
     }
     const [jp] = amazonLines("JP", ms, h.marketEvents);
-    expect(amazonLevel(jp)).toBe("Amazon Japan, Beauty top 100: 4.0 K-brand slots a day (7-day mean, 10–16 Oct)");
+    expect(amazonLevel(jp)).toBe("Amazon Japan, Beauty top 100: ≥4.0 K-brand slots a day (7-day mean, 10–16 Oct)");
     expect(amazonChange(jp)).toBeNull();
     // Every number is the Overview's: the level its window's mean, the change its 30-day change.
     for (const l of [...eu, jp]) {
@@ -206,7 +206,7 @@ describe("on the Overview's own read of a real ledger", () => {
 
   it("opens Japan's change with the read of 26 Oct, whose earlier window starts on 20 Sep", () => {
     expect(amazonChange(amazonLines("JP", shelfMarkets(ledger("2026-10-25")), [])[0])).toBeNull();
-    expect(amazonChange(amazonLines("JP", shelfMarkets(ledger("2026-10-26")), [])[0])).toEqual({ value: "0.0", words: "vs 30 days earlier" });
+    expect(amazonChange(amazonLines("JP", shelfMarkets(ledger("2026-10-26")), [])[0])).toEqual({ value: "flat (0.0)", words: "vs 30 days earlier" });
   });
 
   it("leaves out a store whose newest read is 3 days behind the ladder's newest day, and keeps the others", () => {

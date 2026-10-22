@@ -6,6 +6,7 @@ import { formatPctUnits } from "@/lib/kbeauty/tradeFormat";
 import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
 import { clickSelectsRow, ROW_NOTE } from "@/lib/kbeauty/rowSelect";
 import type { BrandOwnership, ChannelMateriality, Company, Confidence, IpoState } from "@/lib/kbeauty/types";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 import { CompanyName } from "./ReferenceLinks";
 
 /**
@@ -58,7 +59,7 @@ export const CONFIDENCE_DOT: Record<Confidence, string> = {
 };
 
 /**
- * How much of a company the Amazon shelf can see — a DECLARED judgement, so it
+ * How much of a company's business runs through Amazon — a DECLARED judgement, so it
  * is rendered for every company including the ones nobody has judged. Absence
  * of a slot is otherwise ambiguous: Olive Young, duty-free and China are the
  * channels much of this sector actually sells through, and none of them are
@@ -68,18 +69,21 @@ export const MATERIALITY: Record<ChannelMateriality, { label: string; cls: strin
   material: {
     label: "shelf material",
     cls: "border-text-dim/50 text-text",
-    title: "Amazon is a channel this company's results can move with.",
+    // Every label is worded as the judgement it is (the Reference: channel materiality "is a declared judgement, not a
+    // measurement"); "results can move with" (to 2026-10-22) stated it as fact and, beside slot counts, read as slots tracking results.
+    // Shown only where a company has no channelNote; wherever it is shown, MATERIALITY_JUDGEMENT is said beside it.
+    title: "Amazon is judged a channel that matters to this company's results.",
   },
   minor: {
     label: "shelf minor",
     cls: "border-border text-text-dim",
-    title: "Amazon is real but small for this company — a shelf move is not a P&L move.",
+    title: "Amazon is judged a real but small channel for this company.",
   },
   not_applicable: {
     label: "not this channel",
     cls: "border-border text-text-faint",
-    title:
-      "This company does not meaningfully sell here, so absence from the ladder says nothing about how it is trading.",
+    // A judgement, worded as one: CJ Olive Young carries this label while BIOHEAL BOH holds slots in Japan, so "does not sell here" and "absence" were not facts.
+    title: "Amazon is judged not a channel this company relies on: what Amazon's lists show of it, or do not, says little about how it is trading.",
   },
   unassessed: {
     label: "shelf unassessed",
@@ -87,6 +91,22 @@ export const MATERIALITY: Record<ChannelMateriality, { label: string; cls: strin
     title: "Nobody has judged this company's Amazon exposure yet — read absence as unknown, not as weak.",
   },
 };
+
+/**
+ * What a judged label is, said wherever its words are shown — the profile's
+ * Amazon channel row ("shelf material · a declared judgement") and the chip's
+ * tooltip (`materialityTitle`). Every assessed company has a channelNote, and
+ * the note is what shows, so the marker rides with the note: "A
+ * direct-to-Amazon brand." or "Amazon is a primary channel for Anua." alone
+ * read as measured facts.
+ */
+export const MATERIALITY_JUDGEMENT = "a declared judgement";
+
+/** The materiality chip's tooltip: the company's note (or, with none, the label's title), then that the label is a judgement. */
+export function materialityTitle(company: Pick<Company, "channelMateriality" | "channelNote">): string {
+  const m = MATERIALITY[company.channelMateriality ?? "unassessed"];
+  return `${company.channelNote ?? m.title} The label is ${MATERIALITY_JUDGEMENT}, not a measurement.`;
+}
 
 /** The listing chip for an unlisted company, or null for a listed one. */
 export function listingChip(company: Company): { label: string; cls: string } | null {
@@ -171,7 +191,8 @@ export function OwnerRow({
   const chip = listingChip(company);
   const dotKey: Confidence = stale ? "uncertain" : company.confidence;
 
-  return (
+  // The row's prose with its breaks held (keepTogether): "via X 090430.KS — what · window", a date, a "—" or "·".
+  return keepTogetherIn(
     // `relative` contains the row's sr-only label. It is absolutely
     // positioned, and with no positioned ancestor it escaped the scroll
     // container: 68 of them stretched the DOCUMENT to ~12,500px on a phone,
@@ -240,7 +261,7 @@ export function OwnerRow({
                 const m = MATERIALITY[company.channelMateriality ?? "unassessed"];
                 return (
                   <span
-                    title={company.channelNote ?? m.title}
+                    title={materialityTitle(company)}
                     className={`rounded-full border px-1.5 py-px text-meta uppercase tracking-wider ${m.cls}`}
                   >
                     {m.label}
@@ -259,13 +280,17 @@ export function OwnerRow({
               const p = company.parent!;
               return (
                 <NotedLine note={p.note} className="mt-0.5 text-label text-text-dim">
-                  <span className="text-text-faint">rolls into</span> <CompanyName id={up.id}>{up.nameEn}</CompanyName>
-                  {up.ticker && (
-                    <>
-                      {" "}
-                      <TickerButton ticker={up.ticker} onSelect={onSelect} />
-                    </>
-                  )}
+                  <span className="text-text-faint">rolls into</span>{" "}
+                  {/* The name and its ticker in one no-wrap unit, as the profile's owner chain holds them: a no-break space does not hold a button. */}
+                  <span className="whitespace-nowrap">
+                    <CompanyName id={up.id}>{up.nameEn}</CompanyName>
+                    {up.ticker && (
+                      <>
+                        {" "}
+                        <TickerButton ticker={up.ticker} onSelect={onSelect} />
+                      </>
+                    )}
+                  </span>
                   <span className="text-text-faint">
                     {" — "}
                     {p.stakePct != null ? `${p.stakePct}% held, ` : ""}
@@ -418,10 +443,11 @@ export function RevenueNote({ text }: { text: string }) {
     return () => ro.disconnect();
   }, [open, text]);
 
+  // The note's breaks held (keepTogether): at 1440 a line began "— yet 100% of opco" (Amorepacific Holdings).
   return (
     <div {...ROW_NOTE} className="mt-0.5">
       <p ref={ref} id={id} className={`cursor-auto text-label leading-snug text-text-faint ${open ? "" : "line-clamp-2"}`}>
-        {text}
+        {keepTogetherIn(text)}
       </p>
       {(overflows || open) && (
         <button

@@ -90,16 +90,30 @@ export function detailCoverage(rows: { rank: number; title?: string }[], total: 
   return { titled: rows.length - blind.length, total, blindBands: bands, partial: blind.length > 0 };
 }
 
+/** Why a count stays a floor on a list where every slot carries a title (amazonTerms, framing point 5). */
+const FLOOR_ALWAYS = "brands outside the board's map or titles the matcher misses are not counted";
+
 /**
- * The Today view's Limit line, generated from the capture's own coverage:
- * "Counts are floors: 9 of 100 slots on this ladder carry no title and are not
- * attributed." Null when every slot carries a title (the counts are then not
- * floors). Read from the ladder, never a fixed rank band.
+ * The Today view's Limit line, generated from the read's own coverage. A K
+ * count is ALWAYS a floor (≥): "Counts are floors (≥): 9 of 100 slots on this
+ * list carry no title, and brands outside the board's map or titles the
+ * matcher misses are not counted." — and on a list with every slot titled,
+ * still a floor for the other two reasons. Read from the list, never a fixed
+ * rank band.
  */
-export function floorLine(c: DetailCoverage): string | null {
-  if (!c.partial) return null;
+export function floorLine(c: DetailCoverage): string {
+  if (!c.partial) return `Counts are floors (≥): every slot on this list carries a title, but ${FLOOR_ALWAYS}.`;
   const untitled = c.total - c.titled;
-  return `Counts are floors: ${untitled} of ${c.total} slot${c.total === 1 ? "" : "s"} on this ladder carry no title and are not attributed.`;
+  return `Counts are floors (≥): ${untitled} of ${c.total} slot${c.total === 1 ? "" : "s"} on this list carry no title, and ${FLOOR_ALWAYS}.`;
+}
+
+/** `floorLine` over several lists (a brand's markets in Today): one list's own line, or one line for them all. */
+export function floorLines(cs: readonly DetailCoverage[]): string | null {
+  if (!cs.length) return null;
+  if (cs.length === 1) return floorLine(cs[0]);
+  return cs.some((c) => c.partial)
+    ? `Counts are floors (≥): some slots on these lists carry no title, and ${FLOOR_ALWAYS}.`
+    : `Counts are floors (≥): every slot on these lists carries a title, but ${FLOOR_ALWAYS}.`;
 }
 
 export interface ShelfDiff {
@@ -131,19 +145,20 @@ export interface ShelfRejection {
  *  node breaks the link between yesterday's ranks and today's (normal days
  *  turn over 5–12%). The ladder itself is still a complete fact and is shown;
  *  only the up/down, new and exit reads are left out, and History cuts runs at
- *  the break. The same turnover across the Western markets at once is a sale,
- *  not a reshuffle — see SALE_QUORUM_MARKETS. */
+ *  the break. The same turnover across the Western markets at once is a
+ *  market-wide turnover, not a reshuffle — see SALE_QUORUM_MARKETS. */
 export const TAXONOMY_BREAK_CHURN = 0.25;
 /**
  * A turnover above TAXONOMY_BREAK_CHURN on at least SALE_QUORUM of these
- * marketplaces between the same two reads is a MARKET-WIDE event (a sale: on
- * 8 Oct 2026 Amazon's October Prime event turned over 28–47% of every Western
- * Beauty top 100), not a reshuffled node: Amazon reshuffles one market's node, never
+ * marketplaces between the same two reads is a MARKET-WIDE event (on the read
+ * of 8 Oct 2026, 22:00 UTC on 7 Oct, at the end of Amazon's 6–7 Oct Prime Big
+ * Deal Days, 28–47% of every Western Beauty top 100 turned over), not a
+ * reshuffled node: Amazon reshuffles one market's node, never
  * five at once. On such a day the prior still vouches for each listing — the
  * moves are real, if large — so the Shelf reads movement as recorded and
  * History neither cuts runs nor withholds comparisons (history.ts rule 2).
  * Both read the day through `marketWideGroups`, so they read it alike.
- * Japan runs its own sale calendar and is never part of the quorum.
+ * Japan is outside the rule and never part of the quorum.
  */
 export const SALE_QUORUM_MARKETS = ["US", "UK", "DE", "FR", "ES"] as const;
 export const SALE_QUORUM = 3;
@@ -291,7 +306,7 @@ export function diffShelf(
   // the turnover market-wide (opts.marketEvent, from marketWideTurnover). When
   // it is not used, today's complete ladder is still shown — a true fact — with every row's
   // movement "unknown" and no exits, exactly as with no prior. It used to be
-  // rejected outright, which on 8 Oct 2026 (October Prime) hid all five
+  // rejected outright, which on 8 Oct 2026 (the market-wide turnover) hid all five
   // Western ladders and left Japan's as the only shelf on the board.
   let churn: number | null = null;
   if (validPrior) {

@@ -85,7 +85,7 @@ export function brandMovements(
   const unread: string[] = [];
   const noPrior: string[] = [];
   let anyPrior = false;
-  // A same-day turnover across the Western markets is a sale, not a reshuffle: moves are read.
+  // A same-day turnover across the Western markets is a market-wide turnover, not a reshuffle: moves are read.
   const saleDay = marketWideTurnover(captures, priors);
 
   // Markets we have a prior for but did not capture today: not read, so named.
@@ -159,7 +159,7 @@ export function brandMovements(
   //  2. Markets already excluded (failed capture, no usable prior) stay excluded.
   //  3. A prior SKU whose ASIN is STILL in today's ladder has not left; we may
   //     simply be unable to see its brand because it slid into a blind rank
-  //     band (ranks 31-50 / 81-100 arrive untitled). Counting that as a loss
+  //     band (ranks 31-50 / 81-100 arrive without a title). Counting that as a loss
   //     turns an unobservable position into a reported decline.
   if (priors) {
     for (const m of Object.keys(priors)) {
@@ -209,15 +209,15 @@ export function shelfLede(
  *  so the wording cannot drift between surfaces. */
 export function describeMovement(m: BrandMovement): string {
   const bits: string[] = [];
-  if (m.netSkus > 0) bits.push(`+${m.netSkus} SKU${m.netSkus === 1 ? "" : "s"}`);
-  else if (m.netSkus < 0) bits.push(`−${-m.netSkus} SKU${m.netSkus === -1 ? "" : "s"}`);
+  if (m.netSkus > 0) bits.push(`+${m.netSkus} listing${m.netSkus === 1 ? "" : "s"}`);
+  else if (m.netSkus < 0) bits.push(`−${-m.netSkus} listing${m.netSkus === -1 ? "" : "s"}`);
   if (m.climbs) bits.push(`${m.climbs} climbing`);
   if (m.falls) bits.push(`${m.falls} falling`);
   if (m.entries) bits.push(`${m.entries} new`);
   if (m.exits) bits.push(`${m.exits} dropped`);
   if (m.markets.length === 0) {
     // Exit-only: nothing held today, so there is no market count to state.
-    return bits.length ? bits.join(" · ") : "no ranked SKUs";
+    return bits.length ? bits.join(" · ") : "no ranked listings";
   }
   const where = `${m.markets.length} market${m.markets.length === 1 ? "" : "s"}`;
   return bits.length ? `${bits.join(" · ")} across ${where}` : `steady across ${where}`;
