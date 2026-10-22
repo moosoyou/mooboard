@@ -5,6 +5,7 @@ import {
   BADGE_MIN_READS,
   BADGE_RAMP,
   badgeGate,
+  HEALTH_READS,
   haltEvent,
   haltEvents,
   ownRecord,
@@ -19,6 +20,7 @@ import {
   type RunRow,
 } from "../badgeGate";
 import { refusalsByMarket } from "../collector";
+import { COLLECTED_NODES } from "../nodes";
 import { WESTERN_MARKETS } from "../shelfBatch";
 import type { LaneRunRow } from "../shelfStore.supabase";
 import { KB_RUN_21_OCT } from "./badgeKbRun";
@@ -357,6 +359,14 @@ describe("B6 — gate 10, health (Q3: each market on its own 7-day record)", () 
     expect(gate({ marketRuns: hole })).toMatchObject({ run: false, gate: 10, reason: "US's board lists were not all banked in the last 7 days (beauty/face on 2026-11-02 was not)" });
     // An error row beside an ok row of the same day (a re-run) still counts as banked.
     expect(ownRecord("US", [...rows, { ...rows[0], status: "error", error: "short_ladder: 50/100" }], today).pass).toBe(true);
+  });
+
+  it("reads refusals on every list the collector reads (the category lists included), and banked reads on the board lists only", () => {
+    expect([...HEALTH_READS.marketNodes()].sort()).toEqual(COLLECTED_NODES.map((n) => n.key).sort());
+    expect(HEALTH_READS.boardNodes("US")).toEqual(["beauty", "beauty/face"]);
+    expect(HEALTH_READS.boardNodes("JP")).toEqual(["beauty", "beauty/face", "beauty/makeup"]);
+    expect(HEALTH_READS.westernNodes()).toEqual(["beauty", "beauty/face"]);
+    expect(HEALTH_READS.from("2026-11-04")).toBe("2026-10-29");
   });
 
   it("a health read that failed stands the market down", () => {

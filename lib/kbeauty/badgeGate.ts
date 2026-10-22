@@ -1,6 +1,6 @@
 import { isoWeek, continuesRun, type BadgeMarket, type PageState } from "./badge";
 import { refusalOf } from "./collector";
-import { NODES, nodesInBatch, COLLECTED_NODES } from "./nodes";
+import { NODES, nodesInBatch } from "./nodes";
 import { daysBefore, pauseGuard, PAUSE_WINDOW_DAYS, WESTERN_MARKETS } from "./shelfBatch";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import type { LaneRunRow } from "./shelfStore.supabase";
@@ -308,7 +308,8 @@ export function western90(rows: readonly LaneRunRow[], today: string): { pass: b
 export const HEALTH_READS = {
   westernNodes: () => nodesInBatch("a").map((n) => n.key),
   westernMarkets: () => [...WESTERN_MARKETS],
-  marketNodes: () => COLLECTED_NODES.map((n) => n.key),
+  /** Every list the collector reads (both runs), for refusals only — a refusal on any list counts; nothing of these lists is shown. */
+  marketNodes: () => [...nodesInBatch("a"), ...nodesInBatch("b")].map((n) => n.key),
   boardNodes: (market: string) => NODES.filter((n) => n.paths[market]).map((n) => n.key),
   from: (today: string) => daysBefore(today, PAUSE_WINDOW_DAYS - 1),
 };
