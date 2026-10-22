@@ -47,13 +47,25 @@ export const RANK_DEFINITION =
 export const SLOT_DEFINITION =
   "A slot is a listing, not units, revenue or market share. One read is a snapshot; how consistently a listing holds a place over many reads (days present, top-10 days) is its track record. Neither is sales, and a change in K-brand slots can come from K listings gaining or from other listings slowing: it does not show that K-brands sold more.";
 
-/** Point 1 in one sentence, for a limit line. */
+/** Point 1 in one sentence, for a limit line (the Overview's Shelf tile) and the lede of Shelf · Track record: recent sales weighted more, as `RANK_DEFINITION` says it. */
 export const RANK_SHORT =
-  "A rank is Amazon's own relative ranking in one category on one marketplace, recalculated about hourly from sales and read here once a day; slots are listings, not units, revenue or market share.";
+  "A rank is Amazon's own relative ranking in one category on one marketplace, recalculated about hourly from sales, recent ones weighted more, and read here once a day; slots are listings, not units, revenue or market share.";
 
-/** Points 1–2 for a rank MOVE between two daily reads (Movement, the Overview's Brands tile). */
+/** Points 1–2 for a rank MOVE between two daily reads (Movement, the Overview's Brands tile): `RANK_SHORT`'s own clause on how a rank is recalculated, so the board never says it two ways. */
 export const MOVE_CAVEAT =
-  "A rank is Amazon's own relative ranking, recalculated about hourly from sales and read here once a day: a climb can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.";
+  "A rank is Amazon's own relative ranking, recalculated about hourly from sales, recent ones weighted more, and read here once a day: a climb can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.";
+
+/**
+ * Point 3 for Shelf · Track record's lede, after `RANK_SHORT`: what the
+ * snapshot and the track record each are, and that neither is sales. Its last
+ * sentence is the view's whole claim; "holds a slot" is the board's one phrase
+ * for being in a top 100.
+ */
+export const SNAPSHOT_RECORD_LINE =
+  "The snapshot is the latest read; the track record is the last 30 days of reads — how often each listing held a slot in the top 100, and how high. Both are readings of rank; neither is sales.";
+
+/** What a share of rank points is not (Shelf · Track record's brand table, and the Reference). */
+export const RANK_POINTS_LINE = "Rank points summarise ranks; a share of them is not a share of units, revenue or the market.";
 
 /** Point 2 for a listing's move, after `snapshotLine` has said what a rank and a read are (Shelf · Today's coloured ▲/▼, new and re-entries). */
 export const MOVE_SHORT = "A climb or an entry can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.";
