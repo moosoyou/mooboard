@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import { ABOUT_THE_DATA, DERIVED_SIGNALS, MARKET_WIDE_TURNOVER_RULE, TRACK_RECORD_LEAVES_OUT, TRACK_RECORD_READINGS } from "../aboutData";
 import { FLOOR_REASONS, LISTING_DEFINITION, RANK_POINTS_LINE, RANK_SHORT, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, SNAPSHOT_RECORD_LINE, TRACK_RECORD_LIMIT, snapshotLine } from "../amazonTerms";
 import { trackCacheControl } from "../cachePolicy";
+import { BREAK_SCOPE } from "../historyText";
 import { TRACK_WINDOW_DAYS } from "../trackRecord";
+import { NO_LANE } from "../trackRecordText";
 
 /**
  * Shelf · Track record in the Reference and across the board (T12, T18): the
@@ -46,12 +48,18 @@ describe("T18 — the Reference", () => {
     expect(DERIVED_SIGNALS.limits).toContain(TRACK_RECORD_LIMIT);
     expect(TRACK_RECORD_LEAVES_OUT).toEqual([
       // No second, undated wording of why Japan is read least: that is the Amazon entry's one dated limit.
-      "Track record: a lane (one market on one list) is not shown when its 30 days hold fewer than 14 reads, when its latest read is 3 or more days behind the board's newest read, or when its 30 days include a reshuffle or a gap across which more than 25% of the list changed (the reads cannot vouch for continuity, as in History and Companies); a list with no lane shown is not offered.",
+      "Track record: a lane (one market on one list) is not shown when its 30 days hold fewer than 14 reads, when its latest read is 3 or more days behind the board's newest read, or when its 30 days include a reshuffle or a gap across which more than 25% of the list changed in one or two markets alone, or in Japan (the reads cannot vouch for continuity, as in History and Companies); a list with no lane shown is not offered.",
       "Track record: a K-brand figure is shown for one half only where that half has at least 4 reads, and halves are set beside the figure for all 30 days only where the columns set side by side differ in mean untitled slots a read (in the top 10 for the share of top-10 slots, in the top 100 otherwise) by less than 2.5; otherwise that row shows the figure for all 30 days alone, which counts every read. " +
         "A market's list split at other dates than the rest of the glance shows its halves in its own K-brand card only.",
     ]);
     for (const l of TRACK_RECORD_LEAVES_OUT) expect(DERIVED_SIGNALS.leavesOut).toContain(l);
     expect(TRACK_RECORD_LEAVES_OUT.join(" ")).not.toMatch(/automated-access|most days/);
+    // The break that holds a lane is scoped in the Amazon entry's own words, one phrase in the Reference's two lines and the
+    // view's empty sentence: a turnover shared by enough Western markets is a market-wide turnover, labelled, not a break.
+    expect(BREAK_SCOPE).toBe("in one or two markets alone, or in Japan");
+    expect(amazon.leavesOut.some((l) => l.includes(`turned over since a market's read before, ${BREAK_SCOPE} (a reshuffled list, or days not read in between)`))).toBe(true);
+    expect(TRACK_RECORD_LEAVES_OUT[0]).toContain(`of the list changed ${BREAK_SCOPE} (`);
+    expect(NO_LANE).toContain(`of the list changed ${BREAK_SCOPE}.`);
   });
 
   it("names the Track record's window in the framing constants as the fold sets it (amazonTerms writes it by hand: no import cycle)", () => {

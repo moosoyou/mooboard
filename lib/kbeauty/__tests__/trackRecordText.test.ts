@@ -190,8 +190,9 @@ describe("§3 — the exact lines", () => {
       "Every listing in the track-record top 10 is in the latest top 10.",
       "No K-brand listing held a slot in this market's list over the 30 days.",
       // All three of laneGate's gates (thin, break, stale), not two: stale lanes alone can leave nothing to show. The break
-      // in the Reference's words (a missed day is a gap the board allows, so not "no break").
-      "No market's list can be shown yet: each needs 14 reads in its last 30 days with no reshuffle or gap across which more than 25% of the list changed, and a latest read fewer than 3 days behind the board's newest.",
+      // in the Reference's words (a missed day is a gap the board allows, so not "no break"), scoped as the Amazon entry
+      // scopes it: a market-wide turnover across the same pair is labelled, never a reason to hold a lane.
+      "No market's list can be shown yet: each needs 14 reads in its last 30 days and a latest read fewer than 3 days behind the board's newest, with no reshuffle or gap in those 30 days across which more than 25% of the list changed in one or two markets alone, or in Japan.",
     ]);
   });
 
@@ -228,7 +229,7 @@ describe("§3 — the exact lines", () => {
     expect(T.brandTableHeading(1)).toBe("The K-brand with the largest share of rank points");
     expect(T.BRAND_TABLE_SUB).toBe(
       // What a brand's share is a share OF: all listings' rank points in the lane, K-brand or not — not the K-brands' points.
-      "Rank points: 101 − its rank on each read, 0 when absent. Share: the brand's rank points as a share of all listings' rank points in this market's list, K-brand or not, over the reads of each column. Rank points summarise ranks; a share of them is not a share of units, revenue or the market. Class: reads with any of the brand's listings in the top 100. Shares are floors\u00a0(≥).",
+      "Rank points: 101 − its rank on each read, 0 when absent. Share: the brand's rank points as a share of all listings' rank points in this market's list, K-brand or not, over the reads of each column. Rank points summarise ranks; a share of them is not a share of units, revenue or the market. Class: reads with any of the brand's listings in the top 100. Shares and class counts are floors\u00a0(≥).",
     );
     expect(T.K_CARD_NOTE).toBe(
       "Every read counts in the 30 days column. K-brand figures are floors\u00a0(≥): untitled slots, brands outside the board's map and titles the matcher misses are not counted. A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",
@@ -259,7 +260,7 @@ describe("§3 — the exact lines", () => {
     );
     expect(T.K_CARD_NOTE).toBe(`Every read counts in the 30 days column. ${T.FLOORS_NOTE}`);
     expect(T.BRAND_TABLE_SUB).toBe(
-      `Rank points: 101 − its rank on each read, 0 when absent. Share: the brand's rank points as a share of all listings' rank points in this market's list, K-brand or not, over the reads of each column. ${RANK_POINTS_LINE} Class: reads with any of the brand's listings in the top 100. Shares are floors (≥).`,
+      `Rank points: 101 − its rank on each read, 0 when absent. Share: the brand's rank points as a share of all listings' rank points in this market's list, K-brand or not, over the reads of each column. ${RANK_POINTS_LINE} Class: reads with any of the brand's listings in the top 100. Shares and class counts are floors (≥).`,
     );
   });
 

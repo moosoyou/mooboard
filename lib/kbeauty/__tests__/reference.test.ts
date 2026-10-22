@@ -1742,7 +1742,7 @@ describe("About the data — the audit's wording", () => {
     expect(drawer).toMatch(/function About\([^)]*\) \{\n(?:\s*\/\/.*\n)*\s*return keepTogetherIn\(/);
     expect(drawer).not.toContain("holdSeparators");
     const amazonFeeds = ABOUT_THE_DATA.find((s) => s.id === "amazon")!.feeds;
-    expect(keepTogether(amazonFeeds)).toContain("Shelf\u00a0— Today, Movement, Track record and History; Companies\u00a0— On Amazon\u00a0· last\u00a030 days");
+    expect(keepTogether(amazonFeeds)).toContain("Shelf\u00a0— Today, Movement, Track record and History; Companies\u00a0— On Amazon\u00a0· last\u00a030\u00a0days");
     expect(keepTogether(amazonFeeds)).not.toMatch(/ [—·]/);
     expect(cov).not.toMatch(/h\.window\.(first|last)/);
     // The On Amazon rule reads Beauty and Facial skin care only (companyShelf.COMPANY_SHELF_NODES), not all of a company's slots.

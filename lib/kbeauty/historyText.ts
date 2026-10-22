@@ -319,6 +319,17 @@ export const TURNOVER_RULE_CLAUSE = `at least ${SALE_QUORUM} of the ${SALE_QUORU
  */
 export const TURNOVER_RULE = `${TURNOVER_RULE_CLAUSE.charAt(0).toUpperCase()}${TURNOVER_RULE_CLAUSE.slice(1)}. The reads show the turnover, not its cause.`;
 
+/** "one or two", for "in one or two markets alone": the counts under SALE_QUORUM, in words. */
+const UP_TO = ["", "one", "one or two", "one to three", "one to four"];
+/**
+ * Where a list turned over by more than TAXONOMY_BREAK_CHURN without making a market-wide turnover — a reshuffle, or days
+ * not read in between, that the board withholds a comparison across (history.ts breaks that separateMarketEvents did not
+ * lift): fewer than SALE_QUORUM Western markets on the same pair of reads, or Japan, which the rule never counts. One
+ * phrase for the Amazon entry's leaves-out line and the Track record's (aboutData, trackRecordText.NO_LANE), so a lane
+ * held for a break and a list labelled for a turnover are never told apart two ways.
+ */
+export const BREAK_SCOPE = `in ${UP_TO[SALE_QUORUM - 1]} markets alone, or in Japan`;
+
 /**
  * The card's reading of its own table (framing points 2 and 4): the change on
  * the day, in the agreed words (SLOT_CHANGE_CAVEAT), and a window holding the

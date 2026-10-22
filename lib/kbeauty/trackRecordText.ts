@@ -1,6 +1,6 @@
 import { atLeast, FLOOR_REASONS, K_BRAND_SHORT, RANK_POINTS_LINE, RANK_SHORT, SLOT_CHANGE_CAVEAT, SNAPSHOT_RECORD_LINE } from "./amazonTerms";
 import { andList } from "./companiesView";
-import { spanText, turnoverSentence, type TurnoverSubject } from "./historyText";
+import { BREAK_SCOPE, spanText, turnoverSentence, type TurnoverSubject } from "./historyText";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKET_NAME, SHELF_STALE_DAYS } from "./overview";
 import { REGULAR_MIN, STAYER_MIN } from "./persistence";
@@ -86,9 +86,10 @@ export function trackHeader(readTime: string): string {
 
 /**
  * No list has a lane to show: the three gates of laneGate (thin, break, stale), from their constants, the break in the
- * Reference's own words (TRACK_RECORD_LEAVES_OUT): a missed day is a gap, not a break, so "no break" alone would misread.
+ * Reference's own words (TRACK_RECORD_LEAVES_OUT, BREAK_SCOPE): a missed day is a gap, not a break, so "no break" alone
+ * would misread; and a market-wide turnover across the same pair is labelled, not a break (final round 3).
  */
-export const NO_LANE = `No market's list can be shown yet: each needs ${MIN_HISTORY_DAYS} reads in its last ${TRACK_WINDOW_DAYS} days with no reshuffle or gap across which more than ${pct(TAXONOMY_BREAK_CHURN)} of the list changed, and a latest read fewer than ${SHELF_STALE_DAYS} days behind the board's newest.`;
+export const NO_LANE = `No market's list can be shown yet: each needs ${MIN_HISTORY_DAYS} reads in its last ${TRACK_WINDOW_DAYS} days and a latest read fewer than ${SHELF_STALE_DAYS} days behind the board's newest, with no reshuffle or gap in those ${TRACK_WINDOW_DAYS} days across which more than ${pct(TAXONOMY_BREAK_CHURN)} of the list changed ${BREAK_SCOPE}.`;
 
 /** The payload could not be read, or is not one this build can render. */
 export const TRACK_UNAVAILABLE = "The track record could not be loaded.";
@@ -304,9 +305,10 @@ export function brandTableHeading(n: number): string {
 }
 /**
  * What a brand's share is a share OF — every listing's rank points in the lane (K-brand or not, untitled included), not
- * the K-brands' — then what rank points are not, the class, and the floor.
+ * the K-brands' — then what rank points are not, the class, and the floor: a brand's class counts reads on which the
+ * matcher found one of its listings, so that count is a floor as its shares are (final round 3).
  */
-export const BRAND_TABLE_SUB = `Rank points: 101 − its rank on each read, 0 when absent. Share: the brand's rank points as a share of all listings' rank points in this market's list, K-brand or not, over the reads of each column. ${RANK_POINTS_LINE} Class: reads with any of the brand's listings in the top 100. Shares are floors (≥).`;
+export const BRAND_TABLE_SUB = `Rank points: 101 − its rank on each read, 0 when absent. Share: the brand's rank points as a share of all listings' rank points in this market's list, K-brand or not, over the reads of each column. ${RANK_POINTS_LINE} Class: reads with any of the brand's listings in the top 100. Shares and class counts are floors (≥).`;
 
 const NUMBER_WORDS = ["", "one", "two", "three", "four", "five", "six"];
 

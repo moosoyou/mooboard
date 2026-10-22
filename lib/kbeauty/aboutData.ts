@@ -12,7 +12,7 @@ import { normalizeAlias } from "./attribution";
 import { FLOOR_ROUNDING, K_BRAND_DEFINITION, LISTING_DEFINITION, RANK_DEFINITION, RANK_POINTS_LINE, RATINGS_DEFINITION, SHELF_HISTORY, SHELF_TRACK_RECORD, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, TRACK_RECORD_LIMIT } from "./amazonTerms";
 import { DEPTH, REGULAR_MIN, STAYER_MIN } from "./persistence";
 import { SPIKER_NEW_MIN_BANKED, SPIKER_RECENT_READS, SPIKER_TOP, TRACK_WINDOW_DAYS } from "./trackRecord";
-import { TURNOVER_RULE_CLAUSE } from "./historyText";
+import { BREAK_SCOPE, TURNOVER_RULE_CLAUSE } from "./historyText";
 import { BATCH_SCHEDULE, NODES } from "./nodes";
 import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2Ranking";
 import { KBEAUTY_COMPANIES, UNIVERSE_CHANGES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
@@ -430,7 +430,7 @@ const AMAZON_LEAVES_OUT: string[] = [
   `A list with fewer than ${MIN_HISTORY_DAYS} banked days is not offered in History; a lane with fewer than ${MIN_HISTORY_DAYS} days read is not shown in Who holds the K-beauty shelf or On Amazon, and a block with none is left out. Inside a list History offers, each market is read from its own first day, so a market read on fewer days appears there over the days it was read.`,
   `No coverage chip is printed: a mean is shown whenever it passes the gates above, even when the days read are under ${pctOf(READ_COVERAGE_WARN)} of the days collected; it is a mean over the days read, never over days filled in, and On Amazon's sentence names the days it was read on. A market whose newest read is older than the others' prints its own date.`,
   `A read with fewer than ${pctOf(MIN_LADDER_COMPLETENESS)} of its slots is rejected: that market is left out of the day's views. ` +
-    `When more than ${pctOf(TAXONOMY_BREAK_CHURN)} of a list's listings turned over since a market's read before, in one or two markets alone, or in Japan (a reshuffled list, or days not read in between), the list is shown but its movement (up, down, new, dropped) is not compared, History cuts runs there, and a change whose windows span that day is left out. ` +
+    `When more than ${pctOf(TAXONOMY_BREAK_CHURN)} of a list's listings turned over since a market's read before, ${BREAK_SCOPE} (a reshuffled list, or days not read in between), the list is shown but its movement (up, down, new, dropped) is not compared, History cuts runs there, and a change whose windows span that day is left out. ` +
     `A rank move under ${MOVE_THRESHOLD} places is flat.`,
   `A market that joined a list late is read from its first day (${lateMarkets()}): the days before are not on its strip.`,
   "Day-over-day reads (the Shelf lede, Movement's ALL, the Overview's Brands tile) pool only the markets read on both days of the newest pair; a market on another pair of days is read under its own chip, with its own dates. A market with no usable prior read is left out of them.",
@@ -936,8 +936,9 @@ export const TRACK_RECORD_READINGS: readonly string[] = [
 /** What the Track record leaves out (Derived signals' leavesOut), from the constants that decide it (trackRecord.laneGate, kParts). */
 export const TRACK_RECORD_LEAVES_OUT: readonly string[] = [
   // Which lanes it leaves out on a given day is not restated here: why Japan is read least is the Amazon entry's one dated
-  // limit (the automated-access check), and a second, undated wording of it would drift.
-  `Track record: a lane (one market on one list) is not shown when its ${TRACK_WINDOW_DAYS} days hold fewer than ${MIN_HISTORY_DAYS} reads, when its latest read is ${SHELF_STALE_DAYS} or more days behind the board's newest read, or when its ${TRACK_WINDOW_DAYS} days include a reshuffle or a gap across which more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the list changed (the reads cannot vouch for continuity, as in History and Companies); a list with no lane shown is not offered.`,
+  // limit (the automated-access check), and a second, undated wording of it would drift. The break is scoped in the Amazon
+  // entry's own words (BREAK_SCOPE): a market-wide turnover across the same pair holds no lane, it is labelled.
+  `Track record: a lane (one market on one list) is not shown when its ${TRACK_WINDOW_DAYS} days hold fewer than ${MIN_HISTORY_DAYS} reads, when its latest read is ${SHELF_STALE_DAYS} or more days behind the board's newest read, or when its ${TRACK_WINDOW_DAYS} days include a reshuffle or a gap across which more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the list changed ${BREAK_SCOPE} (the reads cannot vouch for continuity, as in History and Companies); a list with no lane shown is not offered.`,
   `Track record: a K-brand figure is shown for one half only where that half has at least ${WINDOW_OK_DAYS} reads, and halves are set beside the figure for all ${TRACK_WINDOW_DAYS} days only where the columns set side by side differ in mean untitled slots a read (in the top 10 for the share of top-10 slots, in the top 100 otherwise) by less than ${BARE_TOLERANCE}; otherwise that row shows the figure for all ${TRACK_WINDOW_DAYS} days alone, which counts every read. ` +
     "A market's list split at other dates than the rest of the glance shows its halves in its own K-brand card only.",
 ];
