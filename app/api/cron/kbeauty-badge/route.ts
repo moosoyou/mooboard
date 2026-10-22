@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isBadgeMarket } from "@/lib/kbeauty/badge";
 import { fetchProductPage } from "@/lib/kbeauty/badgeFetch";
 import { badgeGate, HEALTH_READS, pilotDays, slotClock, type GateReading, type Read } from "@/lib/kbeauty/badgeGate";
-import { endRow, runSlot, startRow, type EndFields, type RunDeps, type SlotKey } from "@/lib/kbeauty/badgeRun";
+import { BADGE_TIME_BUDGET_MS, endRow, runSlot, startRow, type EndFields, type RunDeps, type SlotKey } from "@/lib/kbeauty/badgeRun";
 import { badgeSelection, type Selection } from "@/lib/kbeauty/badgeSelect";
 import {
   claimRun,
@@ -42,6 +42,9 @@ export const maxDuration = 300;
  * component; the results go to a private maintainer report
  * (scripts/kbeauty-badge-report.mjs). This response holds counts, states and
  * the stop or halt reason — never a badge value — and needs CRON_SECRET.
+ * Every invocation also writes that same body as ONE log line,
+ * `[kbeauty-badge] {…}`, so the Vercel function log tells the stand-downs apart
+ * (a log shows the request and its status, never a response body).
  *
  * THE GATES, in order; the first that fails stands the market down, and no
  * Amazon request is made before every one has passed:
@@ -63,6 +66,10 @@ export const maxDuration = 300;
  *     weeks and cap, the week, health, today, and any read that failed
  *     (badgeGate.ts);
  *  13 the selection: stayers on today's read (badgeSelect.ts).
+ * Every read for 6–13 must come back within the run's time budget (180 s from
+ * the invocation's start): a read still out then (a database outage, the
+ * client's own retries) counts as failed and stands the slot down, so the end
+ * row is always written inside maxDuration.
  * Past the claim every outcome writes the slot's end row. Then the run loop
  * (badgeRun.ts): an attempt row before each request, one request per ASIN,
  * a fixed pause between them, and a stop — which halts the pilot until the
@@ -78,10 +85,10 @@ export async function GET(req: NextRequest) {
   // 1 — auth. Nothing else is read or said without it.
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    return reply({ error: "unauthorized" }, 401);
   }
   const market = req.nextUrl.searchParams.get("market");
-  if (!isBadgeMarket(market)) return NextResponse.json({ error: `unknown market: ${market}` }, { status: 400 });
+  if (!isBadgeMarket(market)) return reply({ error: `unknown market: ${market}` }, 400);
 
   // 2 — production only. VERCEL_REGION is set at runtime (a pulled env file lacks it); `vercel dev` sets it to "dev1".
   if (process.env.VERCEL !== "1" || process.env.VERCEL_ENV !== "production" || !process.env.VERCEL_REGION || process.env.VERCEL_REGION === "dev1")
@@ -130,6 +137,9 @@ export async function GET(req: NextRequest) {
   let reading: GateReading | undefined;
   let verdict: ReturnType<typeof badgeGate>;
   let selection: Selection;
+  // No read for the gates or the selection may outlast the run's time budget (see the header).
+  const due = startedAt + BADGE_TIME_BUDGET_MS;
+  const settle = <T>(p: Promise<T>) => settled(within(p, due));
   try {
     // 6–12 — the gates' reads, then the gates.
     const [control, attempts, runs] = await Promise.all([settle(readControl()), settle(readAttempts()), settle(readPilotRuns())]);
@@ -160,7 +170,7 @@ export async function GET(req: NextRequest) {
 
     // 13 — the selection: the Track record's own fold of the Beauty list.
     try {
-      const [read, laneDays] = await Promise.all([getHistory(ROOT_NODE_KEY, TRACK_READ_DAYS), readLaneDays(NODES.map((n) => n.key))]);
+      const [read, laneDays] = await within(Promise.all([getHistory(ROOT_NODE_KEY, TRACK_READ_DAYS), readLaneDays(NODES.map((n) => n.key))]), due);
       const { attribute, resolve } = makeShelfResolvers();
       selection = badgeSelection({ market, cap: verdict.cap, today: key.date, captures: read.captures, runs: read.runs, laneDays, attribute, resolve });
     } catch (e) {
@@ -202,7 +212,15 @@ export async function GET(req: NextRequest) {
   );
 }
 
+/** The log line's prefix: the owner looks for `[kbeauty-badge]` in the function log. (Not exported: a route file exports its handlers and config only.) */
+const BADGE_LOG_PREFIX = "[kbeauty-badge] ";
+
+/**
+ * The answer, and the same body as one log line. The body holds counts,
+ * states and reasons only — never a badge's text or minimum, never a key.
+ */
 function reply(body: Record<string, unknown>, status = 200) {
+  console.log(BADGE_LOG_PREFIX + JSON.stringify(body));
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
 
@@ -211,9 +229,18 @@ function message(e: unknown): string {
 }
 
 /** A read as a value: its rows, or why it could not be made. */
-async function settle<T>(p: Promise<T>): Promise<Read<T>> {
+async function settled<T>(p: Promise<T>): Promise<Read<T>> {
   return p.then(
     (value) => ({ ok: true as const, value }),
     (e: unknown) => ({ ok: false as const, error: message(e) }),
   );
+}
+
+/** `p`, or a failure once the instant `due` passes; the read is then abandoned (its answer, if one ever comes, is ignored). */
+function within<T>(p: Promise<T>, due: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("the read took too long (past the run's 180 s time budget)")), Math.max(0, due - Date.now()));
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
 }

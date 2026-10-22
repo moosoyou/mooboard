@@ -184,6 +184,29 @@ describe("B10 — the owner SQL loads, and its final check says what its comment
     expect(after.enabled).toBe(false);
     expect(after.updated_at.getTime()).toBeGreaterThan(before.getTime());
   });
+
+  it("v3.4: the switch's note is read-only — an update that changes it is refused and moves no stamp; the on/off statements still pass", async () => {
+    const read = async () => (await db.query<{ updated_at: Date; note: string; enabled: boolean }>("select updated_at, note, enabled from public.kb_badge_control where id = 1")).rows[0];
+    const before = await read();
+    await new Promise((r) => setTimeout(r, 5));
+    for (const sql of [
+      "update public.kb_badge_control set note = 'halted 4 Nov, reviewing' where id = 1",
+      "update public.kb_badge_control set note = null where id = 1",
+      "update public.kb_badge_control set enabled = true, note = 'on' where id = 1",
+    ]) {
+      const r = await db.exec(sql).then(
+        () => "accepted",
+        (e: Error) => e.message,
+      );
+      expect(r, sql).toMatch(/kb_badge: the switch's note is read-only/);
+    }
+    expect(await read()).toEqual(before);
+    await switchOn(db);
+    const on = await read();
+    expect(on).toMatchObject({ enabled: true, note: before.note });
+    expect(on.updated_at.getTime()).toBeGreaterThan(before.updated_at.getTime());
+    await switchOn(db, false);
+  });
 }, 60_000);
 
 describe("B10 — every row the app writes is accepted", () => {
@@ -385,7 +408,7 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     ]);
   });
 
-  it("v3.2: a stop in one market refuses the other market's next attempt, and a run already in progress, until the switch row changes (any change) — and its week stays stopped (v3.3)", async () => {
+  it("v3.2: a stop in one market refuses the other market's next attempt, and a run already in progress, until the switch row changes — and its week stays stopped (v3.3)", async () => {
     // A fresh database: week 1, both markets on Wed 4 Nov. Every time is the database's clock (v3.3), so the test sets it.
     const { db: d2 } = await load();
     await switchOn(d2);
@@ -405,10 +428,16 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     // The JP run's next request is refused at once — and the US run's own next one.
     refused(await ins(T.attempt, a(jpKey, 2)), "JP #2 after the US stop", /kb_badge: halted/);
     refused(await ins(T.attempt, a(usKey, 2)), "US #2 after its own stop", /kb_badge: halted/);
-    // Any update of the switch's row lifts the halt — a note edit included (the SQL header says so; change the row only to
-    // resume) — but the week that holds the stop asks nothing more, in either market (v3.3).
-    await d2.exec(`update public.kb_badge_control set note = 'reviewed' where id = 1`);
-    refused(await ins(T.attempt, a(jpKey, 2)), "JP #2 after the note edit, the same week", /kb_badge: 2026-W45 had a stop/);
+    // The switch's note is read-only (v3.4): a note edit is refused, and lifts nothing.
+    const noteEdit = await d2.exec(`update public.kb_badge_control set note = 'reviewed' where id = 1`).then(
+      () => "accepted",
+      (e: Error) => e.message,
+    );
+    expect(noteEdit).toMatch(/kb_badge: the switch's note is read-only/);
+    refused(await ins(T.attempt, a(jpKey, 2)), "JP #2 after the refused note edit", /kb_badge: halted/);
+    // The switch-on statement lifts the halt — but the week that holds the stop asks nothing more, in either market (v3.3).
+    await switchOn(d2);
+    refused(await ins(T.attempt, a(jpKey, 2)), "JP #2 after the switch-on, the same week", /kb_badge: 2026-W45 had a stop/);
     // The next week runs.
     const jp46 = key("JP", "2026-11-11");
     await clock(d2, "2026-11-11 10:35:00+00");
@@ -435,7 +464,7 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     accepted(await ins(T.attempt, a(key("JP", "2026-12-02"), 1)), "the next pilot week");
   });
 
-  it("v3.3: a request with no recorded answer, or a slot that never finished, stops its week once older than 6 minutes — a run still going does not", async () => {
+  it("v3.3 and v3.4: a request with no recorded answer, or a slot that never finished, halts once older than 6 minutes, and stops its week for good — a run still going does not", async () => {
     const { db: d3 } = await load();
     await switchOn(d3);
     const ins = (table: string, row: Record<string, unknown>) => insert(d3, table, row);
@@ -450,9 +479,10 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     await clock(d3, "2026-11-04 10:10:59+00");
     accepted(await ins(T.attempt, a(jp45, 1)), "JP #1 while the US request may still be answered");
     accepted(await ins(T.obs, { ...obsRow(jp45, 1, { ...pick("JP", 1), asin: "B0WEEKJP01", windowTo: "2026-11-04" }, "2026-11-04T10:10:59Z", classifyResponse(fetched(productPage({ market: "JP", asin: "B0WEEKJP01" }), { market: "JP", asin: "B0WEEKJP01" }), "JP", "B0WEEKJP01"), null) }), "JP #1 answered");
-    // Past 6 minutes, the unanswered request (and the slot that never ended) stop the week, whatever the switch says.
+    // Past 6 minutes, the unanswered request (and the slot that never ended) halt the pilot (v3.4) and stop the week,
+    // whatever the switch says (v3.3).
     await clock(d3, "2026-11-04 10:11:01+00");
-    refused(await ins(T.attempt, a(jp45, 2)), "JP #2 past 6 minutes", /kb_badge: 2026-W45 had a stop/);
+    refused(await ins(T.attempt, a(jp45, 2)), "JP #2 past 6 minutes", /kb_badge: halted \(a request with no recorded answer, or a slot that never finished/);
     await switchOn(d3);
     refused(await ins(T.attempt, a(jp45, 2)), "JP #2 after a switch-on", /kb_badge: 2026-W45 had a stop/);
     // W46: a slot that started and never ended, with no request at all, stops its week once 6 minutes old.
@@ -463,7 +493,32 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     await clock(d3, "2026-11-11 10:10:00+00");
     accepted(await ins(T.attempt, a(jp46, 1)), "JP #1 within 6 minutes of the US start");
     await clock(d3, "2026-11-11 10:11:01+00");
-    refused(await ins(T.attempt, a(jp46, 2)), "JP #2 once the US slot is 6 minutes unfinished", /kb_badge: 2026-W46 had a stop/);
+    refused(await ins(T.attempt, a(jp46, 2)), "JP #2 once the US slot is 6 minutes unfinished", /kb_badge: halted/);
+    await switchOn(d3);
+    refused(await ins(T.attempt, a(jp46, 2)), "JP #2 after a switch-on, the same week", /kb_badge: 2026-W46 had a stop/);
+    // Switched on after the review, the next week runs.
+    await clock(d3, "2026-11-18 10:05:00+00");
+    accepted(await ins(T.attempt, a(key("US", "2026-11-18"), 1)), "US W47 #1");
+  });
+
+  it("v3.4: a request with no recorded answer, or a slot that never finished, in W45 refuses every W46 attempt, in both markets, until the switch row changes", async () => {
+    for (const kind of ["a request with no recorded answer", "a slot that never ended"] as const) {
+      const { db: d } = await load();
+      await clock(d, "2026-10-30 00:00:00+00");
+      await switchOn(d);
+      const us45 = key("US", "2026-11-04");
+      await clock(d, "2026-11-04 10:05:00+00");
+      if (kind === "a request with no recorded answer") accepted(await insert(d, T.attempt, { ...attemptRow(us45, 1, "B0CROSSUS1") }), `${kind}: US W45 #1`);
+      else accepted(await insert(d, T.run, { ...startRow(us45, null) }), `${kind}: US W45 start`);
+      // The next ISO week, the switch unchanged since: both markets refused (v3.3 alone let these through).
+      await clock(d, "2026-11-11 10:05:00+00");
+      refused(await insert(d, T.attempt, { ...attemptRow(key("US", "2026-11-11"), 1, "B0CROSSUS2") }), `${kind}: US W46`, /kb_badge: halted \(a request with no recorded answer, or a slot that never finished/);
+      await clock(d, "2026-11-11 10:35:00+00");
+      refused(await insert(d, T.attempt, { ...attemptRow(key("JP", "2026-11-11"), 1, "B0CROSSJP1") }), `${kind}: JP W46`, /kb_badge: halted/);
+      // Reviewed and switched on again: W46 runs (the stop's own week was W45).
+      await switchOn(d);
+      accepted(await insert(d, T.attempt, { ...attemptRow(key("JP", "2026-11-11"), 1, "B0CROSSJP1") }), `${kind}: JP W46 after the switch-on`);
+    }
   });
 
   it("v3.3: written_at is the database's own — a backdated or future-dated row is stamped with the database's time, and halts as any other", async () => {
@@ -487,6 +542,30 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     await switchOn(d4);
     await clock(d4, "2026-11-11 10:05:00+00");
     accepted(await insert(d4, T.attempt, { ...attemptRow(key("JP", "2026-11-11"), 1, "B0STAMPJP1") }), "JP the next week, after the switch-on");
+  });
+
+  it("v3.4 run over v3.3 (an unfinished slot held for its own week only, the note editable) upgrades in place and returns the same row", async () => {
+    const i = SQL.indexOf("  -- v3.4: so is a request with no recorded answer");
+    const j = SQL.indexOf("  -- v3.3: a week with a stop asks nothing more");
+    expect(i).toBeGreaterThan(0);
+    expect(j).toBeGreaterThan(i);
+    const v33 = (SQL.slice(0, i) + SQL.slice(j)).replace(/  if new\.note is distinct from old\.note then\n[^\n]*\n  end if;\n/, "");
+    expect(v33).not.toMatch(/if new\.note is distinct from old\.note|-- v3\.4: so is a request/);
+    const old = new PGlite();
+    await old.exec(STUBS);
+    await old.exec(v33);
+    // Under v3.3 the note could be edited.
+    await old.exec("update public.kb_badge_control set note = 'edited under v3.3' where id = 1");
+    const up = await old.exec(SQL);
+    const fresh = await load();
+    expect(up.at(-1)!.rows[0]).toEqual(fresh.final);
+    const edit = await old.exec("update public.kb_badge_control set note = 'again' where id = 1").then(
+      () => "accepted",
+      (e: Error) => e.message,
+    );
+    expect(edit).toMatch(/kb_badge: the switch's note is read-only/);
+    const src = (await old.query<{ src: string }>("select prosrc as src from pg_proc where proname = 'kb_badge_attempt_gate'")).rows[0].src;
+    expect(src).toContain("a request with no recorded answer, or a slot that never finished, since the switch was last changed");
   });
 
   it("v3.3 run over v3.2 (no row stamps, no week rule) upgrades in place and returns the same row", async () => {
@@ -566,17 +645,23 @@ describe("B10 — the database refuses what the pilot must never write", () => {
     refused(await insert(db, T.attempt, a("2026-11-07", 1)), "Saturday after a Wednesday run", /already ran on another day of 2026-W45/);
     // The other market may still run its own day.
     accepted(await insert(db, T.attempt, a("2026-11-07", 1, "JP")), "JP's Saturday");
-    // Week 2 (cap 10), week 3 (cap 20; a 21st refused), week 4, then a fifth week refused.
+    // Week 2 (cap 10), week 3 (cap 20; a 21st refused), week 4, then a fifth week refused. The requests below are left
+    // unanswered, and one with no recorded answer halts every later attempt until the switch row changes (v3.4): so the
+    // owner's switch-on before each later week.
     await clock(db, "2026-11-11 10:05:00+00");
+    await switchOn(db);
     for (let s = 1; s <= 10; s++) accepted(await insert(db, T.attempt, a("2026-11-11", s)), `W46 #${s}`);
     refused(await insert(db, T.attempt, a("2026-11-11", 11)), "seq 11 in week 2", /cap of 10/);
     await clock(db, "2026-11-18 10:05:00+00");
+    await switchOn(db);
     for (let s = 1; s <= 20; s++) accepted(await insert(db, T.attempt, a("2026-11-18", s)), `W47 #${s}`);
     refused(await insert(db, T.attempt, a("2026-11-18", 21)), "a 21st attempt", /cap of 20|kb_badge_attempt_seq/);
     // The blackout: no row may be dated in it at all.
     await clock(db, "2026-11-25 10:05:00+00");
+    await switchOn(db);
     refused(await insert(db, T.attempt, a("2026-11-25", 1)), "blackout", /kb_badge_attempt_calendar/);
     await clock(db, "2026-12-02 10:05:00+00");
+    await switchOn(db);
     accepted(await insert(db, T.attempt, a("2026-12-02", 1)), "W49 #1 (pilot week 4)");
     await clock(db, "2026-12-09 10:05:00+00");
     refused(await insert(db, T.attempt, a("2026-12-09", 1)), "a fifth pilot week", /pilot over/);

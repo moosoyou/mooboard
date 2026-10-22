@@ -7,6 +7,7 @@ import {
   buildBadgeReport,
   comparable,
   jpThin,
+  MARKET_SCOPE,
   MATCHED_TEXT_NOTE,
   NO_REVENUE,
   PAGE_COUNTS_NOTE,
@@ -218,6 +219,13 @@ describe("the report's facts", () => {
       return tables;
     };
     pure(section("<h2>US: per listing</h2>"), 2);
+    // The parser check: one table per market, each minimum a floor with its matched text — never a bare count.
+    const parserCheck = section("<h2>Parser check</h2>");
+    expect(pure(parserCheck, 2).map((t) => t.market)).toEqual(["US", "JP"]);
+    expect(parserCheck).toContain("<h3>US: parser check</h3>");
+    expect(parserCheck).toContain("<h3>JP: parser check</h3>");
+    expect(parserCheck).not.toMatch(/shown \d/);
+    expect(parserCheck).toContain("shown ≥2,000 (&quot;過去1か月で2000点以上購入&quot;)");
     pure(section("<h2>JP: per listing</h2>"), 1);
     const beside = pure(section("<h2>Track record and latest rank beside the badge</h2>"), 4);
     expect(beside.map((t) => t.market)).toEqual(["US", "US", "US", "JP"]);
@@ -234,10 +242,38 @@ describe("the report's facts", () => {
     expect(found).toContain("US: 1 change of bucket within a part; 1 across a turnover, shown under its label and not counted; JP: 0 changes of bucket");
   });
 
+  it("states the badge's scope without settling what Amazon has not said: per variation as third parties report it; 'a broad estimate' for the US only; Japan counts items", () => {
+    expect(BESIDE_SCOPE).toContain("third parties report it as per variation (child ASIN), and Amazon does not say whether it covers the variation or its family");
+    expect(BESIDE_SCOPE).not.toMatch(/broad estimate/);
+    expect(MARKET_SCOPE.US).toContain("Amazon calls a broad estimate");
+    expect(MARKET_SCOPE.JP).toContain("items bought (点)");
+    expect(MARKET_SCOPE.JP).not.toMatch(/broad estimate/);
+    // "A broad estimate" appears only inside the US scope note and the no-revenue note (which says "in the US").
+    const rest = html.replaceAll(MARKET_SCOPE.US.replace(/"/g, "&quot;"), "").replaceAll(NO_REVENUE.replace(/'/g, "&#39;"), "");
+    expect(rest).not.toMatch(/broad estimate/);
+    expect(NO_REVENUE).toContain("in the US, a figure Amazon calls a broad estimate");
+    // Each market's per-listing note carries its own scope, and only its own.
+    const jp = html.slice(html.indexOf("<h2>JP: per listing</h2>"), html.indexOf("<h2>Track record and latest rank beside the badge</h2>"));
+    expect(jp).toContain(MARKET_SCOPE.JP);
+    expect(jp).not.toMatch(/broad estimate|bought in past month/);
+    expect(html).toContain("A US figure and a Japanese figure are never compared: every table of badge figures, and every count of them, is per market.");
+  });
+
+  it("counts one product page as one ('of 1 product page')", () => {
+    const p = pilot();
+    const firstJp = p.obs.find((o) => o.marketplace === "JP")!;
+    p.obs = p.obs.filter((o) => o.marketplace !== "JP" || o === firstJp);
+    expect(buildBadgeReport(p).html).toContain("JP: of 1 product page, shown 1 (100%)");
+  });
+
   it("explains the parser check's page counts: shown, not compared (a block hit twice in the kept page, a carousel hit once)", () => {
     expect(html).toContain(PAGE_COUNTS_NOTE.replace(/'/g, "&#39;"));
     expect(PAGE_COUNTS_NOTE).toContain("a hit inside the block appears twice in it, one outside the block (a carousel's) once, and one near review markup not at all");
-    expect(facts.parser[0]).toMatchObject({ atRun: "shown 1000 · 1 in the block / 1 on the page", now: "shown 1000 · 1 in the block / 2 in the kept page", agrees: true });
+    expect(facts.parser[0]).toMatchObject({
+      atRun: 'shown ≥1,000 ("1K+ bought in past month") · 1 in the block / 1 on the page',
+      now: 'shown ≥1,000 ("1K+ bought in past month") · 1 in the block / 2 in the kept page',
+      agrees: true,
+    });
   });
 
   it("an unfinished slot and a request never recorded are named", () => {
@@ -279,8 +315,9 @@ describe("the report's facts", () => {
     const r1 = buildBadgeReport(off);
     const stop = r1.facts.halts.find((h) => h.text.startsWith("the US run of 2026-11-18 stopped"))!;
     expect(stop).toMatchObject({ resumed: false, resumedAt: null, offSince: "2026-11-19T01:00:00.000Z" });
-    expect(r1.html).toContain("the switch was changed after it and is off (2026-11-19T01:00:00.000Z)");
-    expect(r1.html).not.toMatch(/yes — switched on/);
+    // A stop keeps its own ISO week stopped: the next switch-on resumes from a later week, never the stop's.
+    expect(r1.html).toContain("the switch was changed after it and is off (2026-11-19T01:00:00.000Z); the next switch-on resumes the pilot, from the ISO week after the stop's at the earliest");
+    expect(r1.html).not.toMatch(/yes — the switch was changed/);
     expect(r1.html).toContain("The switch is <b>off</b>, last changed 2026-11-19T01:00:00Z");
     // Switched on again on 20 Nov, as a later slot's end row recorded it: that is the resume, though the switch is off now.
     const on = pilot();
@@ -299,7 +336,7 @@ describe("the report's facts", () => {
       { at: "2026-11-22T00:00:00.000Z", enabled: false },
     ]);
     expect(r2.facts.halts.find((h) => h.text.startsWith("the US run of 2026-11-18 stopped"))).toMatchObject({ resumed: true, resumedAt: "2026-11-20T02:00:00.000Z", offSince: null });
-    expect(r2.html).toContain("yes — switched on 2026-11-20T02:00:00.000Z");
+    expect(r2.html).toContain("yes — the switch was changed (on) at 2026-11-20T02:00:00.000Z; the rest of the stop's ISO week stays stopped");
     expect(r2.html).not.toContain("Only the switch's latest stamp is stored");
   });
 });

@@ -15,11 +15,15 @@ import { turnoverText, type TurnoverSubject } from "./historyText";
  *
  * It uses the Track record's words — track record #n, stayer, presence,
  * top-10 days — and keeps the badge's scope in every table: Amazon's own
- * rounded figure of purchases of ONE variation on ONE store, which Amazon
- * calls a broad estimate, over a month it does not define. A figure prints as
- * a floor with the badge text the parser matched quoted beside it. No
- * ceiling, no sum, no price, no revenue, and never a US and a Japanese figure
- * in one column or one count: every table and every count of figures is per
+ * rounded figure for the variation the page displays, on ONE store, over a
+ * month it does not define. Third parties report it per variation (child
+ * ASIN); Amazon does not say whether it covers the variation or its family,
+ * and the report says so rather than settling it. "A broad estimate" is
+ * Amazon's word for the US figure only (a forum reply, read as a search
+ * snippet); Japan's text counts items bought (点). A figure prints as a floor
+ * with the badge text the parser matched quoted beside it. No ceiling, no sum,
+ * no price, no revenue, and never a US and a Japanese figure in one column or
+ * one count: every table of badge figures, and every count of them, is per
  * market. US runs are read in parts at each market-wide turnover; Japan is
  * never labelled.
  */
@@ -96,13 +100,25 @@ export interface ReportInput {
 
 /* ── Words ───────────────────────────────────────────────────────────── */
 
-/** The scope note under "Track record and latest rank beside the badge" (the build spec's §8), verbatim. */
+/**
+ * The scope note under "Track record and latest rank beside the badge" — the
+ * build spec's §8 note, hedged (review round 3): Amazon publishes no
+ * definition, and "per variation" is what third parties (Keepa, sedori.co.jp,
+ * Analyzer.tools) report, not Amazon. Whether it covers the variation or its
+ * family is an owner question. Market-neutral: the US-only wording is in
+ * MARKET_SCOPE.
+ */
 export const BESIDE_SCOPE =
-  "The badge is Amazon's own rounded figure of purchases of one variation (child ASIN), all sellers, on one Amazon store, which Amazon calls a broad estimate, over a month Amazon does not define. Track record #n is the board's order of 30 days of daily reads of Amazon's Best Sellers rank, not a sales order; Amazon does not publish whether the rank covers one variation or the family. The two are set side by side, never combined.";
+  "The badge is Amazon's own rounded figure for the variation the page displays, all sellers, on one Amazon store, over a month Amazon does not define; third parties report it as per variation (child ASIN), and Amazon does not say whether it covers the variation or its family. Track record #n is the board's order of 30 days of daily reads of Amazon's Best Sellers rank, not a sales order; Amazon does not publish whether the rank covers one variation or the family. The two are set side by side, never combined.";
+/** What each market's badge text says. "A broad estimate" is Amazon's word for the US figure only (spec §1: a Seller Central reply, read as a search snippet); Japan's text counts items bought. */
+export const MARKET_SCOPE: Record<"US" | "JP", string> = {
+  US: 'US: the text says "bought in past month", a figure Amazon calls a broad estimate (an Amazon reply on Seller Central, read only as a search snippet).',
+  JP: "Japan: the text counts items bought (点) in the past month; no Amazon word on how it is estimated was found.",
+};
 /** Japan's rows rest on fewer reads than the board shows a lane with. */
 export const BOARD_MIN_READS = 14;
 export const jpThin = (reads: number) => `from ${reads} reads (the board shows ${BOARD_MIN_READS} or more)`;
-export const NO_REVENUE = "No revenue floor: the badge is per variation, Amazon's broad estimate over an undefined month, and prices are not read.";
+export const NO_REVENUE = "No revenue floor: the badge is one displayed variation's rounded figure (in the US, a figure Amazon calls a broad estimate) over an undefined month, and prices are not read.";
 /** What the quoted text is: the parser's match, not a copy of the page. */
 export const MATCHED_TEXT_NOTE =
   "The quoted text is the badge text as the parser matched it, normalised (full-width digits read as plain ones): the whole US badge, and Japan's up to its verb (購入, お買い上げ or 売れ; what follows it, such as されました, is not part of the match).";
@@ -216,6 +232,15 @@ const cellOf = (o: ObsRecord): string => {
   const prefix = o.page_state === "other_asin" ? `another variation (${o.served_asin}): ` : "";
   if (o.badge_state === "shown" && o.badge_floor != null) return prefix + badgeFloorText(o.badge_floor, o.badge_text);
   return prefix + (o.badge_state === "absent" ? "absent (no badge)" : "unparsed");
+};
+type ParserFields = Pick<ObsRecord, "page_state" | "served_asin" | "badge_state" | "badge_text" | "badge_floor" | "region_hits" | "page_hits">;
+/** One read of a kept page for the parser check: its verdict, a minimum as a floor with its matched text (never a bare count), its hits. */
+const parserRead = (r: ParserFields, where: "on the page" | "in the kept page"): string => {
+  const prefix = r.page_state === "other_asin" ? `another variation (${r.served_asin}): ` : "";
+  const verdict = !ok(r.page_state)
+    ? r.page_state
+    : prefix + (r.badge_state === "shown" && r.badge_floor != null ? `shown ${badgeFloorText(r.badge_floor, r.badge_text)}` : (r.badge_state ?? "no verdict"));
+  return `${verdict} · ${r.region_hits ?? "–"} in the block / ${r.page_hits ?? "–"} ${where}`;
 };
 
 export function reportFacts(input: ReportInput): ReportFacts {
@@ -344,8 +369,8 @@ export function reportFacts(input: ReportInput): ReportFacts {
     const page = input.evidence[o.evidence_path];
     if (page == null) continue;
     const p = parseBadge(page, o.marketplace as BadgeMarket, o.asin);
-    const atRun = `${o.badge_state} ${o.badge_floor ?? "–"} · ${o.region_hits ?? "–"} in the block / ${o.page_hits ?? "–"} on the page`;
-    const nowRead = `${p.badge_state} ${p.badge_floor ?? "–"} · ${p.region_hits ?? "–"} in the block / ${p.page_hits ?? "–"} in the kept page`;
+    const atRun = parserRead(o, "on the page");
+    const nowRead = parserRead(p, "in the kept page");
     parser.push({
       path: o.evidence_path, asin: o.asin, market: o.marketplace, date: o.run_date, atRun, now: nowRead,
       agrees: p.page_state === o.page_state && p.badge_state === o.badge_state && p.badge_floor === o.badge_floor && p.region_hits === o.region_hits,
@@ -500,7 +525,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
 
   s.push(`<h1>Badge pilot — private report</h1>
 <p class="lede">Generated ${esc(input.generatedAt.toISOString())}. Nothing here is public, and nothing in it is shown on the board. The switch is <b>${input.control ? (input.control.enabled ? "on" : "off") : "unreadable"}</b>${input.control ? `, last changed ${esc(input.control.updated_at)}` : ""}.</p>
-<p class="scope">${esc(BESIDE_SCOPE)} A US figure and a Japanese figure are never compared: the US text says "bought", Japan's counts 点 (items); every table and every count of figures below is per market. ${esc(MATCHED_TEXT_NOTE)} ${esc(NO_REVENUE)}</p>`);
+<p class="scope">${esc(BESIDE_SCOPE)} ${esc(MARKET_SCOPE.US)} ${esc(MARKET_SCOPE.JP)} A US figure and a Japanese figure are never compared: every table of badge figures, and every count of them, is per market. ${esc(MATCHED_TEXT_NOTE)} ${esc(NO_REVENUE)}</p>`);
 
   // Run log.
   s.push(`<h2>Run log</h2>`);
@@ -537,20 +562,21 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     ),
   );
   s.push(`<h3>Halts</h3>`);
-  const resumedCell = (h: { resumedAt: string | null; offSince: string | null }) =>
+  /** A stop (h2) keeps its ISO week stopped, in both markets, even once switched on (gate 9; the database's v3.3 rule). */
+  const resumedCell = (h: { resumedAt: string | null; offSince: string | null }, stop: boolean) =>
     h.resumedAt
-      ? `yes — switched on ${esc(h.resumedAt)}`
+      ? `yes — the switch was changed (on) at ${esc(h.resumedAt)}${stop ? "; the rest of the stop's ISO week stays stopped" : ""}`
       : h.offSince
-        ? `<b>no</b> — the switch was changed after it and is off (${esc(h.offSince)}); the next switch-on resumes the pilot`
+        ? `<b>no</b> — the switch was changed after it and is off (${esc(h.offSince)}); the next switch-on resumes the pilot${stop ? ", from the ISO week after the stop's at the earliest" : ""}`
         : "<b>no</b>";
   if (f.haltGroups.length) {
     s.push(`<p>One line per cause: ${esc(haltSummary(f.haltGroups))}.</p>`);
-    s.push(table(["Cause", "Where", "Events", "First event", "Resumed"], f.haltGroups.map((g) => [esc(g.cause), esc(g.where), String(g.events.length), esc(g.events[0].at), resumedCell(g)])));
+    s.push(table(["Cause", "Where", "Events", "First event", "Resumed"], f.haltGroups.map((g) => [esc(g.cause), esc(g.where), String(g.events.length), esc(g.events[0].at), resumedCell(g, g.cause === "stop")])));
     s.push(`<h3>Halt events (detail)</h3>`);
-    s.push(table(["When", "Kind", "What", "Resumed"], f.halts.map((h) => [esc(h.at), esc(h.kind), esc(h.text), resumedCell(h)])));
+    s.push(table(["When", "Kind", "What", "Resumed"], f.halts.map((h) => [esc(h.at), esc(h.kind), esc(h.text), resumedCell(h, h.kind === "h2")])));
   } else s.push("<p>No halt event.</p>");
   s.push(
-    `<p class="note">A halt holds while its event is newer than the switch's last change, and ANY change lifts it — switching off or editing the note included; switched off, the pilot asks nothing. Resume times come from the switch as each slot's end row recorded it, and as read for this report (${f.switchStamps.length} stamp${f.switchStamps.length === 1 ? "" : "s"} on record): the time shown is the earliest switch-on on record after the event, and a change that no slot read is not on record.</p>`,
+    `<p class="note">A halt holds while its event is newer than the switch's last change, and ANY change lifts it — a switch-off included (the switch's note cannot be edited: owner SQL v3.4); switched off, the pilot asks nothing. After a stop, the rest of its ISO week asks nothing, in either market, even once switched on. Resume times come from the switch as each slot's end row recorded it, and as read for this report (${f.switchStamps.length} stamp${f.switchStamps.length === 1 ? "" : "s"} on record): the time shown is the earliest change on record after the event that left the switch on, and a change that no slot read is not on record.</p>`,
   );
   s.push(`<h3>Stops</h3>`);
   s.push(
@@ -589,7 +615,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     const asins = [...new Set(rows.map((o) => o.asin))];
     const latest = (asin: string) => rows.filter((o) => o.asin === asin).sort((a, b) => b.run_date.localeCompare(a.run_date))[0];
     asins.sort((a, b) => latest(a).record_rank - latest(b).record_rank || a.localeCompare(b));
-    s.push(`<h2>${market}: per listing</h2><p class="note">The badge's minimum, printed as a floor, with the badge text as matched; at selection, the board's own figures. ${market === "US" ? "Runs are read in parts at each market-wide turnover." : "Japan is never labelled by a turnover."}</p>`);
+    s.push(`<h2>${market}: per listing</h2><p class="note">${esc(MARKET_SCOPE[market])} The badge's minimum, printed as a floor, with the badge text as matched; at selection, the board's own figures. ${market === "US" ? "Runs are read in parts at each market-wide turnover." : "Japan is never labelled by a turnover."}</p>`);
     s.push(
       table(
         ["Listing", "K by the board's matcher", "Track record #n", "Latest rank", "Presence", "Top-10 days", ...dates.map((d) => `${d}${runLabel(d, input.events, market) ? " †" : ""}`)],
@@ -626,7 +652,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
   }
 
   // Beside the badge.
-  s.push(`<h2>Track record and latest rank beside the badge</h2><p class="scope">${esc(BESIDE_SCOPE)}</p>`);
+  s.push(`<h2>Track record and latest rank beside the badge</h2><p class="scope">${esc(BESIDE_SCOPE)} ${esc(MARKET_SCOPE.US)} ${esc(MARKET_SCOPE.JP)}</p>`);
   const marketOrder = (m: string) => MARKETS.indexOf(m as (typeof MARKETS)[number]);
   for (const r of [...ends].filter((x) => x.requested > 0).sort((a, b) => marketOrder(a.marketplace) - marketOrder(b.marketplace) || a.run_date.localeCompare(b.run_date))) {
     const rows = input.obs.filter((o) => o.marketplace === r.marketplace && o.run_date === r.run_date).sort((a, b) => a.record_rank - b.record_rank);
@@ -637,12 +663,18 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     s.push(table(["Track record #n", "Latest rank", "Listing", "Badge"], rows.map((o) => [`#${o.record_rank}`, String(o.latest_rank ?? "–"), esc(o.asin), esc(cellOf(o))])));
   }
 
-  // Parser check.
+  // Parser check: one table per market (a US figure and a Japanese one never share a column).
   s.push(
-    `<h2>Parser check</h2><p class="note">Each kept product page re-read by today's parser, against what was read at the run. Only the verdict, the minimum and the hits in the product block are compared. ${esc(PAGE_COUNTS_NOTE)}</p>`,
+    `<h2>Parser check</h2><p class="note">Each kept product page re-read by today's parser, against what was read at the run; a minimum prints as a floor with the badge text as matched. Only the verdict, the minimum and the hits in the product block are compared. ${esc(PAGE_COUNTS_NOTE)}</p>`,
   );
-  s.push(f.parser.length ? table(["Date", "Market", "Listing", "At the run", "Now", "Agrees", "Page"], f.parser.map((p) => [esc(p.date), esc(p.market), esc(p.asin), esc(p.atRun), esc(p.now), p.agrees ? "yes" : "<b>no</b>", link(p.path)])) : "<p>No kept product page.</p>");
   for (const market of MARKETS) {
+    const rows = f.parser.filter((p) => p.market === market);
+    s.push(`<h3>${market}: parser check</h3>`);
+    s.push(
+      rows.length
+        ? table(["Date", "Listing", "At the run", "Now", "Agrees", "Page"], rows.map((p) => [esc(p.date), esc(p.asin), esc(p.atRun), esc(p.now), p.agrees ? "yes" : "<b>no</b>", link(p.path)]))
+        : `<p>No kept ${market} product page.</p>`,
+    );
     const unseen = f.unseenBuckets.filter((u) => u.market === market);
     if (unseen.length) s.push(`<p class="warn">${market}: minimums in a bucket not seen before (stored as read): ${unseen.map((u) => `${esc(u.asin)} ${esc(u.date)} ${esc(badgeFloorText(u.floor, u.text))}`).join("; ")}.</p>`);
   }
@@ -651,7 +683,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
   s.push(`<h2>What the pilot found</h2><ol class="answers">`);
   s.push(`<li><b>Safety.</b> ${f.haltGroups.length ? `${f.haltGroups.length} halt${f.haltGroups.length === 1 ? "" : "s"}: ${esc(haltSummary(f.haltGroups))} (${f.halts.length} halt event${f.halts.length === 1 ? "" : "s"} in all, each under Halts).` : "No halt fired."} ${f.stops.length ? `${f.stops.length} run${f.stops.length === 1 ? "" : "s"} stopped: ${f.stops.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)} (${esc(r.stop_state)})`).join(", ")}.` : "No run stopped."} The mornings after pilot days are in the Safety table, beside the 7 days before each.</li>`);
   s.push(`<li><b>Reach.</b> ${MARKETS.map((m) => `${m}: ${f.reach[m].weeks} week${f.reach[m].weeks === 1 ? "" : "s"} with requests, ${f.reach[m].requested} requests${Object.keys(f.reach[m].stops).length ? `, stops: ${Object.entries(f.reach[m].stops).map(([k, n]) => `${esc(k)} ${n}`).join(", ")}` : ""}`).join("; ")}.</li>`);
-  s.push(`<li><b>Fill.</b> ${MARKETS.map((m) => { const x = f.fill[m]; return `${m}: of ${x.pages} product pages, shown ${x.shown} (${pct(x.shown, x.pages)}), absent ${x.absent} (${pct(x.absent, x.pages)}), unparsed ${x.unparsed} (${pct(x.unparsed, x.pages)})`; }).join("; ")}.</li>`);
+  s.push(`<li><b>Fill.</b> ${MARKETS.map((m) => { const x = f.fill[m]; return `${m}: of ${x.pages} product page${x.pages === 1 ? "" : "s"}, shown ${x.shown} (${pct(x.shown, x.pages)}), absent ${x.absent} (${pct(x.absent, x.pages)}), unparsed ${x.unparsed} (${pct(x.unparsed, x.pages)})`; }).join("; ")}.</li>`);
   const stability = MARKETS.map((m) => {
     const mine = f.changes.filter((c) => c.market === m);
     const within = mine.filter((c) => c.withinPart).length;

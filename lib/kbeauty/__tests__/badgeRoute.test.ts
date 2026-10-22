@@ -524,3 +524,89 @@ describe("B8 — the run loop (store, request and clock mocked)", () => {
     expect(endOf("US", "2026-11-18")).toMatchObject({ status: "partial", stop_state: null, requested: 3, reason: "time budget: 3 of 20 requested" });
   });
 });
+
+/* ── The function log, and the reads' deadline (review round 3) ──────── */
+
+describe("the function log: one line per invocation, the reply's own body", () => {
+  const PREFIX = "[kbeauty-badge] ";
+
+  it("every answer — refused auth, an unknown market, not production, disabled, each stand-down, a completed run, a stop, already claimed — writes exactly one `[kbeauty-badge]` line holding the body; never a badge's text or minimum, never a key", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const pilots: unknown[] = [];
+    const check = async (o: Parameters<typeof cron>[0] = {}) => {
+      log.mockClear();
+      const r = await cron(o);
+      const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith(PREFIX));
+      expect(lines, JSON.stringify(r.body)).toHaveLength(1);
+      expect(JSON.parse(lines[0].slice(PREFIX.length))).toEqual(r.body);
+      expect(lines[0]).not.toMatch(/bought in past month|購入|badge_text|badge_floor|≥|1K\+|s3cret|service_role/i);
+      pilots.push(r.body.pilot ?? r.body.error);
+      return r;
+    };
+    await check({ auth: null });
+    await check({ market: "UK" });
+    process.env.VERCEL_ENV = "preview";
+    await check();
+    process.env.VERCEL_ENV = "production";
+    process.env.KB_BADGE_PILOT = "off";
+    await check();
+    process.env.KB_BADGE_PILOT = "on";
+    await check({ at: "2026-11-05T10:05:00Z" });
+    db.claimError = { code: "42P01", message: "relation does not exist" };
+    await check({ at: "2026-11-04T10:05:00Z" });
+    db.claimError = null;
+    db.control.enabled = false;
+    await check({ market: "JP", at: "2026-11-07T10:30:00Z" });
+    db.control.enabled = true;
+    // A completed US run (its pages all carry a badge), then a second invocation the same day, then a JP stop.
+    const done = await check({ at: "2026-11-04T10:05:00Z" });
+    expect(done.body).toMatchObject({ pilot: "completed", states: { product: 5 } });
+    expect(db.obs.every((o) => o.badge_state === "shown" && o.badge_text)).toBe(true);
+    await check({ at: "2026-11-04T10:06:00Z" });
+    stubFetch((asin, n) => (n === 2 ? new Response("<form action='/errors/validateCaptcha'></form>", { status: 200 }) : new Response(productPage({ asin, market: "JP" }), { status: 200 })));
+    await check({ market: "JP", at: "2026-11-04T10:30:00Z" });
+    expect(pilots).toEqual(["unauthorized", "unknown market: UK", "not production", "disabled", "stood down", "stood down", "stood down", "completed", "already claimed", "stopped"]);
+    log.mockRestore();
+  });
+
+  it("the log line is written by reply() itself, so no answer can skip it", async () => {
+    const fs = await import("node:fs");
+    const src = fs.readFileSync(new URL("../../../app/api/cron/kbeauty-badge/route.ts", import.meta.url), "utf8");
+    expect(src).toContain('console.log(BADGE_LOG_PREFIX + JSON.stringify(body));');
+    // Every answer goes through reply(): no NextResponse is built anywhere else.
+    expect(src.match(/NextResponse\.json\(/g)).toHaveLength(1);
+    expect(src.match(/console\./g)).toHaveLength(1);
+  });
+});
+
+describe("the gates' and the selection's reads come back within the run's time budget", () => {
+  it("a gate read that never comes back stands the slot down at 180 s: the end row written well inside maxDuration, no request", async () => {
+    store.readControl.mockImplementationOnce(() => new Promise(() => undefined));
+    const r = await cron();
+    expect(r.body).toMatchObject({ pilot: "stood down", reason: "could not read the switch: the read took too long (past the run's 180 s time budget)", requested: 0 });
+    expect(r.body.elapsedMs).toBe(180_000);
+    expect(endOf()).toMatchObject({ status: "stood_down", requested: 0 });
+    expect(calls).toHaveLength(0);
+    expect(store.insertAttempt).not.toHaveBeenCalled();
+  });
+
+  it("a Beauty list read that never comes back does the same, after every gate has passed", async () => {
+    store.getHistory.mockImplementationOnce(() => new Promise(() => undefined));
+    const r = await cron();
+    expect(r.body).toMatchObject({ pilot: "stood down", reason: "could not read the Beauty list: the read took too long (past the run's 180 s time budget)", pilotWeek: 1, cap: 5, requested: 0 });
+    expect(r.body.elapsedMs).toBe(180_000);
+    expect(endOf()).toMatchObject({ status: "stood_down", pilot_week: 1, week_cap: 5 });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("slow reads that do come back inside the budget leave the run as it was: the loop's own budget counts from the invocation's start", async () => {
+    store.readPilotRuns.mockImplementationOnce(async () => {
+      await new Promise((r) => setTimeout(r, 170_000));
+      return db.runs.map((x) => ({ ...x }));
+    });
+    const r = await cron();
+    // 170 s gone before the loop: requests at 170 s and 176 s (each check passes), then at 182 s the budget ends the run, "partial".
+    expect(r.body).toMatchObject({ pilot: "partial", requested: 2, reason: "time budget: 2 of 5 requested" });
+    expect(calls).toHaveLength(2);
+  });
+});

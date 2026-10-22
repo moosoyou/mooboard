@@ -49,10 +49,12 @@ export const BADGE_PAUSE_MS = 6_000;
 /**
  * No new request once this much of the run has gone. maxDuration is 300 s, and
  * the last iteration can still take the store's three 15 s writes and the
- * request's 20 s, then the end row's 15 s: 180 + 45 + 20 + 15 = 260 s (pinned
- * in badgePins.test.ts). Twenty requests at the fixed pause take about 2–3
- * minutes, so a run that reaches this has met slow answers; it ends "partial",
- * which is not a stop.
+ * request's 20 s, then the fixed pause before the budget check that ends the
+ * loop, then the end row's 15 s: 180 + 45 + 20 + 6 + 15 = 266 s (pinned in
+ * badgePins.test.ts). The gates' and the selection's reads must come back
+ * within the same 180 s (route.ts), so a stand-down's end row lands by 195 s.
+ * Twenty requests at the fixed pause take about 2–3 minutes, so a run that
+ * reaches this has met slow answers; it ends "partial", which is not a stop.
  */
 export const BADGE_TIME_BUDGET_MS = 180_000;
 

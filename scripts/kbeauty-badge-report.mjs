@@ -194,7 +194,7 @@ async function report(m, outArg) {
   fs.writeFileSync(out, html);
   console.log(`Wrote ${out}`);
   console.log(`  runs ${runs.value.filter((r) => r.phase === "end").length}, requests ${attempts.value.length}, observations ${obs.value.length}, stored pages ${Object.values(evidence).filter((x) => x != null).length}`);
-  console.log(`  halts ${facts.halts.length}, stops ${facts.stops.length}, attempts without an observation ${facts.attemptsWithoutObs.length}, parser disagreements ${facts.parser.filter((p) => !p.agrees).length}`);
+  console.log(`  halts ${facts.haltGroups.length} (${facts.halts.length} event${facts.halts.length === 1 ? "" : "s"}), stops ${facts.stops.length}, attempts without an observation ${facts.attemptsWithoutObs.length}, parser disagreements ${facts.parser.filter((p) => !p.agrees).length}`);
 }
 
 const args = parseArgs(process.argv.slice(2));

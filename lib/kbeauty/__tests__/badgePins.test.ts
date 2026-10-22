@@ -55,11 +55,17 @@ describe("B9 — the schedule", () => {
     // Twenty requests at the fixed pause fit the time budget, with each request's timeout.
     expect(19 * BADGE_PAUSE_MS + 20 * 2_000).toBeLessThan(BADGE_TIME_BUDGET_MS);
     // The last iteration after the budget's edge — the attempt, the request, the observation and the evidence (the
-    // store's 15 s timeout on each write) — then the end row: all inside maxDuration, so the end row is never lost to it.
+    // store's 15 s timeout on each write) — then the fixed pause before the budget check that ends the loop, then the
+    // end row: all inside maxDuration (266 s of 300), so the end row is never lost to it.
     const maxDuration = Number(/export const maxDuration = (\d+);/.exec(read(ROUTE))![1]);
     expect(maxDuration).toBe(300);
     expect(SUPABASE_FETCH_TIMEOUT_MS).toBe(15_000);
-    expect(BADGE_TIME_BUDGET_MS + 3 * SUPABASE_FETCH_TIMEOUT_MS + FETCH_TIMEOUT_MS + SUPABASE_FETCH_TIMEOUT_MS).toBeLessThan(maxDuration * 1_000);
+    const worst = BADGE_TIME_BUDGET_MS + 3 * SUPABASE_FETCH_TIMEOUT_MS + FETCH_TIMEOUT_MS + BADGE_PAUSE_MS + SUPABASE_FETCH_TIMEOUT_MS;
+    expect(worst).toBe(266_000);
+    expect(worst).toBeLessThan(maxDuration * 1_000);
+    // The gates' and the selection's reads are held to the same budget (the route's deadline), then the end row.
+    expect(read(ROUTE)).toContain("const due = startedAt + BADGE_TIME_BUDGET_MS;");
+    expect(BADGE_TIME_BUDGET_MS + SUPABASE_FETCH_TIMEOUT_MS).toBeLessThan(maxDuration * 1_000);
     // The latest start, plus the time budget (no request starts after it), is inside the database's slot hours:
     // a late start stands down at gate 4 instead of meeting the database's 11:30 refusal mid-run (a stop, and a halt).
     expect(SLOT_START_UNTIL_MIN * 60_000 + BADGE_TIME_BUDGET_MS).toBeLessThan(SLOT_UNTIL_MIN * 60_000);

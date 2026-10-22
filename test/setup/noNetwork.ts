@@ -25,7 +25,8 @@ export const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
 const guarded = globalThis.fetch;
 
-function hostOf(input: Parameters<typeof fetch>[0]): string {
+/** The host a fetch call would reach ("" for a relative or malformed address). */
+export function fetchHost(input: Parameters<typeof fetch>[0]): string {
   const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   try {
     return new URL(href).hostname;
@@ -36,7 +37,7 @@ function hostOf(input: Parameters<typeof fetch>[0]): string {
 }
 
 const noNetworkFetch: typeof fetch = async (input, init) => {
-  const host = hostOf(input);
+  const host = fetchHost(input);
   if (host && !LOCAL_HOSTS.has(host)) throw new Error(`test tried to reach ${host}`);
   return guarded(input, init);
 };
@@ -63,8 +64,12 @@ export function connectHost(args: readonly unknown[]): string | null {
 }
 
 const realConnect = net.Socket.prototype.connect;
-net.Socket.prototype.connect = function connect(this: net.Socket, ...args: unknown[]) {
+const fencedConnect = function connect(this: net.Socket, ...args: unknown[]) {
   const host = connectHost(args);
   if (host != null && !LOCAL_HOSTS.has(host)) throw new Error(`test tried to reach ${host}`);
   return (realConnect as (...a: unknown[]) => net.Socket).apply(this, args);
 } as typeof realConnect;
+net.Socket.prototype.connect = fencedConnect;
+
+/** The two fences as installed: B12 checks they are in place before it calls anything. */
+export const FENCES = { fetch: noNetworkFetch, connect: fencedConnect } as const;

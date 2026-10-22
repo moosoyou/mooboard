@@ -16,9 +16,11 @@ import { PAGE_SIZE, pageAll } from "./storePaging";
  * (kb_badge_control) and INSERT and SELECT the other three — no UPDATE,
  * DELETE or TRUNCATE anywhere. An attempt row is inserted BEFORE each request
  * and a trigger refuses it unless the switch is on, it is the Seoul date and
- * the slot hour, the week's cap holds, no stop is newer than the switch's last
- * change and the ISO week holds no stop; a request is made only once that
- * insert has succeeded. Evidence is uploaded with `upsert: false`, so the
+ * the slot hour, the week's cap holds, no stop (a request left unanswered or a
+ * slot left unfinished included) is newer than the switch's last change and
+ * the ISO week holds no stop; a request is made only once that insert has
+ * succeeded. The switch's note is read-only, so only the owner's on/off
+ * statements move that change. Evidence is uploaded with `upsert: false`, so the
  * record of a stop can never be overwritten. The rows' written_at is stamped
  * by the database, never sent from here.
  *
