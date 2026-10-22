@@ -80,19 +80,38 @@ describe("keepTogether — one set of no-break rules for display text", () => {
   });
 
   it("holds a pair 'a → b' as one unit", () => {
-    expect(keepTogether(", median best rank #62 → #76.")).toBe(`, median best rank #62${NB}→${NB}#76.`);
+    expect(keepTogether(", median best rank #62 → #76.")).toBe(`, median best rank${NB}#62${NB}→${NB}#76.`);
     expect(keepTogether("banked 26 Jul → 22 Oct · 1,234 market-days read")).toBe(`banked${NB}26${NB}Jul${NB}→${NB}22${NB}Oct${NB}· 1,234 market-days read`);
   });
 
   it("holds a count of reads as one unit, its ratio whole: '24 of 30 reads'", () => {
     // Shelf · Track record's row lines broke "on 24 of 30" / "reads" and "top 10 on 23 of 30" / "reads · median #8" at 320,
     // then (round 3) "on 24" / "of 30 reads": the break now falls before the count.
-    expect(keepTogether("track record #14 · on 24 of 30 reads")).toBe(`track record #14${NB}· on 24${NB}of${NB}30${NB}reads`);
-    expect(keepTogether("latest #9 · top 10 on 23 of 30 reads · median #8")).toBe(`latest #9${NB}· top${NB}10 on 23${NB}of${NB}30${NB}reads${NB}· median #8`);
+    expect(keepTogether("track record #14 · on 24 of 30 reads")).toBe(`track record${NB}#14${NB}· on 24${NB}of${NB}30${NB}reads`);
+    expect(keepTogether("latest #9 · top 10 on 23 of 30 reads · median #8")).toBe(`latest${NB}#9${NB}· top${NB}10 on 23${NB}of${NB}30${NB}reads${NB}· median${NB}#8`);
     expect(keepTogether("— on 1 of 21 reads")).toBe(`— on 1${NB}of${NB}21${NB}reads`);
     expect(keepTogether("on 1,204 of 1,500 reads")).toBe(`on 1,204${NB}of${NB}1,500${NB}reads`);
-    // Not a count of reads: "of the 30 days", "30 reads in".
+    // Not a count of reads: "of the 30 days".
     expect(keepTogether("read on 22 of the 30 days")).toBe("read on 22 of the 30 days");
+  });
+
+  it("holds a bare count to 'reads', and 'last' to its count, so 'reads' never sits alone on a line", () => {
+    // At 1024 the Track record's spiker rows broke "… first held a slot within the last 7" / "reads".
+    expect(keepTogether("— on 1 of 21 reads · first held a slot within the last 7 reads")).toBe(`— on 1${NB}of${NB}21${NB}reads${NB}· first held a slot within the last${NB}7${NB}reads`);
+    expect(keepTogether("in its last 30 days")).toBe(`in its last${NB}30 days`);
+    expect(keepTogether("before 8 Oct · 15 reads")).toBe(`before${NB}8${NB}Oct${NB}· 15${NB}reads`);
+    expect(keepTogether("Track record · 30 reads in the 30 days to 21 Oct")).toBe(`Track record${NB}· 30${NB}reads in the 30 days to${NB}21${NB}Oct`);
+    expect(keepTogether("1 read, 1,204 reads")).toBe(`1${NB}read, 1,204${NB}reads`);
+    // Not a count: "reader", "already".
+    expect(keepTogether("5 readers, already 3 ready")).toBe("5 readers, already 3 ready");
+  });
+
+  it("holds a rank '#n' to the word that names it", () => {
+    // At 1024 "#5" sat alone under "… top 10 on 20 of 21 reads · median".
+    expect(keepTogether("latest #14 · top 10 on 20 of 30 reads · median #4.5")).toBe(`latest${NB}#14${NB}· top${NB}10 on 20${NB}of${NB}30${NB}reads${NB}· median${NB}#4.5`);
+    expect(keepTogether("track record #6")).toBe(`track record${NB}#6`);
+    // Not a rank: "#" after a mark or a digit, or before a letter.
+    expect(keepTogether("· #6, 3 #4, the #top")).toBe("· #6, 3 #4, the #top");
   });
 
   it("holds '≥' and '≤' to their number", () => {
@@ -245,7 +264,7 @@ describe("the Amazon prose as rendered holds its breaks", () => {
     expect(html).toContain(`≥1 ${U("K-brands")}${NB}· ≥1 listings in 1 market`);
     expect(html).toContain(`${U("K-brand")} listings in the Amazon Best Sellers top${NB}100`);
     expect(html).toContain(`DE${NB}21${NB}Oct`);
-    expect(html).toContain(`(how often each listing held a slot over the last 30 days of reads, and how high) is in Shelf${NB}· Track record.`);
+    expect(html).toContain(`(how often each listing held a slot over the last${NB}30 days of reads, and how high) is in Shelf${NB}· Track record.`);
     expect(html).toContain(`Beauty${NB}· top${NB}100${NB}· <span class="whitespace-nowrap">DE${NB}21${NB}Oct</span>`);
     // Not the listing itself: an Amazon title is not the board's prose, and is printed as read.
     expect(html).toContain("Anua Heartleaf 77% Soothing Toner");

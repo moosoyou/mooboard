@@ -30,6 +30,12 @@ import { Fragment, cloneElement, createElement, isValidElement, type Key, type R
  *     Track record's row lines broke "on 24 of 30" / "reads", then "on 24" /
  *     "of 30 reads", at 320); the break falls before the count ("on" /
  *     "24 of 30 reads").
+ *  9. A bare count is held to "reads": "15 reads", "30 reads in the 30 days";
+ *     and "last" to its count, as "top" is (rule 3): "within the last 7 reads"
+ *     is one unit (at 1024 the Track record's spiker rows left "reads" alone on
+ *     a line under "… within the last 7").
+ * 10. A rank "#n" is held to the word that names it: "median #5", "latest
+ *     #12", "track record #6" (at 1024 "#5" sat alone under "… · median").
  *
  * Every rule swaps one space for one no-break space (U+00A0) and never a word or
  * any other character: the wording stays exactly as written, and so does every
@@ -93,6 +99,11 @@ const RULES: readonly [RegExp, string][] = [
   [/(\bof) (?=\d[\d,]* reads?\b)/g, NBSP],
   [/(\bof\u00a0\d[\d,]*) (?=reads?\b)/g, NBSP],
   [/(\b\d[\d,]*) (?=of\u00a0\d[\d,]*\u00a0reads?\b)/g, NBSP],
+  // 9. "last 7 reads", "15 reads": a bare count to "reads" (a ratio's count is rule 8's, already held); "last" to its count.
+  [/(\b\d[\d,]*) (?=reads?\b)/g, NBSP],
+  [/(\b[Ll]ast) (?=\d)/g, NBSP],
+  // 10. "median #5", "latest #12", "record #6": a rank to the word before it.
+  [/(\p{L}) (?=#\d)/gu, NBSP],
 ];
 
 function hold(s: string): string {

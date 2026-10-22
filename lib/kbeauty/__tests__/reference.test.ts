@@ -1742,7 +1742,7 @@ describe("About the data — the audit's wording", () => {
     expect(drawer).toMatch(/function About\([^)]*\) \{\n(?:\s*\/\/.*\n)*\s*return keepTogetherIn\(/);
     expect(drawer).not.toContain("holdSeparators");
     const amazonFeeds = ABOUT_THE_DATA.find((s) => s.id === "amazon")!.feeds;
-    expect(keepTogether(amazonFeeds)).toContain("Shelf\u00a0— Today, Movement, Track record and History; Companies\u00a0— On Amazon\u00a0· last 30 days");
+    expect(keepTogether(amazonFeeds)).toContain("Shelf\u00a0— Today, Movement, Track record and History; Companies\u00a0— On Amazon\u00a0· last\u00a030 days");
     expect(keepTogether(amazonFeeds)).not.toMatch(/ [—·]/);
     expect(cov).not.toMatch(/h\.window\.(first|last)/);
     // The On Amazon rule reads Beauty and Facial skin care only (companyShelf.COMPANY_SHELF_NODES), not all of a company's slots.
@@ -1946,7 +1946,7 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
     );
     expect(SHELF_TRACK_RECORD).toBe("Shelf\u00a0·\u00a0Track record");
     expect(RATINGS_TITLE).toBe("Amazon's star rating and global ratings count for this listing's variation family, as this store shows them; they can differ by store — never this market's sales");
-    // History prints days present and top-10 LISTING-days, never "top-10 days": Today points at the figures History shows.
+    // Today points at Shelf · Track record in the words that view prints (its lede's), not the Reference's terms.
     expect(snapshotLine("07:00 KST")).toBe("One read a day at 07:00 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (how often each listing held a slot over the last 30 days of reads, and how high) is in Shelf · Track record.");
     for (const t of [RANK_SHORT, SLOT_CHANGE_CAVEAT, MOVE_CAVEAT, RATINGS_TITLE]) expect(t).not.toMatch(/unit sales|velocity|\bdemand\b|best-sell/i);
     expect([atLeast(12), atLeast(0), atLeast(16.04, 1)]).toEqual(["≥12", "0", "≥16.0"]);

@@ -2,7 +2,7 @@ import { atLeast, FLOOR_REASONS, K_BRAND_SHORT, RANK_POINTS_LINE, RANK_SHORT, SL
 import { andList } from "./companiesView";
 import { spanText, turnoverSentence, type TurnoverSubject } from "./historyText";
 import { MIN_HISTORY_DAYS } from "./historyNodes";
-import { MARKET_NAME } from "./overview";
+import { MARKET_NAME, SHELF_STALE_DAYS } from "./overview";
 import { REGULAR_MIN, STAYER_MIN } from "./persistence";
 import { dayMonthLabel } from "./tradePeriods";
 import { SPIKER_RECENT_READS, SPIKER_TOP, TRACK_WINDOW_DAYS, type KBrand, type KPart, type TrackLane, type TrackRecordPayload, type TrackRow } from "./trackRecord";
@@ -46,9 +46,12 @@ export const LEGEND = {
 /** A class's name, as the legend's glyphs and every row's glyph label say it. */
 export const classWord = (cls: TrackRow["cls"]) => (cls === "STAYER" ? "Stayer" : cls === "REGULAR" ? "Regular" : "Occasional");
 
-/** The pickers' names: the list picker's visible label and accessible name, and the market chips' group. */
+/**
+ * The pickers' names: the list picker's visible label and accessible name, and the market chips' group. (Not
+ * marketplaces.MARKET_LABEL, a market code's store name.)
+ */
 export const LIST_LABEL = "List";
-export const MARKET_LABEL = "Market";
+export const MARKET_PICKER_LABEL = "Market";
 /** The K card's table heads: the brand table's Brand and Owner, and the heads a screen reader reads (the class glyph's column, the figure column). */
 export const TABLE_HEADS = { brand: "Brand", owner: "Owner", cls: "Class", figure: "Figure" } as const;
 
@@ -80,8 +83,8 @@ export function trackHeader(readTime: string): string {
   return `${TRACK_WINDOW_DAYS} days of reads at ${readTime} · snapshot against track record`;
 }
 
-/** No list has a lane to show. */
-export const NO_LANE = `No list has a lane with ${MIN_HISTORY_DAYS} reads in its last ${TRACK_WINDOW_DAYS} days and no break in them yet.`;
+/** No list has a lane to show: the three gates of laneGate (thin, stale, break), from their constants. */
+export const NO_LANE = `No market's list can be shown yet: each needs ${MIN_HISTORY_DAYS} reads in its last ${TRACK_WINDOW_DAYS} days, no break in them, and a latest read fewer than ${SHELF_STALE_DAYS} days behind the board's newest.`;
 
 /** The payload could not be read, or is not one this build can render. */
 export const TRACK_UNAVAILABLE = "The track record could not be loaded.";
@@ -255,9 +258,12 @@ export function titleOf(row: Pick<TrackRow, "title" | "asin">): string {
 
 const latestRankText = (row: Pick<TrackRow, "latestRank">) => (row.latestRank != null ? `latest #${row.latestRank}` : "not in the latest 100");
 
+/** What a "#n" in the track-record order is called: "track record #6" (the record list prints it to a screen reader before its bare "#6"). */
+export const RECORD_RANK = "track record";
+
 /** A snapshot row's meta: "track record #12 · on 18 of 30 reads". */
 export function latestMeta(row: TrackRow): string {
-  return `track record #${row.recordRank} · on ${row.present} of ${row.reads} reads`;
+  return `${RECORD_RANK} #${row.recordRank} · on ${row.present} of ${row.reads} reads`;
 }
 
 /** A track-record row's meta: "latest #14 · top 10 on 20 of 30 reads · median #4.5". (A line break never parts "of 30 reads": keepTogether, where it renders.) */
@@ -279,7 +285,7 @@ export const OUT_EMPTY = "Every listing in the track-record top 10 is in the lat
 
 /** "track record #6", title, then "— latest #14 · top 10 on 20 of 30 reads". */
 export function outLine(row: TrackRow): { lead: string; tail: string } {
-  return { lead: `track record #${row.recordRank}`, tail: `— ${latestRankText(row)} · top 10 on ${row.top10Days} of ${row.reads} reads` };
+  return { lead: `${RECORD_RANK} #${row.recordRank}`, tail: `— ${latestRankText(row)} · top 10 on ${row.top10Days} of ${row.reads} reads` };
 }
 
 /* ── K-brands ────────────────────────────────────────────────────────── */

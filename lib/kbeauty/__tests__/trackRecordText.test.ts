@@ -179,7 +179,8 @@ describe("§3 — the exact lines", () => {
       "No listing in the latest top 20 is a spiker.",
       "Every listing in the track-record top 10 is in the latest top 10.",
       "No K-brand listing held a slot in this market's list over the 30 days.",
-      "No list has a lane with 14 reads in its last 30 days and no break in them yet.",
+      // All three of laneGate's gates (thin, stale, break), not two: stale lanes alone can leave nothing to show.
+      "No market's list can be shown yet: each needs 14 reads in its last 30 days, no break in them, and a latest read fewer than 3 days behind the board's newest.",
     ]);
   });
 
@@ -200,6 +201,11 @@ describe("§3 — the exact lines", () => {
     expect(T.OUT_HEADING).toBe("In the track-record top 10, not in the latest top 10");
     expect(T.SPIKERS_HEADING).toBe("Spikers in the latest top 20");
     expect(T.NEW_WITHIN).toBe("first held a slot within the last 7 reads");
+    // The spiker tag on rows and in the legend, the pickers' names, the K card's table heads (visible and screen-reader
+    // only), and what a track-record "#n" is called.
+    expect([T.LEGEND.spikerTag, T.LIST_LABEL, T.MARKET_PICKER_LABEL]).toEqual(["Spiker", "List", "Market"]);
+    expect(T.TABLE_HEADS).toEqual({ brand: "Brand", owner: "Owner", cls: "Class", figure: "Figure" });
+    expect(T.RECORD_RANK).toBe("track record");
     // The K card is one market's list (the lane heading above it names it); the glance covers every market of the list.
     expect(T.K_CARD_HEADING).toBe("K-brands in this market's list");
     expect([T.SHOW_MORE, T.SHOW_LESS]).toEqual(["Show top 20", "Show top 10"]);

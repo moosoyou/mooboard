@@ -32,7 +32,7 @@ import {
   latestMeta,
   LEGEND,
   LIST_LABEL,
-  MARKET_LABEL,
+  MARKET_PICKER_LABEL,
   NO_LANE,
   OUT_EMPTY,
   OUT_HEADING,
@@ -40,6 +40,7 @@ import {
   partsHeading,
   RECORD_SUB,
   recordHeading,
+  RECORD_RANK,
   recordMeta,
   SHOW_LESS,
   SHOW_MORE,
@@ -142,7 +143,8 @@ export function ShelfTrackRecord({ onNode }: { onNode?: (node: string | null) =>
           <p className="text-data text-text-dim">{TRACK_UNAVAILABLE}</p>
           {process.env.NODE_ENV !== "production" && notProvisioned && (
             <p className="mt-1 max-w-[80ch] text-label text-text-faint">
-              Development: the passport views are not set up. Run <code className="num">scripts/kbeauty-brand-passport.sql</code> in Supabase, then reload.
+              Development: the passport views are not set up. Run the brand passport&apos;s SQL (<code className="num">scripts/kbeauty-brand-passport.sql</code> on
+              branch <code className="num">ready/kbeauty-brand-passport-sql</code>) in Supabase, then reload.
             </p>
           )}
         </div>
@@ -301,7 +303,7 @@ function Glance({ data, selected, onSelect }: { data: TrackRecordPayload; select
 function MarketChips({ lanes, selected, onSelect }: { lanes: TrackLane[]; selected: string; onSelect: (m: string) => void }) {
   if (lanes.length < 2) return null;
   return (
-    <div className="flex flex-wrap gap-1 border-b border-border px-4 py-2 lg:hidden" role="group" aria-label={MARKET_LABEL}>
+    <div className="flex flex-wrap gap-1 border-b border-border px-4 py-2 lg:hidden" role="group" aria-label={MARKET_PICKER_LABEL}>
       {lanes.map((l) => (
         <button
           key={l.market}
@@ -363,7 +365,20 @@ function Lane({ lane, list }: { lane: TrackLane; list: string }) {
           <p className="text-label text-text-faint">{RECORD_SUB}</p>
           <ol className="mt-1.5">
             {lane.record.slice(0, n).map((r) => (
-              <Row key={r.asin} row={r} date={lane.latestRead} rank={`#${r.recordRank}`} meta={recordMeta(r)} hover={hover} onHover={setHover} />
+              <Row
+                key={r.asin}
+                row={r}
+                date={lane.latestRead}
+                // A "#n" here is a track-record position, where "#n" elsewhere is Amazon's rank: a screen reader hears its name.
+                rank={
+                  <>
+                    <span className="sr-only">{RECORD_RANK} </span>#{r.recordRank}
+                  </>
+                }
+                meta={recordMeta(r)}
+                hover={hover}
+                onHover={setHover}
+              />
             ))}
           </ol>
         </div>
@@ -434,7 +449,7 @@ function Name({ row, date, lead }: { row: TrackRow; date: string; lead?: ReactNo
   );
 }
 
-function Row({ row, date, rank, meta, hover, onHover }: { row: TrackRow; date: string; rank: string; meta: string; hover: string | null; onHover: (a: string | null) => void }) {
+function Row({ row, date, rank, meta, hover, onHover }: { row: TrackRow; date: string; rank: ReactNode; meta: string; hover: string | null; onHover: (a: string | null) => void }) {
   return keepTogetherIn(
     <li
       tabIndex={0}

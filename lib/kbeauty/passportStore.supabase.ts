@@ -6,7 +6,8 @@ import type { LaneDay } from "./trackRecord";
 
 /**
  * The narrow readers of the passport's two read-only views (owner SQL
- * scripts/kbeauty-brand-passport.sql, run 21 Oct 2026):
+ * scripts/kbeauty-brand-passport.sql, run 21 Oct 2026; the file is on branch
+ * ready/kbeauty-brand-passport-sql until the passport build brings it in):
  *
  *  · kb_lane_day — one row per banked ladder (market × list × Seoul day): its
  *    slots, distinct ranks and listings, and (passport only) the listings it

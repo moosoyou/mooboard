@@ -7,9 +7,9 @@
  * absence). Its classes are the Track record's own: stayer, regular,
  * occasional. They are NOT History's or Companies' durable / transient, which
  * count a company's credited listings over another window, with days credited
- * to another owner left out (history.ts DURABLE_RESIDENCY,
- * TRANSIENT_RESIDENCY): the two vocabularies are kept apart by name, and the
- * Reference sets them side by side.
+ * to another owner counted as absent in History and left out in Companies
+ * (history.ts DURABLE_RESIDENCY, TRANSIENT_RESIDENCY): the two vocabularies are
+ * kept apart by name, and the Reference sets them side by side.
  *
  * Pure, and imports nothing: history.ts takes DEPTH and `rankPoints` from here
  * (its rank weight is the same per-read weight), and the Track record's fold
