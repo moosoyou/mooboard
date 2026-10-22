@@ -1,7 +1,7 @@
--- K-beauty · "bought in past month" badge pilot (PRIVATE), v3.4 — run ONCE in
+-- K-beauty · "bought in past month" badge pilot (PRIVATE), v3.5 — run ONCE in
 -- the Supabase SQL editor as `postgres`, then send the one row it shows. Safe
 -- to re-run: every statement is idempotent, and if any earlier version
--- (v1–v3.3) of this file was run, this one upgrades it in place (the pilot has
+-- (v1–v3.4) of this file was run, this one upgrades it in place (the pilot has
 -- never run, so there are no rows for the new rules to reject). (Repo
 -- convention: tables are created out-of-band; the repo copy is
 -- scripts/kbeauty-badge-pilot.sql. The pilot's build spec, v3, is kept with
@@ -35,6 +35,15 @@
 -- changes it is refused — so every update of the row is one of the two
 -- statements below, and only they move the time a halt is measured by. No
 -- table, column or named rule changed (still 41).
+-- v3.5 (23 Oct, the build's fourth review): a request with no recorded
+-- answer, or a slot that never finished, is set against the switch's last
+-- change from the moment it BECAME unfinished — 6 minutes after it began —
+-- not from when it began. Under v3.4, a switch statement run while a slot was
+-- still going forgave that slot if its function was then killed; now it does
+-- not. The header now says what Amazon's own terms say, that a Wednesday
+-- stood down while switched off opens that week's Saturday, to pause outside
+-- the slot window, and splits query (c) in two (c: today's, c2: a slot that
+-- never finished). No table, column or named rule changed (still 41).
 --
 -- IF THE EDITOR SHOWS AN ERROR instead of the row, nothing was created: the
 -- editor runs the whole file as one transaction, so an error anywhere — the
@@ -125,33 +134,41 @@
 --
 -- AFTER RUNNING IT, the pilot is still OFF. Before you start it, the app must
 -- be deployed with KB_BADGE_PILOT=on, and Amazon's terms are your decision:
---   * Amazon's Conditions of Use, as third parties quote them, exclude "any
---     use of data mining, robots, or similar data gathering and extraction
---     tools". That general clause covers automated reads of every Amazon
---     page, product pages included, so reading the terms cannot find the
---     pilot clear: switching on is your accepted-risk decision, as the daily
---     collector's is. Record it, with its date, where you keep the
---     collector's.
---   * Read robots.txt on amazon.com and amazon.co.jp. If the group for
---     `User-agent: *` has any Disallow rule that matches the pilot's path,
---     /dp/ followed by the ASIN (rules match by prefix, `*` standing for any
---     characters: `Disallow: /dp/`, `/dp` or `/` match it; `/dp/shipping/`
---     does not), leave the switch off.
---   * If the current Conditions of Use on either store name product listings
---     or product pages specifically (the amazon.ca text reportedly excludes
---     the "collection and use of any product listings, descriptions, or
---     prices"), leave the switch off and tell the maintainer.
+--   * amazon.com's own Conditions of Use — the copy the US Supreme Court
+--     archived, "Last updated: May 30, 2017" — exclude from the licence BOTH
+--     "any collection and use of any product listings, descriptions, or
+--     prices" AND "any use of data mining, robots, or similar data gathering
+--     and extraction tools". The live text very likely still says so. The
+--     daily collector already runs under both clauses (it reads best-seller
+--     listings and their prices), as your accepted risk.
+--   * Switching the pilot on extends that same accepted risk to product
+--     pages (at most 110 over 4 weeks). It is your explicit decision,
+--     recorded with its date where you keep the collector's; no reading of
+--     the terms can clear it. (amazon.co.jp's terms were not read for this
+--     build; reading them is part of the same decision.)
+--   * Read https://www.amazon.com/robots.txt and
+--     https://www.amazon.co.jp/robots.txt, the two hosts the pilot asks. If
+--     the group for `User-agent: *` has any Disallow rule that matches the
+--     pilot's path, /dp/ followed by the ASIN (rules match by prefix, `*`
+--     standing for any characters: `Disallow: /dp/`, `/dp` or `/` match it;
+--     `/dp/shipping/` does not), leave the switch off.
 -- Nothing runs while the switch is off. To start it:
 --   update public.kb_badge_control set enabled = true  where id = 1;
 -- To stop it at once, any day, no deploy needed:
 --   update public.kb_badge_control set enabled = false where id = 1;
--- Switched off BETWEEN slots, it only pauses. Switched off WHILE A SLOT IS
--- RUNNING, it stops that run before its next request — and that is a stop
--- like any other: a halt, no more slots that ISO week, and the cap never
--- rises again. A slot may be running from 19:00 to 20:25 KST on a Wednesday
--- or Saturday (a late cron may start until 20:19 and runs up to 5 minutes).
--- To pause in that window, run query (c) below first: a row dated today means
--- a slot is still running (or never finished) — wait until it has none.
+-- A slot may be running from 19:00 to 20:25 KST on a Wednesday or Saturday
+-- (the US cron at 19:00, Japan's at 19:30; a late cron may start until 20:19
+-- and runs up to 5 minutes).
+--   * To PAUSE, switch off OUTSIDE that window: between slots it only pauses.
+--   * Switched off INSIDE that window, it is an emergency stop: a running
+--     slot stops before its next request, and that is a stop like any other —
+--     a halt, no more slots that ISO week, and the cap never rises again.
+--     Query (c) below cannot make a switch-off in the window safe: a slot can
+--     start the second after it shows none.
+--   * A Wednesday that stood down because the switch was off lets that week's
+--     Saturday run if you switch on before it (a Saturday runs only after its
+--     market's Wednesday stood down) — so the first requests can come on a
+--     Saturday.
 -- RESUME AFTER A HALT. The app halts the pilot (both markets) after ANY stop
 -- (a redirect, a bot check, a refusal, a 404, a short page, a timeout, an
 -- error, an answer from another host (off_site), a failed write — an
@@ -161,8 +178,9 @@
 -- morning after a pilot day, or missing US rows that morning; the private
 -- report says which. The database refuses every attempt after a stop, a lost
 -- evidence page, a request with no recorded answer or a slot that never
--- finished (v3.4) too. After you have reviewed it, run the start statement
--- above again. Know three things first:
+-- finished (v3.4; v3.5 dates these two from when they became unfinished)
+-- too. After you have reviewed it, run the start statement above again. Know
+-- four things first:
 --   * ANY update of kb_badge_control lifts a halt — switching off included:
 --     the trigger moves updated_at past the event on every update (and
 --     refuses one that changes the note, v3.4). So switch it on only after
@@ -172,9 +190,15 @@
 --     in either market: the rest of that week stands down, its Saturday
 --     included, even once you have switched on again (the database holds this
 --     too, v3.3);
---   * after any halt, resumed or not, the weekly cap never rises above the
---     cap of the pilot week the first halt fell in (5, 10 or 20), for the rest
---     of the pilot — whatever caused it, a collector outage included.
+--   * after any halt from the pilot's first request day on, resumed or not,
+--     the weekly cap never rises above the cap of the pilot week the first
+--     such halt fell in (5, 10 or 20), for the rest of the pilot — whatever
+--     caused it: a collector outage, or a slot (even one stood down while
+--     switched off) that could not write its end row. A halt before the
+--     first request day still halts, but does not hold the ramp;
+--   * a slot that never finished, and a request with no recorded answer, are
+--     dated 6 minutes after they began (v3.5): a switch statement run while
+--     the slot was still going does not lift a crash that comes after it.
 
 -- ─── Tables (columns and keys; every rule is added below, by name) ──────────
 
@@ -570,16 +594,18 @@ begin
   -- never ended, once older than 6 minutes (maxDuration and a minute: a run
   -- still going is neither) — the app's own halt (h2 iii, iv), held here in
   -- every later ISO week too until the switch's row changes, not only in its
-  -- own week (v3.3, below).
+  -- own week (v3.3, below). v3.5: each is set against the switch from the
+  -- moment it became unfinished (6 minutes on), so a switch statement run
+  -- while the slot was still going does not forgive it.
   if exists (select 1 from public.kb_badge_attempt a
              where a.attempted_at < v_now - interval '360 seconds'
-               and a.attempted_at > coalesce(v_since, '-infinity'::timestamptz)
+               and a.attempted_at + interval '360 seconds' > coalesce(v_since, '-infinity'::timestamptz)
                and not exists (select 1 from public.kb_badge_obs o
                                where o.marketplace = a.marketplace and o.run_date = a.run_date and o.seq = a.seq))
      or exists (select 1 from public.kb_badge_run s
                 where s.phase = 'start'
                   and s.written_at < v_now - interval '360 seconds'
-                  and s.written_at > coalesce(v_since, '-infinity'::timestamptz)
+                  and s.written_at + interval '360 seconds' > coalesce(v_since, '-infinity'::timestamptz)
                   and not exists (select 1 from public.kb_badge_run e
                                   where e.marketplace = s.marketplace and e.run_date = s.run_date and e.phase = 'end')) then
     raise exception 'kb_badge: halted (a request with no recorded answer, or a slot that never finished, since the switch was last changed); review, then switch on again';
@@ -654,10 +680,15 @@ alter table public.kb_badge_obs     enable row level security;
 -- b. What the pages showed, per run:
 --   select run_date, marketplace, page_state, badge_state, count(*)
 --   from public.kb_badge_obs group by 1, 2, 3, 4 order by 1 desc, 2, 3, 4;
--- c. A slot that started and has not ended — one dated today may still be running (until 20:25 KST); an older one
---    never finished, and halts the pilot:
+-- c. A slot that started TODAY and has not ended. One whose written_at is under 6 minutes old is still running
+--    (until 20:25 KST at the latest): wait, and do not change the switch. One older than that never finished (c2):
 --   select s.marketplace, s.run_date, s.written_at from public.kb_badge_run s
---   where s.phase = 'start' and not exists (
+--   where s.phase = 'start' and s.run_date = (now() at time zone 'Asia/Seoul')::date and not exists (
+--     select 1 from public.kb_badge_run e
+--     where e.marketplace = s.marketplace and e.run_date = s.run_date and e.phase = 'end');
+-- c2. A slot that never finished: a start row more than 6 minutes old with no end row, any day (each halts the pilot):
+--   select s.marketplace, s.run_date, s.written_at from public.kb_badge_run s
+--   where s.phase = 'start' and s.written_at < now() - interval '6 minutes' and not exists (
 --     select 1 from public.kb_badge_run e
 --     where e.marketplace = s.marketplace and e.run_date = s.run_date and e.phase = 'end');
 -- d. Every answer that was not a product page (each one stopped its run and halts the pilot until you resume):
@@ -668,8 +699,12 @@ alter table public.kb_badge_obs     enable row level security;
 --   select run_date, marketplace, stop_state, reason from public.kb_badge_run where status = 'stopped' order by run_date desc;
 -- e. Requests per market per ISO week (the cap is 5, 10, 20, 20):
 --   select iso_week, marketplace, count(*) from public.kb_badge_attempt group by 1, 2 order by 1, 2;
--- f. A request allowed but never recorded (it halts the pilot):
---   select a.* from public.kb_badge_attempt a where not exists (
+-- f. An attempt with no observation (each halts the pilot). Most are requests allowed and never recorded. One whose
+--    run ended stopped / attempt_refused with requested = seq - 1 (its reason says "could not be confirmed") is a row
+--    that was written while its confirmation was lost: the app made no request for it:
+--   select a.*, e.status, e.stop_state, e.requested from public.kb_badge_attempt a
+--   left join public.kb_badge_run e on e.marketplace = a.marketplace and e.run_date = a.run_date and e.phase = 'end'
+--   where not exists (
 --     select 1 from public.kb_badge_obs o
 --     where o.marketplace = a.marketplace and o.run_date = a.run_date and o.seq = a.seq);
 --

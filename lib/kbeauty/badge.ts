@@ -5,17 +5,20 @@ import { MARKETS } from "./marketplaces";
  * "Bought in past month" badge pilot (PRIVATE) — what one product-page answer
  * is, and what its badge says. Pure: no request, no store, no clock.
  *
- * WHAT THE BADGE IS. Amazon's own rounded figure for the variation the page
- * displays, all sellers, on one Amazon store, over a month it does not define.
- * Third parties report it as per variation (child ASIN); Amazon does not say
- * whether it covers the variation or its family (an owner question). "A broad
- * estimate" is Amazon's word for the US figure only (a Seller Central reply,
- * read as a search snippet); Japan's text counts items bought (点). Never
- * units sold, never summed, never multiplied by a price, and a US figure is
- * never set beside a Japanese one. Every value is the
- * MINIMUM Amazon's text gives ("1K+" → 1,000), printed as a floor (≥1,000)
- * with the badge text as matched quoted beside it. An ASIN with no badge is
- * "absent", never "under 50".
+ * WHAT THE BADGE IS. Amazon's own rounded figure, shown on the page of one
+ * variation (the one the page displays), on one Amazon store, over a month it
+ * does not define. Third parties report it as per variation (child ASIN) and
+ * across all sellers; Amazon does not say whether it covers the variation or
+ * its family (an owner question). "A broad estimate" is Amazon's word for the
+ * US figure only (a Seller Central reply, read as a search snippet); Japan's
+ * is Amazon Japan's own rounded figure, worded in 点 (items) bought, the
+ * lowest value of its bucket, never a count of units sold. Never units sold,
+ * never summed, never multiplied by a price, and a US figure is never set
+ * beside a Japanese one. Every value is the MINIMUM Amazon's text gives
+ * ("1K+" → 1,000), printed as a floor (≥1,000) — the lowest value of Amazon's
+ * bucket, a floor of Amazon's figure, not of purchases — with the badge text
+ * as matched quoted beside it. An ASIN with no badge is "absent", never
+ * "under 50".
  *
  * Nothing here is public: the pilot's results go to a private maintainer
  * report only (scripts/kbeauty-badge-report.mjs). No component and no public

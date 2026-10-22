@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { isoWeek, type FetchedPage } from "../badge";
 import type { MorningRun } from "../badgeGate";
-import { BADGE_PAUSE_MS, runSlot, type RunDeps } from "../badgeRun";
+import { BADGE_PAUSE_MS, isDatabaseAnswer, runSlot, type RunDeps } from "../badgeRun";
 import type { LaneRunRow } from "../shelfStore.supabase";
 import { productPage } from "./badgeFixtures";
 import { K, laneDaysOf, readOf, type Read, type Slot } from "./trackFixtures";
@@ -442,6 +442,37 @@ describe("B8 — the run loop (store, request and clock mocked)", () => {
     const mid = await cron();
     expect(mid.body).toMatchObject({ pilot: "stopped", stopState: "attempt_refused", requested: 2, reason: "attempt 3 (B0US000003) refused: kb_badge: switched off" });
     expect(calls).toHaveLength(2);
+  });
+
+  it("an attempt whose row was written but whose confirmation was lost (a client timeout): no request for it, the reason says so, and the halt names it as no request made", async () => {
+    // The first insert as usual; the second reaches the table, but its answer is lost to the client's timeout.
+    const written = async (row: Row) => {
+      db.calls.push("insertAttempt");
+      db.attempts.push({ ...row, attempted_at: new Date().toISOString() });
+      return row.seq === 2 ? { ok: false, code: "", message: "TimeoutError: The operation was aborted due to timeout" } : { ok: true };
+    };
+    store.insertAttempt.mockImplementationOnce(written).mockImplementationOnce(written);
+    const us = await cron();
+    expect(us.body).toMatchObject({
+      pilot: "stopped", stopState: "attempt_refused", requested: 1,
+      reason: "attempt 2 (B0US000002) could not be confirmed (its row may exist); no request was made: TimeoutError: The operation was aborted due to timeout",
+    });
+    expect(calls.map((c) => c.url)).toEqual(["https://www.amazon.com/dp/B0US000001"]);
+    expect(db.attempts).toHaveLength(2);
+    // Japan that evening: halted, and told no request was made for it.
+    stubFetch();
+    const jp = await cron({ market: "JP", at: "2026-11-04T10:30:00Z" });
+    expect(jp.body).toMatchObject({
+      pilot: "stood down",
+      reason: "halted: US attempt 2 (B0US000002) of 2026-11-04: its row was written but never confirmed to the app, which made no request on 2026-11-04; review, then switch on again",
+    });
+    expect(calls).toHaveLength(0);
+    expect(store.insertAttempt).toHaveBeenCalledTimes(2);
+  });
+
+  it("a refusal is the database's answer only with its code: a SQLSTATE or a PostgREST code; no code, a timeout's or a connection's, leaves the row's fate unknown", () => {
+    for (const code of ["P0001", "23505", "42501", "23514", "57014", "PGRST205"]) expect(isDatabaseAnswer(code), code).toBe(true);
+    for (const code of ["", undefined, null, "23", "20", "ECONNRESET", "ABORT_ERR", "UND_ERR_SOCKET", "p0001"]) expect(isDatabaseAnswer(code), String(code)).toBe(false);
   });
 
   it("an observation write refused → no further request, and the stopped / store_write end row is written (the evidence still kept)", async () => {

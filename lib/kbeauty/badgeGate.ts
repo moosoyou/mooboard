@@ -85,6 +85,8 @@ export interface RunRow {
   reason: string | null;
   /** Evidence pages the run could not store (end rows): any is a halt (h2 v). */
   evidence_missing?: number | null;
+  /** Requests the run made (end rows): tells an attempt row its run never requested (`unrequestedAttempts`). */
+  requested?: number | null;
   written_at: string;
 }
 
@@ -204,8 +206,11 @@ const key = (...xs: (string | number)[]) => xs.join("|");
  *  h2  (i) an end row that stopped, whatever stopped it, at its written_at;
  *      (ii) an observation that was not a product page (nor another
  *      variation's), at its requested_at; (iii) a start row with no end row
- *      written more than 360 s ago, at its written_at; (iv) an attempt with
- *      no observation, at its attempted_at — (iii) and (iv) never this
+ *      written more than 360 s ago, and (iv) an attempt with no observation —
+ *      each dated 360 s after it was written, when it BECAME unfinished, not
+ *      when it began (review round 4): a switch change made while the slot was
+ *      still running cannot forgive a crash that comes after it; the owner
+ *      SQL v3.5 dates them the same way. (iii) and (iv) are never this
  *      invocation's own nor a slot still in progress; (v) an end row that
  *      lost an evidence page (`evidence_missing` > 0: a failed write, which
  *      stops its run), at its written_at.
@@ -225,6 +230,11 @@ export function haltEvents(input: HaltInputs, now: Date): HaltEvent[] {
       ...(slot ? { slot: { marketplace: slot.marketplace, run_date: slot.run_date } } : {}),
       ...(pilotDay ? { pilotDay } : {}),
     });
+  };
+  /** When a slot or a request became unfinished: 360 s after it was written (an unreadable time stays unreadable: dated now). */
+  const unfinishedAt = (ts: string) => {
+    const w = ms(ts);
+    return Number.isFinite(w) ? new Date(w + UNFINISHED_AFTER_MS).toISOString() : ts;
   };
   const days = pilotDays(input.attempts, input.today);
   const mine = [input.own, ...(input.inProgress ?? [])];
@@ -258,15 +268,43 @@ export function haltEvents(input: HaltInputs, now: Date): HaltEvent[] {
     if (r.phase !== "start" || ended.has(key(r.marketplace, r.run_date)) || isOwn(r)) continue;
     // A start time that cannot be read counts as unfinished (dated now by `push`).
     const w = ms(r.written_at);
-    if (!Number.isFinite(w) || w + UNFINISHED_AFTER_MS < t) push("h2", r.written_at, `the ${r.marketplace} slot of ${r.run_date} started and never finished`, r);
+    if (!Number.isFinite(w) || w + UNFINISHED_AFTER_MS < t) push("h2", unfinishedAt(r.written_at), `the ${r.marketplace} slot of ${r.run_date} started and never finished`, r);
   }
-  // h2 (iv) — a request allowed and never recorded.
+  // h2 (iv) — a request allowed and never recorded; or an attempt row its run never requested (still an event: its run stopped).
   const seen = new Set(input.obs.map((o) => key(o.marketplace, o.run_date, o.seq)));
+  const unrequested = unrequestedAttempts(input.attempts, input.runs, input.obs);
   for (const a of input.attempts) {
     if (seen.has(key(a.marketplace, a.run_date, a.seq)) || isOwn(a)) continue;
-    push("h2", a.attempted_at, `${a.marketplace} request ${a.seq} (${a.asin}) of ${a.run_date} has no recorded answer`, a);
+    const text = unrequested.has(key(a.marketplace, a.run_date, a.seq))
+      ? `${a.marketplace} attempt ${a.seq} (${a.asin}) of ${a.run_date}: its row was written but never confirmed to the app, which made no request`
+      : `${a.marketplace} request ${a.seq} (${a.asin}) of ${a.run_date} has no recorded answer`;
+    push("h2", unfinishedAt(a.attempted_at), text, a);
   }
   return out.sort((a, b) => ms(a.at) - ms(b.at) || a.text.localeCompare(b.text));
+}
+
+/**
+ * Attempt rows written but never requested (`${market}|${date}|${seq}`): no
+ * observation, and the run's end row stopped at that very attempt
+ * ("attempt_refused", having requested one fewer). The run loop asks for a
+ * page only once its attempt insert is confirmed; when the database's answer
+ * was lost (a timeout, a dropped connection), the row may exist though no
+ * request was made, and the end row says so. Without an end row nothing is
+ * known: such an attempt stays "a request with no recorded answer".
+ */
+export function unrequestedAttempts(
+  attempts: readonly AttemptRow[],
+  runs: readonly Pick<RunRow, "marketplace" | "run_date" | "phase" | "status" | "stop_state" | "requested">[],
+  obs: readonly { marketplace: string; run_date: string; seq: number }[],
+): Set<string> {
+  const seen = new Set(obs.map((o) => key(o.marketplace, o.run_date, o.seq)));
+  const out = new Set<string>();
+  for (const a of attempts) {
+    if (seen.has(key(a.marketplace, a.run_date, a.seq))) continue;
+    const end = runs.find((r) => r.phase === "end" && r.marketplace === a.marketplace && r.run_date === a.run_date);
+    if (end?.status === "stopped" && end.stop_state === "attempt_refused" && end.requested != null && a.seq === end.requested + 1) out.add(key(a.marketplace, a.run_date, a.seq));
+  }
+  return out;
 }
 
 /**
@@ -310,13 +348,19 @@ export function pilotWeek(attempts: readonly AttemptRow[], week: string): number
 }
 
 /**
- * The week's cap: BADGE_RAMP[k − 1] — unless a halt event (h1–h3) has ever
+ * The week's cap: BADGE_RAMP[k − 1] — unless a halt event (h1–h3) has
  * happened in the pilot, resumed or not: then never above the cap of the
- * pilot week the first one fell in (no step up after a halt).
+ * pilot week the first one fell in (no step up after a halt). Only events on
+ * or after the pilot's first request day count (review round 4): a slot that
+ * stood down before any request was ever made — switched off, say — and
+ * lost its end row is still a halt until the owner switches on, but it does
+ * not cancel the ramp before the pilot has begun. From the first request day
+ * on, every event counts, a stood-down slot's included.
  */
 export function weekCap(k: number, attempts: readonly AttemptRow[], events: readonly HaltEvent[]): number {
   const ramp = (n: number) => BADGE_RAMP[Math.min(Math.max(n, 1), BADGE_PILOT_WEEKS) - 1];
-  const first = events[0];
+  const firstDay = attempts.reduce<string | null>((d, a) => (d == null || a.run_date < d ? a.run_date : d), null);
+  const first = firstDay == null ? undefined : events.find((e) => e.date >= firstDay);
   if (!first) return ramp(k);
   return Math.min(ramp(k), ramp(pilotWeek(attempts, isoWeek(first.date))));
 }

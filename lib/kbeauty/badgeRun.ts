@@ -20,7 +20,7 @@ import type { SelectedAsin, SelectionBasis } from "./badgeSelect";
  *
  *   for each selected ASIN, n = 1 … (≤ cap), in track-record order:
  *     180 s gone since the run began → end "partial"; nothing more is asked
- *     insert the attempt row          → refused: end "stopped" (attempt_refused), no request
+ *     insert the attempt row          → refused, or not confirmed: end "stopped" (attempt_refused), no request
  *     fetch the page                  — exactly one HTTP request
  *     classify it; insert the observation → refused: end "stopped" (store_write), no further request
  *     upload the evidence (never overwriting) → counted when it fails
@@ -65,6 +65,16 @@ export interface WriteOutcome {
   ok: boolean;
   code?: string;
   message?: string;
+}
+
+/**
+ * Whether a failed write is the database's own answer: a SQLSTATE (five
+ * characters — P0001 from the attempt gate, 23505, 42501 …) or a PostgREST
+ * code (PGRST…). Anything else — no code, a timeout, a dropped connection, a
+ * gateway's page — leaves the write's fate unknown: the row may exist.
+ */
+export function isDatabaseAnswer(code: string | undefined | null): boolean {
+  return !!code && (/^[0-9A-Z]{5}$/.test(code) || /^PGRST\d+$/.test(code));
 }
 
 export interface RunDeps {
@@ -258,9 +268,16 @@ export async function runSlot(k: SlotKey, selected: readonly SelectedAsin[], sta
       if (deps.now() - startedAt >= BADGE_TIME_BUDGET_MS) {
         return { ...out, status: "partial", reason: `time budget: ${seq - 1} of ${selected.length} requested` };
       }
-      // The attempt row first: no row, no request.
+      // The attempt row first: no row, no request. A refusal is the database's answer; with no answer (a timeout, a
+      // dropped connection) the row may have been written all the same — either way no request is made.
       const attempt = await deps.insertAttempt(attemptRow(k, seq, a.asin)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
-      if (!attempt.ok) return stop("attempt_refused", `attempt ${seq} (${a.asin}) refused: ${attempt.message ?? "no message"}`);
+      if (!attempt.ok)
+        return stop(
+          "attempt_refused",
+          isDatabaseAnswer(attempt.code)
+            ? `attempt ${seq} (${a.asin}) refused: ${attempt.message ?? "no message"}`
+            : `attempt ${seq} (${a.asin}) could not be confirmed (its row may exist); no request was made: ${attempt.message ?? "no message"}`,
+        );
       out.requested++;
 
       let c: Classified;

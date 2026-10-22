@@ -6,6 +6,7 @@ import {
   BESIDE_SCOPE,
   buildBadgeReport,
   comparable,
+  FLOOR_NOTE,
   jpThin,
   MARKET_SCOPE,
   MATCHED_TEXT_NOTE,
@@ -193,7 +194,8 @@ describe("the report's facts", () => {
     expect(html).toContain("K: medicube");
     expect(html).toContain(NO_REVENUE.replace(/'/g, "&#39;"));
     expect(html).toContain(MATCHED_TEXT_NOTE.replace(/'/g, "&#39;"));
-    expect(html).not.toMatch(/units? sold|\bunits\b|revenue (?!floor)/i);
+    // Japan's scope note says what the figure is NOT ("never a count of units sold"); nothing else names units.
+    expect(html.replaceAll("never a count of units sold", "")).not.toMatch(/units? sold|\bunits\b|revenue (?!floor)/i);
     expect(html).not.toMatch(/<(img|script|link|iframe)\b|src=|https?:\/\//i);
   });
 
@@ -242,19 +244,25 @@ describe("the report's facts", () => {
     expect(found).toContain("US: 1 change of bucket within a part; 1 across a turnover, shown under its label and not counted; JP: 0 changes of bucket");
   });
 
-  it("states the badge's scope without settling what Amazon has not said: per variation as third parties report it; 'a broad estimate' for the US only; Japan counts items", () => {
-    expect(BESIDE_SCOPE).toContain("third parties report it as per variation (child ASIN), and Amazon does not say whether it covers the variation or its family");
-    expect(BESIDE_SCOPE).not.toMatch(/broad estimate/);
+  it("states the badge's scope without settling what Amazon has not said: per variation and all sellers as third parties report it; 'a broad estimate' for the US only; Japan's a rounded figure in 点, never units", () => {
+    expect(BESIDE_SCOPE).toContain("third parties report it as per variation (child ASIN) and across all sellers, and Amazon does not say whether it covers the variation or its family");
+    expect(BESIDE_SCOPE).not.toMatch(/broad estimate|, all sellers/);
     expect(MARKET_SCOPE.US).toContain("Amazon calls a broad estimate");
-    expect(MARKET_SCOPE.JP).toContain("items bought (点)");
-    expect(MARKET_SCOPE.JP).not.toMatch(/broad estimate/);
+    expect(MARKET_SCOPE.JP).toBe(
+      "Japan: Amazon Japan's own rounded figure, worded in 点 (items) bought in the past month, the lowest value of its bucket, never a count of units sold; no Amazon word on how it is estimated was found.",
+    );
+    expect(MARKET_SCOPE.JP).not.toMatch(/broad estimate|counts items/);
+    // The no-revenue note keeps the hedge: one variation's page, its scope not settled.
+    expect(NO_REVENUE).toBe(
+      "No revenue floor: the badge is Amazon's own rounded figure shown on one variation's page (Amazon does not say whether it covers that variation or its family; in the US, a figure Amazon calls a broad estimate), over an undefined month, and prices are not read.",
+    );
     // "A broad estimate" appears only inside the US scope note and the no-revenue note (which says "in the US").
     const rest = html.replaceAll(MARKET_SCOPE.US.replace(/"/g, "&quot;"), "").replaceAll(NO_REVENUE.replace(/'/g, "&#39;"), "");
     expect(rest).not.toMatch(/broad estimate/);
     expect(NO_REVENUE).toContain("in the US, a figure Amazon calls a broad estimate");
     // Each market's per-listing note carries its own scope, and only its own.
     const jp = html.slice(html.indexOf("<h2>JP: per listing</h2>"), html.indexOf("<h2>Track record and latest rank beside the badge</h2>"));
-    expect(jp).toContain(MARKET_SCOPE.JP);
+    expect(jp).toContain(MARKET_SCOPE.JP.replace(/'/g, "&#39;"));
     expect(jp).not.toMatch(/broad estimate|bought in past month/);
     expect(html).toContain("A US figure and a Japanese figure are never compared: every table of badge figures, and every count of them, is per market.");
   });
@@ -264,6 +272,61 @@ describe("the report's facts", () => {
     const firstJp = p.obs.find((o) => o.marketplace === "JP")!;
     p.obs = p.obs.filter((o) => o.marketplace !== "JP" || o === firstJp);
     expect(buildBadgeReport(p).html).toContain("JP: of 1 product page, shown 1 (100%)");
+  });
+
+  it("Fill counts the listing's own pages: another variation's page is given apart, never counted as the listing's badge", () => {
+    const p = pilot();
+    const w46 = p.obs.find((o) => o.marketplace === "US" && o.run_date === "2026-11-11" && o.asin === "B0US000001")!;
+    Object.assign(w46, { page_state: "other_asin", served_asin: "B0OTHERVAR", served_from: "buy_box", canonical_asin: "B0OTHERVAR" });
+    const r = buildBadgeReport(p);
+    expect(r.facts.fill.US).toMatchObject({ pages: 18, own: 17, otherAsin: 1, shown: 16, absent: 1, unparsed: 0 });
+    expect(r.html).toContain("US: of 17 product pages of the listing's own variation (and 1 of another variation's, not counted), shown 16 (94%), absent 1 (6%), unparsed 0 (0%)");
+  });
+
+  it("says what the ≥ is: the lowest value of Amazon's bucket, a floor of Amazon's figure, not of purchases — per listing and in the parser check", () => {
+    expect(FLOOR_NOTE).toBe('≥ is the lowest value of Amazon\'s bucket (its "+" or 以上), a floor of Amazon\'s figure, not of purchases.');
+    const note = FLOOR_NOTE.replace(/'/g, "&#39;").replace(/"/g, "&quot;");
+    for (const h2 of ["<h2>US: per listing</h2>", "<h2>JP: per listing</h2>", "<h2>Parser check</h2>"]) {
+      const from = html.indexOf(h2);
+      expect(html.slice(from, html.indexOf("</p>", from)), h2).toContain(note);
+    }
+  });
+
+  it("an attempt row written whose confirmation was lost: 'no request made', apart from requests never recorded, and not counted in Reach", () => {
+    const p = pilot();
+    const date = "2026-11-11";
+    const k = key("JP", date);
+    const a1 = { marketplace: "JP", run_date: date, iso_week: isoWeek(date), seq: 1, asin: "B0JP000001", attempted_at: `${date}T10:30:01Z` };
+    const a2 = { ...a1, seq: 2, asin: "B0JP000002", attempted_at: `${date}T10:30:08Z` };
+    const product = classifyResponse(fetched(productPage({ market: "JP", asin: a1.asin }), { market: "JP", asin: a1.asin }), "JP", a1.asin);
+    p.attempts = [...p.attempts, a1, a2];
+    p.obs = [...p.obs, obsRow(k, 1, { asin: a1.asin, recordRank: 1, latestRank: 1, presence: 0.9, present: 27, reads: 13, top10Days: 3, windowTo: date, title: null }, a1.attempted_at, product, `badge/JP/${date}/01-B0JP000001.html.gz`) as unknown as ObsRecord];
+    const reason = "attempt 2 (B0JP000002) could not be confirmed (its row may exist); no request was made: TimeoutError: The operation was aborted due to timeout";
+    p.runs = [
+      ...p.runs,
+      { ...(startRow(k, null) as unknown as RunRecord), written_at: `${date}T10:30:00Z` },
+      { ...(endRow(k, null, { status: "stopped", stop_state: "attempt_refused", reason, selected: 5, requested: 1, pages_ok: 1, pilotWeek: 1, cap: 5 }) as unknown as RunRecord), written_at: `${date}T10:30:30Z` },
+    ];
+    const r = buildBadgeReport(p);
+    expect(r.facts.attemptsNotRequested.map((a) => [a.marketplace, a.seq])).toEqual([["JP", 2]]);
+    expect(r.facts.attemptsWithoutObs).toEqual([]);
+    expect(r.facts.reach.JP.requested).toBe(5 + 1);
+    expect(r.html).toContain("Attempt rows written, no request made");
+    expect(r.html).not.toContain("Requests allowed and never recorded");
+    expect(r.html).toContain("no request: attempt 2 (B0JP000002)'s row was written but never confirmed to the app, which made no request (see the reason)");
+    expect(r.facts.halts.map((h) => h.text)).toContain("JP attempt 2 (B0JP000002) of 2026-11-11: its row was written but never confirmed to the app, which made no request");
+  });
+
+  it("a run that ended partial (the time budget ran out) is flagged for review — not a stop, not a halt", () => {
+    const p = pilot();
+    p.runs = p.runs.map((r) => (r.marketplace === "US" && r.run_date === "2026-11-11" && r.phase === "end" ? { ...r, status: "partial", reason: "time budget: 7 of 10 requested", selected: 10, requested: 7 } : r));
+    p.obs = p.obs.filter((o) => !(o.marketplace === "US" && o.run_date === "2026-11-11" && o.seq > 7));
+    p.attempts = p.attempts.filter((a) => !(a.marketplace === "US" && a.run_date === "2026-11-11" && a.seq > 7));
+    const r = buildBadgeReport(p);
+    expect(r.facts.partial).toEqual([{ marketplace: "US", run_date: "2026-11-11", selected: 10, requested: 7, first: "2026-11-11T10:05:01Z", last: "2026-11-11T10:05:07Z" }]);
+    expect(r.html).toContain("Runs that ended partial");
+    expect(r.html).toContain("US 2026-11-11, 7 of 10 requested, the first at 2026-11-11T10:05:01Z and the last at 2026-11-11T10:05:07Z");
+    expect(r.facts.haltGroups.map((g) => g.where)).toEqual(["US 2026-11-18, bot_check"]);
   });
 
   it("explains the parser check's page counts: shown, not compared (a block hit twice in the kept page, a carousel hit once)", () => {

@@ -17,7 +17,10 @@
  *       What the slot's gates read for that Seoul date (default today), for
  *       the US and Japan: the switch and the halt (once the SQL has been run),
  *       both health modes, today's refusals, and the selection fold with the
- *       lane gate — printed with no key. Nothing is claimed or written.
+ *       lane gate — printed with no key. Nothing is claimed or written. For a
+ *       past date the selection folds only the Beauty list's reads, failed
+ *       runs and lane days dated on or before it (as that day's slot would
+ *       have read them); the switch and the halt are read as they are now.
  *
  * The TypeScript modules are loaded through jiti (installed with Tailwind v4's
  * toolchain), so this reads through the same store, gates, fold and parser as
@@ -96,15 +99,26 @@ async function boardRead(m, days) {
   return { read, ledger, titles, attribute, resolve };
 }
 
+const dayDiff = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+
+/** The Beauty list's read and lane days as they stood on `day`: nothing dated after it (a past --date). */
+function asOf(read, laneDays, day) {
+  const captures = Object.fromEntries(Object.entries(read.captures).map(([market, byDate]) => [market, Object.fromEntries(Object.entries(byDate).filter(([d]) => d <= day))]));
+  return { captures, runs: read.runs.filter((r) => r.captureDate <= day), laneDays: laneDays.filter((d) => d.capture_date <= day) };
+}
+
 async function gatesCheck(m, date) {
-  const today = date ?? m.gate.seoulDate(new Date());
+  const realToday = m.gate.seoulDate(new Date());
+  const today = date ?? realToday;
+  const past = today < realToday;
   const clock = { date: today, slot: new Date(`${today}T00:00:00Z`).getUTCDay() === 6 ? "sat" : "wed", isoWeek: m.badge.isoWeek(today) };
   console.log(`Badge pilot gate check for ${today} (${clock.isoWeek}), read-only. Health mode in force: ${m.gate.BADGE_HEALTH_GATE}.`);
   const H = m.gate.HEALTH_READS;
   const [control, attempts, runs] = await Promise.all([settle(m.store.readControl()), settle(m.store.readAttempts()), settle(m.store.readPilotRuns())]);
   const halt = attempts.ok ? await settle(m.store.readHaltInputs(m.gate.pilotDays(attempts.value, today))) : { ok: false, error: "the attempts could not be read" };
   const western = await settle(m.store.laneRunsSince(H.westernNodes(), H.westernMarkets(), H.from(today)));
-  const board = await settle(boardRead(m, m.track.TRACK_READ_DAYS));
+  // A past date reads back far enough to fold its own 30 days, then drops what came after it.
+  const board = await settle(boardRead(m, m.track.TRACK_READ_DAYS + (past ? dayDiff(today, realToday) : 0)));
   const laneDays = await settle(m.store.readLaneDays(m.nodes.NODES.map((n) => n.key)));
   console.log(`  switch: ${control.ok ? `${control.value.enabled ? "on" : "off"}, last changed ${control.value.updated_at}` : `not readable (${control.error})`}`);
   console.log(`  attempts: ${attempts.ok ? attempts.value.length : `not readable (${attempts.error})`}; run rows: ${runs.ok ? runs.value.length : `not readable (${runs.error})`}`);
@@ -139,10 +153,12 @@ async function gatesCheck(m, date) {
     console.log(`    gates 6–11: ${verdict.run ? `would run, pilot week ${verdict.pilotWeek}, cap ${verdict.cap}` : `stand down at gate ${verdict.gate}: ${verdict.reason}`}`);
     if (board.ok && laneDays.ok) {
       const cap = verdict.cap ?? m.gate.BADGE_RAMP[0];
-      const sel = m.select.badgeSelection({ market, cap, today, captures: board.value.read.captures, runs: board.value.read.runs, laneDays: laneDays.value, attribute: board.value.attribute, resolve: board.value.resolve });
+      const read = past ? asOf(board.value.read, laneDays.value, today) : { captures: board.value.read.captures, runs: board.value.read.runs, laneDays: laneDays.value };
+      const sel = m.select.badgeSelection({ market, cap, today, captures: read.captures, runs: read.runs, laneDays: read.laneDays, attribute: board.value.attribute, resolve: board.value.resolve });
+      const when = past ? ` as of ${today} (reads on or before it)` : "";
       if (sel.ok)
-        console.log(`    selection (cap ${cap}): ${sel.selected.length} of ${sel.basis.available} stayers on today's read; window ${sel.basis.window.from}–${sel.basis.window.to}, ${sel.basis.reads} reads (at least ${sel.basis.minReads}); track record #${sel.selected.map((x) => x.recordRank).join(", #")}`);
-      else console.log(`    selection: stands down — ${sel.reason}${sel.basis?.reads != null ? ` (${sel.basis.reads} reads, at least ${sel.basis.minReads})` : ""}`);
+        console.log(`    selection${when} (cap ${cap}): ${sel.selected.length} of ${sel.basis.available} stayers on that day's read; window ${sel.basis.window.from}–${sel.basis.window.to}, ${sel.basis.reads} reads (at least ${sel.basis.minReads}); track record #${sel.selected.map((x) => x.recordRank).join(", #")}`);
+      else console.log(`    selection${when}: stands down — ${sel.reason}${sel.basis?.reads != null ? ` (${sel.basis.reads} reads, at least ${sel.basis.minReads})` : ""}`);
     } else console.log(`    selection: not readable (${board.ok ? laneDays.error : board.error})`);
   }
 }
@@ -193,8 +209,10 @@ async function report(m, outArg) {
   });
   fs.writeFileSync(out, html);
   console.log(`Wrote ${out}`);
-  console.log(`  runs ${runs.value.filter((r) => r.phase === "end").length}, requests ${attempts.value.length}, observations ${obs.value.length}, stored pages ${Object.values(evidence).filter((x) => x != null).length}`);
-  console.log(`  halts ${facts.haltGroups.length} (${facts.halts.length} event${facts.halts.length === 1 ? "" : "s"}), stops ${facts.stops.length}, attempts without an observation ${facts.attemptsWithoutObs.length}, parser disagreements ${facts.parser.filter((p) => !p.agrees).length}`);
+  console.log(`  runs ${runs.value.filter((r) => r.phase === "end").length}, attempt rows ${attempts.value.length}, observations ${obs.value.length}, stored pages ${Object.values(evidence).filter((x) => x != null).length}`);
+  console.log(
+    `  halts ${facts.haltGroups.length} (${facts.halts.length} event${facts.halts.length === 1 ? "" : "s"}), stops ${facts.stops.length}, partial runs ${facts.partial.length}, requests with no recorded answer ${facts.attemptsWithoutObs.length}, attempt rows with no request ${facts.attemptsNotRequested.length}, parser disagreements ${facts.parser.filter((p) => !p.agrees).length}`,
+  );
 }
 
 const args = parseArgs(process.argv.slice(2));

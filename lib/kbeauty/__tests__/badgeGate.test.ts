@@ -16,6 +16,7 @@ import {
   slotClock,
   slotsInProgress,
   unresumed,
+  unrequestedAttempts,
   weekCap,
   type AttemptRow,
   type GateInputs,
@@ -291,6 +292,41 @@ describe("B6 — gate 7, halted until reviewed", () => {
     expect((v as { reason: string }).reason).toContain("US request 3 (B0ASIN0003) of 2026-11-04 has no recorded answer");
   });
 
+  it("h2 (iii) and (iv) are dated when they became unfinished (360 s on), so a switch statement run while the slot was still going does not forgive a crash after it (probe P1)", () => {
+    const wed = "2026-11-04";
+    const a1 = { ...attempt("US", wed, 1), attempted_at: `${wed}T10:00:20Z` };
+    const crashed = { attempts: [a1], runs: [run("US", wed, "start", null, null, `${wed}T10:00:00Z`)], mornings: morning("2026-11-05") };
+    const events = haltEvents({ ...crashed, obs: [], own: { marketplace: "US", run_date: "2026-11-11" }, today: "2026-11-11" }, new Date(NEXT_WED));
+    expect(events.map((e) => [e.text, e.at])).toEqual([
+      ["the US slot of 2026-11-04 started and never finished", "2026-11-04T10:06:00.000Z"],
+      ["US request 1 (B0ASIN0001) of 2026-11-04 has no recorded answer", "2026-11-04T10:06:20.000Z"],
+    ]);
+    // The owner ran a switch statement at 10:02, while the slot was going; it was killed after. The next Wednesday is halted …
+    const p1 = gate({ now: NEXT_WED, ...crashed, switchedAt: `${wed}T10:02:00Z` });
+    expect(p1).toMatchObject({ run: false, gate: 7, reason: expect.stringMatching(/^halted: US request 1 \(B0ASIN0001\) of 2026-11-04 has no recorded answer/) });
+    // … as with the switch untouched (probe P2) — and a switch statement once it was unfinished lifts it.
+    expect(gate({ now: NEXT_WED, ...crashed })).toMatchObject({ run: false, gate: 7 });
+    expect(gate({ now: NEXT_WED, ...crashed, switchedAt: `${wed}T10:06:21Z` })).toMatchObject({ run: true, cap: 5 });
+    // A slot killed before any request, the same.
+    expect(gate({ now: NEXT_WED, runs: crashed.runs, mornings: [], switchedAt: `${wed}T10:02:00Z` })).toMatchObject({ run: false, gate: 7, reason: expect.stringContaining("started and never finished") });
+  });
+
+  it("an attempt row written whose confirmation was lost (its run stopped / attempt_refused one request short) is named as such — still an event, never 'no recorded answer'", () => {
+    const wed = "2026-11-04";
+    const a1 = { ...attempt("US", wed, 1), attempted_at: `${wed}T10:00:10Z` };
+    const a2 = { ...attempt("US", wed, 2), attempted_at: `${wed}T10:00:20Z` };
+    const end = { ...run("US", wed, "end", "stopped", "attempt_refused", `${wed}T10:00:40Z`), requested: 1 };
+    const runs = [run("US", wed, "start", null, null, `${wed}T10:00:00Z`), end];
+    expect([...unrequestedAttempts([a1, a2], runs, [obsOf(a1)])]).toEqual(["US|2026-11-04|2"]);
+    const jp = gate({ market: "JP", now: "2026-11-04T10:30:00Z", attempts: [a1, a2], obs: [obsOf(a1)], runs });
+    expect(jp).toMatchObject({ run: false, gate: 7, reason: "halted: US attempt 2 (B0ASIN0002) of 2026-11-04: its row was written but never confirmed to the app, which made no request on 2026-11-04; review, then switch on again" });
+    // Without the end row's count nothing is known: it stays a request with no recorded answer.
+    expect(unrequestedAttempts([a1, a2], [runs[0], { ...end, requested: null }], [obsOf(a1)]).size).toBe(0);
+    expect(unrequestedAttempts([a1, a2], [runs[0]], [obsOf(a1)]).size).toBe(0);
+    // A refused attempt the database answered leaves no row: nothing to name.
+    expect(unrequestedAttempts([a1], runs, [obsOf(a1)]).size).toBe(0);
+  });
+
   it("each lifts when the owner switches on again after it (updated_at later): the resume", () => {
     const later = "2026-11-10T01:00:00Z";
     const cases: Scenario[] = [
@@ -352,6 +388,31 @@ describe("B6 — gate 8, the pilot's weeks and the ramp (5, 10, 20, 20; no step 
   });
 });
 
+describe("B6 — gate 8: only halts from the pilot's first request day on hold the ramp", () => {
+  it("a stood-down slot before the pilot began (switched off, its end row lost) halts until switched on, but leaves the ramp 5 / 10 / 20", () => {
+    // Sat 31 Oct (W44): a start row, no end row, no request. Switched on 1 Nov. W45 and W46 run normally.
+    const pre = run("US", "2026-10-31", "start", null, null, "2026-10-31T10:00:00Z");
+    const w45 = completed("US", "2026-11-04", 5);
+    const w46 = completed("US", "2026-11-11", 10);
+    expect(gate({ now: "2026-11-04T10:05:00Z", runs: [pre] })).toMatchObject({ run: false, gate: 7, reason: expect.stringContaining("the US slot of 2026-10-31 started and never finished") });
+    expect(gate({ now: "2026-11-04T10:05:00Z", runs: [pre], switchedAt: "2026-11-01T00:00:00Z" })).toMatchObject({ run: true, pilotWeek: 1, cap: 5 });
+    const v = gate({
+      now: "2026-11-18T10:05:00Z", switchedAt: "2026-11-01T00:00:00Z",
+      attempts: [...w45.attempts, ...w46.attempts], obs: [...w45.obs, ...w46.obs], runs: [pre, ...w45.runs, ...w46.runs],
+      mornings: [...morning("2026-11-05"), ...morning("2026-11-12")],
+    });
+    expect(v).toMatchObject({ run: true, pilotWeek: 3, cap: 20 });
+    // From the first request day on, the same lost end row holds the ramp: a stood-down Saturday of W45, after Wednesday's requests.
+    const sat45 = run("US", "2026-11-07", "start", null, null, "2026-11-07T10:00:00Z");
+    const held = gate({
+      now: "2026-11-18T10:05:00Z", switchedAt: "2026-11-08T00:00:00Z",
+      attempts: [...w45.attempts, ...w46.attempts], obs: [...w45.obs, ...w46.obs], runs: [...w45.runs, sat45, ...w46.runs],
+      mornings: [...morning("2026-11-05"), ...morning("2026-11-12")],
+    });
+    expect(held).toMatchObject({ run: true, pilotWeek: 3, cap: 5 });
+  });
+});
+
 describe("B6 — gate 9, the week", () => {
   it("an attempt this week in this market → 'read this week'; in the other market only → runs", () => {
     const us = completed("US", "2026-11-04", 5);
@@ -377,8 +438,8 @@ describe("B6 — gate 9, the week", () => {
     const jpWed = [run("JP", wed, "start", null, null, `${wed}T10:30:01Z`), run("JP", wed, "end", "stood_down", null, `${wed}T10:30:05Z`)];
     const base = { market: "JP" as const, now: "2026-11-07T10:30:30Z", switchedAt: "2026-11-05T03:00:00Z", mornings: morning("2026-11-05") };
     const botCheck = gate({ ...base, attempts: [a1, a2], obs: [obsOf(a1), obsOf(a2, "bot_check")], runs: [run("US", wed, "start", null, null, `${wed}T10:00:01Z`), ...jpWed] });
-    // The week's first stop event is named: here the unfinished start row (10:00:01), before the bot check (10:00:20).
-    expect(botCheck).toMatchObject({ run: false, gate: 9, reason: "stopped this week (the US slot of 2026-11-04 started and never finished)" });
+    // The week's first stop event is named: here the bot check (10:00:20), before the start row became unfinished (10:06:01).
+    expect(botCheck).toMatchObject({ run: false, gate: 9, reason: "stopped this week (bot_check on US request 2 (B0ASIN0002) of 2026-11-04)" });
     // The observation lost too: the request with no recorded answer stops the week.
     const unanswered = gate({ ...base, attempts: [a1, a2], obs: [obsOf(a1)], runs: [run("US", wed, "start", null, null, `${wed}T10:00:01Z`), ...jpWed] });
     expect(unanswered).toMatchObject({ run: false, gate: 9 });

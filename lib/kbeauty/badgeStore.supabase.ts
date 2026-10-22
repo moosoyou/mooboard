@@ -70,7 +70,7 @@ export async function readPilotRuns(): Promise<RunRow[]> {
   return pageAll<RunRow>(`${T.run} read`, (from, to) =>
     db()
       .from(T.run)
-      .select("marketplace,run_date,phase,iso_week,slot,status,stop_state,reason,evidence_missing,written_at", { count: "exact" })
+      .select("marketplace,run_date,phase,iso_week,slot,status,stop_state,reason,evidence_missing,requested,written_at", { count: "exact" })
       .order("marketplace", { ascending: true })
       .order("run_date", { ascending: true })
       .order("phase", { ascending: true })

@@ -1,5 +1,5 @@
 import { badgeFloorText, bucketSeen, continuesRun, evidencePath, parseBadge, type BadgeMarket, type PageState } from "./badge";
-import { haltEvents, seoulDate, slotsInProgress, type AttemptRow, type GateReading, type HaltEvent, type MorningRun } from "./badgeGate";
+import { haltEvents, seoulDate, slotsInProgress, unrequestedAttempts, type AttemptRow, type GateReading, type HaltEvent, type MorningRun } from "./badgeGate";
 import type { SelectionBasis } from "./badgeSelect";
 import { refusalOf } from "./collector";
 import { spansTurnover, type MarketEvent } from "./history";
@@ -15,13 +15,16 @@ import { turnoverText, type TurnoverSubject } from "./historyText";
  *
  * It uses the Track record's words — track record #n, stayer, presence,
  * top-10 days — and keeps the badge's scope in every table: Amazon's own
- * rounded figure for the variation the page displays, on ONE store, over a
- * month it does not define. Third parties report it per variation (child
- * ASIN); Amazon does not say whether it covers the variation or its family,
- * and the report says so rather than settling it. "A broad estimate" is
- * Amazon's word for the US figure only (a forum reply, read as a search
- * snippet); Japan's text counts items bought (点). A figure prints as a floor
- * with the badge text the parser matched quoted beside it. No ceiling, no sum,
+ * rounded figure shown on the page of one variation (the one the page
+ * displays), on ONE store, over a month it does not define. Third parties report it per
+ * variation (child ASIN) and across all sellers; Amazon does not say whether
+ * it covers the variation or its family, and the report says so rather than
+ * settling it. "A broad estimate" is Amazon's word for the US figure only (a
+ * forum reply, read as a search snippet); Japan's is Amazon Japan's own
+ * rounded figure, worded in 点 (items) bought, the lowest value of its bucket,
+ * never a count of units sold. A figure prints as a floor — the lowest value
+ * of Amazon's bucket, not a count of purchases — with the badge text the
+ * parser matched quoted beside it. No ceiling, no sum,
  * no price, no revenue, and never a US and a Japanese figure in one column or
  * one count: every table of badge figures, and every count of them, is per
  * market. US runs are read in parts at each market-wide turnover; Japan is
@@ -102,23 +105,26 @@ export interface ReportInput {
 
 /**
  * The scope note under "Track record and latest rank beside the badge" — the
- * build spec's §8 note, hedged (review round 3): Amazon publishes no
- * definition, and "per variation" is what third parties (Keepa, sedori.co.jp,
- * Analyzer.tools) report, not Amazon. Whether it covers the variation or its
- * family is an owner question. Market-neutral: the US-only wording is in
- * MARKET_SCOPE.
+ * build spec's §8 note, hedged (review rounds 3 and 4): Amazon publishes no
+ * definition; "per variation" and "all sellers" are what third parties
+ * (Keepa, sedori.co.jp, Analyzer.tools) report, not Amazon. Whether it covers
+ * the variation or its family is an owner question. Market-neutral: the
+ * US-only wording is in MARKET_SCOPE.
  */
 export const BESIDE_SCOPE =
-  "The badge is Amazon's own rounded figure for the variation the page displays, all sellers, on one Amazon store, over a month Amazon does not define; third parties report it as per variation (child ASIN), and Amazon does not say whether it covers the variation or its family. Track record #n is the board's order of 30 days of daily reads of Amazon's Best Sellers rank, not a sales order; Amazon does not publish whether the rank covers one variation or the family. The two are set side by side, never combined.";
-/** What each market's badge text says. "A broad estimate" is Amazon's word for the US figure only (spec §1: a Seller Central reply, read as a search snippet); Japan's text counts items bought. */
+  "The badge is Amazon's own rounded figure, shown on the page of one variation (the one the page displays), on one Amazon store, over a month Amazon does not define; third parties report it as per variation (child ASIN) and across all sellers, and Amazon does not say whether it covers the variation or its family. Track record #n is the board's order of 30 days of daily reads of Amazon's Best Sellers rank, not a sales order; Amazon does not publish whether the rank covers one variation or the family. The two are set side by side, never combined.";
+/** What each market's badge text says. "A broad estimate" is Amazon's word for the US figure only (spec §1: a Seller Central reply, read as a search snippet); Japan's figure is worded in 点 (items), never a count of units. */
 export const MARKET_SCOPE: Record<"US" | "JP", string> = {
   US: 'US: the text says "bought in past month", a figure Amazon calls a broad estimate (an Amazon reply on Seller Central, read only as a search snippet).',
-  JP: "Japan: the text counts items bought (点) in the past month; no Amazon word on how it is estimated was found.",
+  JP: "Japan: Amazon Japan's own rounded figure, worded in 点 (items) bought in the past month, the lowest value of its bucket, never a count of units sold; no Amazon word on how it is estimated was found.",
 };
+/** What the ≥ in front of every figure means (review round 4). */
+export const FLOOR_NOTE = "≥ is the lowest value of Amazon's bucket (its \"+\" or 以上), a floor of Amazon's figure, not of purchases.";
 /** Japan's rows rest on fewer reads than the board shows a lane with. */
 export const BOARD_MIN_READS = 14;
 export const jpThin = (reads: number) => `from ${reads} reads (the board shows ${BOARD_MIN_READS} or more)`;
-export const NO_REVENUE = "No revenue floor: the badge is one displayed variation's rounded figure (in the US, a figure Amazon calls a broad estimate) over an undefined month, and prices are not read.";
+export const NO_REVENUE =
+  "No revenue floor: the badge is Amazon's own rounded figure shown on one variation's page (Amazon does not say whether it covers that variation or its family; in the US, a figure Amazon calls a broad estimate), over an undefined month, and prices are not read.";
 /** What the quoted text is: the parser's match, not a copy of the page. */
 export const MATCHED_TEXT_NOTE =
   "The quoted text is the badge text as the parser matched it, normalised (full-width digits read as plain ones): the whole US badge, and Japan's up to its verb (購入, お買い上げ or 売れ; what follows it, such as されました, is not part of the match).";
@@ -212,10 +218,24 @@ export interface ReportFacts {
   unfinished: RunRecord[];
   /** Slots still running when the report was made (start row under 360 s old, no end row): not a halt yet. */
   inProgress: { marketplace: string; run_date: string; written_at: string; attempts: number; answered: number }[];
-  /** Attempts with no observation, outside a slot still in progress: each halts the pilot. */
+  /** Attempts with no observation, outside a slot still in progress, that may have been requested: each halts the pilot. */
   attemptsWithoutObs: AttemptRow[];
+  /**
+   * Attempt rows written but never requested (`unrequestedAttempts`): the app
+   * could not confirm the insert and made no request; its run ended stopped /
+   * attempt_refused, which halts the pilot. Not counted as requests.
+   */
+  attemptsNotRequested: AttemptRow[];
+  /** Runs that ended "partial": the 180 s time budget ran out (slow answers). Not a stop; listed for the owner's review. */
+  partial: { marketplace: string; run_date: string; selected: number; requested: number; first: string | null; last: string | null }[];
+  /** `requested`: attempt rows, less those never requested (a slot with no end row counts every attempt: it may have been). */
   reach: Record<string, { runDays: number; weeks: number; requested: number; stops: Record<string, number> }>;
-  fill: Record<string, { pages: number; shown: number; absent: number; unparsed: number; otherAsin: number; canonicalDiffers: number; notReached: number }>;
+  /**
+   * `pages`: product pages, another variation's included (`otherAsin` of
+   * them); `own`: the listing's own variation's, over which shown, absent and
+   * unparsed are counted (Fill, spec §10).
+   */
+  fill: Record<string, { pages: number; own: number; shown: number; absent: number; unparsed: number; otherAsin: number; canonicalDiffers: number; notReached: number }>;
   changes: BucketChange[];
   /** Runs that served another variation for a listing: never compared (the badge is that variation's). */
   otherVariation: { market: string; asin: string; date: string; served: string | null; cell: string }[];
@@ -280,7 +300,16 @@ export function reportFacts(input: ReportInput): ReportFacts {
   });
   const stops = ends.filter((r) => r.status === "stopped");
   const unfinished = input.runs.filter((r) => r.phase === "start" && !endKey.has(slotKey(r)) && !runningKey.has(slotKey(r)));
-  const attemptsWithoutObs = input.attempts.filter((a) => !answered(a) && !runningKey.has(slotKey(a)));
+  const unrequested = unrequestedAttempts(input.attempts, input.runs, input.obs);
+  const neverRequested = (a: AttemptRow) => unrequested.has(`${a.marketplace}|${a.run_date}|${a.seq}`);
+  const attemptsWithoutObs = input.attempts.filter((a) => !answered(a) && !runningKey.has(slotKey(a)) && !neverRequested(a));
+  const attemptsNotRequested = input.attempts.filter(neverRequested);
+  const partial = ends
+    .filter((r) => r.status === "partial")
+    .map((r) => {
+      const times = input.obs.filter((o) => o.marketplace === r.marketplace && o.run_date === r.run_date).map((o) => o.requested_at).sort();
+      return { marketplace: r.marketplace, run_date: r.run_date, selected: r.selected, requested: r.requested, first: times[0] ?? null, last: times.at(-1) ?? null };
+    });
 
   // The mornings after each pilot day, against the 7 days before it (US and Japan).
   const pilotDays = [...new Set(input.attempts.map((a) => a.run_date))].sort();
@@ -321,15 +350,18 @@ export function reportFacts(input: ReportInput): ReportFacts {
     reach[market] = {
       runDays: mine.filter((r) => r.requested > 0).length,
       weeks: new Set(input.attempts.filter((a) => a.marketplace === market).map((a) => a.iso_week)).size,
-      requested: input.attempts.filter((a) => a.marketplace === market).length,
+      requested: input.attempts.filter((a) => a.marketplace === market && !neverRequested(a)).length,
       stops: stopsBy,
     };
     const pages = input.obs.filter((o) => o.marketplace === market && ok(o.page_state));
+    // Fill counts the listing's own pages: another variation's badge is that variation's (as Stability).
+    const own = pages.filter((o) => o.page_state === "product");
     fill[market] = {
       pages: pages.length,
-      shown: pages.filter((o) => o.badge_state === "shown").length,
-      absent: pages.filter((o) => o.badge_state === "absent").length,
-      unparsed: pages.filter((o) => o.badge_state === "unparsed").length,
+      own: own.length,
+      shown: own.filter((o) => o.badge_state === "shown").length,
+      absent: own.filter((o) => o.badge_state === "absent").length,
+      unparsed: own.filter((o) => o.badge_state === "unparsed").length,
       otherAsin: pages.filter((o) => o.page_state === "other_asin").length,
       canonicalDiffers: pages.filter((o) => o.served_from === "canonical" || (o.canonical_asin != null && o.canonical_asin !== o.served_asin)).length,
       notReached: mine.reduce((a, r) => a + Math.max(0, r.selected - r.requested), 0),
@@ -389,7 +421,10 @@ export function reportFacts(input: ReportInput): ReportFacts {
     separation.push({ market: r.marketplace, date: r.run_date, label: runLabel(r.run_date, input.events, r.marketplace), reads: runReads(rows), top: at(1, 5), bottom: at(16, 20) });
   }
 
-  return { halts, haltGroups: groupHalts(halts, input.runs), switchStamps: stamps, stops, unfinished, inProgress, attemptsWithoutObs, reach, fill, changes, otherVariation, parser, unseenBuckets, separation, mornings };
+  return {
+    halts, haltGroups: groupHalts(halts, input.runs), switchStamps: stamps, stops, unfinished, inProgress, attemptsWithoutObs, attemptsNotRequested, partial,
+    reach, fill, changes, otherVariation, parser, unseenBuckets, separation, mornings,
+  };
 }
 
 /** Halt events, one group per cause: each slot's events (h2), each pilot day's refusals the morning after (h1), each missing morning (h3). */
@@ -503,7 +538,12 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
    * made no request at all.
    */
   const stopAnswer = (r: RunRecord): string => {
-    if (r.stop_state === "attempt_refused") return "no request (the database refused the attempt; see the reason)";
+    if (r.stop_state === "attempt_refused") {
+      const written = f.attemptsNotRequested.find((a) => a.marketplace === r.marketplace && a.run_date === r.run_date);
+      if (written) return `no request: attempt ${written.seq} (${esc(written.asin)})'s row was written but never confirmed to the app, which made no request (see the reason)`;
+      if (/could not be confirmed/.test(r.reason ?? "")) return "no request (the app could not confirm the attempt, and made no request; no attempt row was written; see the reason)";
+      return "no request (the database refused the attempt; see the reason)";
+    }
     const mine = input.obs.filter((x) => x.marketplace === r.marketplace && x.run_date === r.run_date).sort((a, b) => b.seq - a.seq);
     const match = mine.find((o) => o.page_state === r.stop_state);
     if (match) {
@@ -576,7 +616,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     s.push(table(["When", "Kind", "What", "Resumed"], f.halts.map((h) => [esc(h.at), esc(h.kind), esc(h.text), resumedCell(h, h.kind === "h2")])));
   } else s.push("<p>No halt event.</p>");
   s.push(
-    `<p class="note">A halt holds while its event is newer than the switch's last change, and ANY change lifts it — a switch-off included (the switch's note cannot be edited: owner SQL v3.4); switched off, the pilot asks nothing. After a stop, the rest of its ISO week asks nothing, in either market, even once switched on. Resume times come from the switch as each slot's end row recorded it, and as read for this report (${f.switchStamps.length} stamp${f.switchStamps.length === 1 ? "" : "s"} on record): the time shown is the earliest change on record after the event that left the switch on, and a change that no slot read is not on record.</p>`,
+    `<p class="note">A halt holds while its event is newer than the switch's last change, and ANY change lifts it — a switch-off included (the switch's note cannot be edited: owner SQL v3.4); switched off, the pilot asks nothing. After a stop, the rest of its ISO week asks nothing, in either market, even once switched on. A slot that never finished, and a request with no recorded answer, are dated 6 minutes after they began — when they became unfinished — so a switch change made while the slot was still running does not lift them (owner SQL v3.5 dates them the same way). Resume times come from the switch as each slot's end row recorded it, and as read for this report (${f.switchStamps.length} stamp${f.switchStamps.length === 1 ? "" : "s"} on record): the time shown is the earliest change on record after the event that left the switch on, and a change that no slot read is not on record.</p>`,
   );
   s.push(`<h3>Stops</h3>`);
   s.push(
@@ -588,6 +628,16 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
       : "<p>No run stopped.</p>",
   );
   if (f.attemptsWithoutObs.length) s.push(`<p class="warn">Requests allowed and never recorded (each halts the pilot): ${f.attemptsWithoutObs.map((a) => `${esc(a.marketplace)} ${esc(a.run_date)} #${a.seq} (${esc(a.asin)})`).join(", ")}.</p>`);
+  if (f.attemptsNotRequested.length)
+    s.push(
+      `<p class="warn">Attempt rows written, no request made (the app could not confirm the row, so it asked nothing; its run stopped, which halts the pilot; not counted as requests): ${f.attemptsNotRequested.map((a) => `${esc(a.marketplace)} ${esc(a.run_date)} #${a.seq} (${esc(a.asin)})`).join(", ")}.</p>`,
+    );
+  if (f.partial.length)
+    s.push(
+      `<p class="warn">Runs that ended partial — the 180 s time budget ran out, so answers were slow. Not a stop and not a halt (spec §6), but review them before the next switch-on: ${f.partial
+        .map((r) => `${esc(r.marketplace)} ${esc(r.run_date)}, ${r.requested} of ${r.selected} requested${r.first && r.last ? `, the first at ${esc(r.first)} and the last at ${esc(r.last)} (a fixed 6 s pause between two)` : ""}`)
+        .join("; ")}.</p>`,
+    );
   const lost = ends.filter((r) => r.evidence_missing > 0);
   if (lost.length) s.push(`<p class="warn">Evidence pages that could not be stored (each halts the pilot until reviewed): ${lost.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)}: ${r.evidence_missing}`).join(", ")}.</p>`);
 
@@ -595,11 +645,11 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
   s.push(`<h2>Coverage</h2>`);
   s.push(
     table(
-      ["Market", "Run days", "ISO weeks", "Requested", "Product pages", "Shown", "Absent", "Unparsed", "Another variation", "Canonical ≠ buy-box", "Selected, not reached"],
+      ["Market", "Run days", "ISO weeks", "Requested", "Product pages", "Another variation", "Own variation", "Shown", "Absent", "Unparsed", "Canonical ≠ buy-box", "Selected, not reached"],
       ["US", "JP"].map((m) => {
         const r = f.reach[m];
         const x = f.fill[m];
-        return [m, String(r.runDays), String(r.weeks), String(r.requested), String(x.pages), String(x.shown), String(x.absent), String(x.unparsed), String(x.otherAsin), String(x.canonicalDiffers), String(x.notReached)];
+        return [m, String(r.runDays), String(r.weeks), String(r.requested), String(x.pages), String(x.otherAsin), String(x.own), String(x.shown), String(x.absent), String(x.unparsed), String(x.canonicalDiffers), String(x.notReached)];
       }),
     ),
   );
@@ -615,7 +665,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     const asins = [...new Set(rows.map((o) => o.asin))];
     const latest = (asin: string) => rows.filter((o) => o.asin === asin).sort((a, b) => b.run_date.localeCompare(a.run_date))[0];
     asins.sort((a, b) => latest(a).record_rank - latest(b).record_rank || a.localeCompare(b));
-    s.push(`<h2>${market}: per listing</h2><p class="note">${esc(MARKET_SCOPE[market])} The badge's minimum, printed as a floor, with the badge text as matched; at selection, the board's own figures. ${market === "US" ? "Runs are read in parts at each market-wide turnover." : "Japan is never labelled by a turnover."}</p>`);
+    s.push(`<h2>${market}: per listing</h2><p class="note">${esc(MARKET_SCOPE[market])} The badge's minimum, printed as a floor, with the badge text as matched; ${esc(FLOOR_NOTE)} At selection, the board's own figures. ${market === "US" ? "Runs are read in parts at each market-wide turnover." : "Japan is never labelled by a turnover."}</p>`);
     s.push(
       table(
         ["Listing", "K by the board's matcher", "Track record #n", "Latest rank", "Presence", "Top-10 days", ...dates.map((d) => `${d}${runLabel(d, input.events, market) ? " †" : ""}`)],
@@ -665,7 +715,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
 
   // Parser check: one table per market (a US figure and a Japanese one never share a column).
   s.push(
-    `<h2>Parser check</h2><p class="note">Each kept product page re-read by today's parser, against what was read at the run; a minimum prints as a floor with the badge text as matched. Only the verdict, the minimum and the hits in the product block are compared. ${esc(PAGE_COUNTS_NOTE)}</p>`,
+    `<h2>Parser check</h2><p class="note">Each kept product page re-read by today's parser, against what was read at the run; a minimum prints as a floor with the badge text as matched. ${esc(FLOOR_NOTE)} Only the verdict, the minimum and the hits in the product block are compared. ${esc(PAGE_COUNTS_NOTE)}</p>`,
   );
   for (const market of MARKETS) {
     const rows = f.parser.filter((p) => p.market === market);
@@ -683,7 +733,13 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
   s.push(`<h2>What the pilot found</h2><ol class="answers">`);
   s.push(`<li><b>Safety.</b> ${f.haltGroups.length ? `${f.haltGroups.length} halt${f.haltGroups.length === 1 ? "" : "s"}: ${esc(haltSummary(f.haltGroups))} (${f.halts.length} halt event${f.halts.length === 1 ? "" : "s"} in all, each under Halts).` : "No halt fired."} ${f.stops.length ? `${f.stops.length} run${f.stops.length === 1 ? "" : "s"} stopped: ${f.stops.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)} (${esc(r.stop_state)})`).join(", ")}.` : "No run stopped."} The mornings after pilot days are in the Safety table, beside the 7 days before each.</li>`);
   s.push(`<li><b>Reach.</b> ${MARKETS.map((m) => `${m}: ${f.reach[m].weeks} week${f.reach[m].weeks === 1 ? "" : "s"} with requests, ${f.reach[m].requested} requests${Object.keys(f.reach[m].stops).length ? `, stops: ${Object.entries(f.reach[m].stops).map(([k, n]) => `${esc(k)} ${n}`).join(", ")}` : ""}`).join("; ")}.</li>`);
-  s.push(`<li><b>Fill.</b> ${MARKETS.map((m) => { const x = f.fill[m]; return `${m}: of ${x.pages} product page${x.pages === 1 ? "" : "s"}, shown ${x.shown} (${pct(x.shown, x.pages)}), absent ${x.absent} (${pct(x.absent, x.pages)}), unparsed ${x.unparsed} (${pct(x.unparsed, x.pages)})`; }).join("; ")}.</li>`);
+  const fillOf = (m: string) => {
+    const x = f.fill[m];
+    const pages = (n: number) => `${n} product page${n === 1 ? "" : "s"}`;
+    const of = x.otherAsin ? `of ${pages(x.own)} of the listing's own variation (and ${x.otherAsin} of another variation's, not counted)` : `of ${pages(x.own)}`;
+    return `${m}: ${of}, shown ${x.shown} (${pct(x.shown, x.own)}), absent ${x.absent} (${pct(x.absent, x.own)}), unparsed ${x.unparsed} (${pct(x.unparsed, x.own)})`;
+  };
+  s.push(`<li><b>Fill.</b> ${MARKETS.map(fillOf).join("; ")}.</li>`);
   const stability = MARKETS.map((m) => {
     const mine = f.changes.filter((c) => c.market === m);
     const within = mine.filter((c) => c.withinPart).length;

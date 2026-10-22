@@ -72,6 +72,25 @@ const refused = (r: Result, what: string, pattern?: RegExp) => {
   if (pattern && !r.ok) expect(r.message, what).toMatch(pattern);
 };
 
+/**
+ * One of the header's optional queries, as the owner would copy it out: after
+ * "-- <label>." and its note (lines indented 4), the query's lines (indented
+ * 3, its own indentation after that), up to the next line that is not one.
+ */
+function headerQuery(label: string): string {
+  const lines = SQL.split("\n");
+  const at = lines.findIndex((l) => l.startsWith(`-- ${label}. `));
+  expect(at, `query ${label}`).toBeGreaterThan(0);
+  const from = lines.findIndex((l, i) => i > at && /^-- {3}\S/.test(l));
+  const out: string[] = [];
+  for (const l of lines.slice(from)) {
+    if (l.startsWith("--   ")) out.push(l.slice(5));
+    else break;
+  }
+  expect(out.length, `query ${label}`).toBeGreaterThan(0);
+  return out.join("\n");
+}
+
 /* ── Every response shape the classifier produces ────────────────────── */
 
 const US_ASIN = "B0TESTUS01";
@@ -425,7 +444,11 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     const bot = classifyResponse(fetched(botCheckFixture("JP-face-2026-10-06-p1"), { status: 503, asin }), "US", asin);
     await clock(d2, "2026-11-04 10:05:31+00");
     accepted(await ins(T.obs, { ...obsRow(usKey, 1, { ...pick("US", 1), asin, windowTo: "2026-11-04" }, "2026-11-04T10:05:01Z", bot, null) }), "the US bot check");
-    // The JP run's next request is refused at once — and the US run's own next one.
+    // The JP run's first request is answered (a product page) …
+    const jpAsin = "B0HALTJP01";
+    const jpPage = classifyResponse(fetched(productPage({ market: "JP", asin: jpAsin }), { market: "JP", asin: jpAsin }), "JP", jpAsin);
+    accepted(await ins(T.obs, { ...obsRow(jpKey, 1, { ...pick("JP", 1), asin: jpAsin, windowTo: "2026-11-04" }, "2026-11-04T10:05:30Z", jpPage, null) }), "JP #1 answered");
+    // … and its next request is refused at once — and the US run's own next one.
     refused(await ins(T.attempt, a(jpKey, 2)), "JP #2 after the US stop", /kb_badge: halted/);
     refused(await ins(T.attempt, a(usKey, 2)), "US #2 after its own stop", /kb_badge: halted/);
     // The switch's note is read-only (v3.4): a note edit is refused, and lifts nothing.
@@ -442,6 +465,12 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     const jp46 = key("JP", "2026-11-11");
     await clock(d2, "2026-11-11 10:35:00+00");
     accepted(await ins(T.attempt, a(jp46, 1)), "JP W46 #1");
+    const answered = (k: SlotKey, seq: number) => {
+      const asin = a(k, seq).asin;
+      const c = classifyResponse(fetched(productPage({ market: k.market, asin }), { market: k.market, asin }), k.market, asin);
+      return ins(T.obs, { ...obsRow(k, seq, { ...pick(k.market, seq), asin, windowTo: k.date }, `${k.date}T10:35:00Z`, c, null) });
+    };
+    accepted(await answered(jp46, 1), "JP W46 #1 answered");
     // A stopped end row halts too (the US slot of W46), and the switch-on statement lifts it; its week stays stopped.
     const us46 = key("US", "2026-11-11");
     await clock(d2, "2026-11-11 10:35:10+00");
@@ -454,6 +483,7 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     const jp47 = key("JP", "2026-11-18");
     await clock(d2, "2026-11-18 10:35:00+00");
     accepted(await ins(T.attempt, a(jp47, 1)), "JP W47 #1");
+    accepted(await answered(jp47, 1), "JP W47 #1 answered");
     await clock(d2, "2026-11-18 10:35:20+00");
     accepted(await ins(T.run, { ...startRow(jp47, null) }), "JP start");
     accepted(await ins(T.run, { ...endRow(jp47, null, { status: "completed", selected: 3, requested: 1, pages_ok: 1, evidence_missing: 1, pilotWeek: 3, cap: 20 }) }), "JP end, an evidence page lost");
@@ -492,6 +522,7 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     accepted(await ins(T.run, { ...startRow(us46, null) }), "US start, never ended");
     await clock(d3, "2026-11-11 10:10:00+00");
     accepted(await ins(T.attempt, a(jp46, 1)), "JP #1 within 6 minutes of the US start");
+    accepted(await ins(T.obs, { ...obsRow(jp46, 1, { ...pick("JP", 1), asin: "B0WEEKJP01", windowTo: "2026-11-11" }, "2026-11-11T10:10:00Z", classifyResponse(fetched(productPage({ market: "JP", asin: "B0WEEKJP01" }), { market: "JP", asin: "B0WEEKJP01" }), "JP", "B0WEEKJP01"), null) }), "JP W46 #1 answered");
     await clock(d3, "2026-11-11 10:11:01+00");
     refused(await ins(T.attempt, a(jp46, 2)), "JP #2 once the US slot is 6 minutes unfinished", /kb_badge: halted/);
     await switchOn(d3);
@@ -521,6 +552,94 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     }
   });
 
+  it("v3.5: a slot killed mid-run is dated from when it became unfinished — a switch statement run while it was still going does not forgive it (probe P1)", async () => {
+    for (const kind of ["a request with no recorded answer", "a slot that never ended"] as const) {
+      const { db: d } = await load();
+      await clock(d, "2026-10-30 00:00:00+00");
+      await switchOn(d);
+      const us45 = key("US", "2026-11-04");
+      await clock(d, "2026-11-04 10:00:00+00");
+      accepted(await insert(d, T.run, { ...startRow(us45, null) }), `${kind}: US W45 start`);
+      if (kind === "a request with no recorded answer") {
+        await clock(d, "2026-11-04 10:00:20+00");
+        accepted(await insert(d, T.attempt, { ...attemptRow(us45, 1, "B0KILLUS01") }), `${kind}: US W45 #1`);
+      }
+      // The owner runs a switch statement while the slot is still going (10:02); then the function is killed.
+      await clock(d, "2026-11-04 10:02:00+00");
+      await switchOn(d);
+      // The next week: still halted (v3.4 dated these from 10:00:00 / 10:00:20, older than the switch: it let W46 run).
+      await clock(d, "2026-11-11 10:05:00+00");
+      refused(await insert(d, T.attempt, { ...attemptRow(key("US", "2026-11-11"), 1, "B0KILLUS02") }), `${kind}: US W46`, /kb_badge: halted \(a request with no recorded answer, or a slot that never finished/);
+      // A switch statement after it became unfinished (10:06 on) lifts it.
+      await switchOn(d);
+      accepted(await insert(d, T.attempt, { ...attemptRow(key("US", "2026-11-11"), 1, "B0KILLUS02") }), `${kind}: US W46 after the review`);
+    }
+    // Probe P2: the same crash, the switch untouched since 30 Oct — halted as before.
+    const { db: d } = await load();
+    await clock(d, "2026-10-30 00:00:00+00");
+    await switchOn(d);
+    await clock(d, "2026-11-04 10:00:20+00");
+    accepted(await insert(d, T.attempt, { ...attemptRow(key("US", "2026-11-04"), 1, "B0KILLUS01") }), "P2: US W45 #1");
+    await clock(d, "2026-11-11 10:05:00+00");
+    refused(await insert(d, T.attempt, { ...attemptRow(key("US", "2026-11-11"), 1, "B0KILLUS02") }), "P2: US W46", /kb_badge: halted/);
+  });
+
+  it("an attempt row written whose confirmation was lost: no request is made, the reason says so, and query (f) shows it with requested = seq − 1", async () => {
+    const { db: d } = await load();
+    await clock(d, "2026-10-30 00:00:00+00");
+    await switchOn(d);
+    const date = "2026-11-04";
+    const k = key("US", date);
+    await clock(d, `${date} 10:05:00+00`);
+    accepted(await insert(d, T.run, { ...startRow(k, "icn1") }), "start");
+    const requests: string[] = [];
+    const deps: RunDeps = {
+      // The second insert reaches the database, but its answer is lost to the client's timeout.
+      insertAttempt: async (row) => {
+        const r = await insert(d, T.attempt, { ...row });
+        return row.seq === 2 && r.ok ? { ok: false, code: "", message: "TimeoutError: The operation was aborted due to timeout" } : r;
+      },
+      fetchPage: async (_m, asin) => {
+        requests.push(asin);
+        return fetched(productPage({ asin }), { asin });
+      },
+      putObs: (row) => insert(d, T.obs, { ...row }),
+      putEvidence: async () => ({ ok: true }),
+      now: () => Date.parse(`${date}T10:05:00Z`),
+      sleep: async () => undefined,
+    };
+    const chosen = [1, 2, 3].map((n) => ({ ...pick("US", n), windowTo: date }));
+    const out = await runSlot(k, chosen, Date.parse(`${date}T10:05:00Z`), deps);
+    expect(out).toMatchObject({ status: "stopped", stop_state: "attempt_refused", requested: 1 });
+    expect(out.reason).toBe(`attempt 2 (${chosen[1].asin}) could not be confirmed (its row may exist); no request was made: TimeoutError: The operation was aborted due to timeout`);
+    expect(requests).toEqual([chosen[0].asin]);
+    accepted(await insert(d, T.run, { ...endRow(k, "icn1", { status: out.status, stop_state: out.stop_state, reason: out.reason, selected: 3, requested: out.requested, pages_ok: out.pages_ok, badges_shown: out.badges_shown, pilotWeek: 1, cap: 5 }) }), "end");
+    const f = (await d.query<{ seq: number; status: string; stop_state: string; requested: number }>(headerQuery("f"))).rows;
+    expect(f.map((r) => [r.seq, r.status, r.stop_state, r.requested])).toEqual([[2, "stopped", "attempt_refused", 1]]);
+  });
+
+  it("the header's queries (c), (c2) and (f) run, and say what their notes say: (c) today's unfinished slot, (c2) one more than 6 minutes old", async () => {
+    const { db: d } = await load();
+    await switchOn(d);
+    // Today's US slot, 2 minutes in; last Saturday's JP slot, never ended; last Wednesday's US slot, ended.
+    await clock(d, "2026-10-28 10:05:00+00");
+    accepted(await insert(d, T.run, { ...startRow(key("US", "2026-10-28"), null) }), "last Wednesday's start");
+    accepted(await insert(d, T.run, { ...endRow(key("US", "2026-10-28"), null, { status: "stood_down", reason: "switched off" }) }), "last Wednesday's end");
+    await clock(d, "2026-10-31 10:30:00+00");
+    accepted(await insert(d, T.run, { ...startRow(key("JP", "2026-10-31"), null) }), "last Saturday's start, never ended");
+    await clock(d, "2026-11-04 10:05:00+00");
+    accepted(await insert(d, T.run, { ...startRow(key("US", "2026-11-04"), null) }), "today's start, still running");
+    // The owner's now(): 10:07 UTC (19:07 KST) on Wed 4 Nov, as the editor would read it.
+    await d.exec("create function public.now() returns timestamptz language sql stable as $$ select timestamptz '2026-11-04 10:07:00+00' $$; set search_path = public, pg_catalog;");
+    const markets = async (label: string) => (await d.query<{ marketplace: string; run_date: Date }>(headerQuery(label))).rows.map((r) => `${r.marketplace} ${r.run_date.toISOString().slice(0, 10)}`);
+    expect(await markets("c")).toEqual(["US 2026-11-04"]);
+    expect(await markets("c2")).toEqual(["JP 2026-10-31"]);
+    // Seven minutes later today's is unfinished too.
+    await d.exec("create or replace function public.now() returns timestamptz language sql stable as $$ select timestamptz '2026-11-04 10:11:01+00' $$;");
+    expect((await markets("c2")).sort()).toEqual(["JP 2026-10-31", "US 2026-11-04"]);
+    expect((await d.query(headerQuery("f"))).rows).toEqual([]);
+  });
+
   it("v3.3: written_at is the database's own — a backdated or future-dated row is stamped with the database's time, and halts as any other", async () => {
     const { db: d4 } = await load();
     await clock(d4, "2026-11-04 10:00:00+00");
@@ -542,6 +661,23 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     await switchOn(d4);
     await clock(d4, "2026-11-11 10:05:00+00");
     accepted(await insert(d4, T.attempt, { ...attemptRow(key("JP", "2026-11-11"), 1, "B0STAMPJP1") }), "JP the next week, after the switch-on");
+  });
+
+  it("v3.5 run over v3.4 (an unfinished request or slot dated from when it began) upgrades in place and returns the same row", async () => {
+    const v34 = SQL.replace("and a.attempted_at + interval '360 seconds' > coalesce(v_since", "and a.attempted_at > coalesce(v_since").replace(
+      "and s.written_at + interval '360 seconds' > coalesce(v_since",
+      "and s.written_at > coalesce(v_since",
+    );
+    expect(v34).not.toBe(SQL);
+    expect(v34).not.toMatch(/\+ interval '360 seconds' > coalesce\(v_since/);
+    const old = new PGlite();
+    await old.exec(STUBS);
+    await old.exec(v34);
+    const up = await old.exec(SQL);
+    const fresh = await load();
+    expect(up.at(-1)!.rows[0]).toEqual(fresh.final);
+    const src = (await old.query<{ src: string }>("select prosrc as src from pg_proc where proname = 'kb_badge_attempt_gate'")).rows[0].src;
+    expect(src.match(/\+ interval '360 seconds' > coalesce\(v_since/g)).toHaveLength(2);
   });
 
   it("v3.4 run over v3.3 (an unfinished slot held for its own week only, the note editable) upgrades in place and returns the same row", async () => {
