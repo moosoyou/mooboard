@@ -113,6 +113,22 @@ describe("the rendered view", () => {
   });
 });
 
+describe("the view's layout and its words, over the source", () => {
+  const view = src("ShelfTrackRecord.tsx");
+  it("sets the K card's parts and brand tables side by side from xl only, so the brand table fits its box from lg to xl", () => {
+    const card = view.slice(view.indexOf("function KCard("));
+    expect(card).toContain('<div className="mt-2 grid gap-4 xl:grid-cols-2">');
+    expect(card).not.toContain("lg:grid-cols-2");
+  });
+  it("prints no word of its own: every visible or accessible string comes from trackRecordText, which the lint reads", () => {
+    // The development-only setup note (never in production) is the one exception.
+    const prod = view.replace(/\{process\.env\.NODE_ENV !== "production"[\s\S]*?\)\}/, "");
+    expect(prod).not.toMatch(/>\s*[A-Za-z][A-Za-z ]*\s*</);
+    expect(prod).not.toMatch(/\b(?:aria-label|label|title)="[A-Za-z]/);
+    expect(prod).not.toMatch(/\{" — "\}\s*\{LEGEND|<\/b> — \{LEGEND/);
+  });
+});
+
 describe("T13 — the colour pin, over the source", () => {
   const view = src("ShelfTrackRecord.tsx");
   it("uses no caution, movement or teal class, and blue only through OwnerTag", () => {

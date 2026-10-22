@@ -378,7 +378,8 @@ export const MARKET_WIDE_TURNOVER_RULE: readonly string[] = [
   `A market-wide turnover is a read on which ${TURNOVER_RULE_CLAUSE} (the reads show the turnover, not its cause); each is dated on its own card in ${SHELF_HISTORY}.`,
   `A turnover is labelled, never excluded: nothing is adjusted for it, it withholds nothing by itself, moves are shown as recorded, including a market whose own pair of reads holds the turnover, and no run is cut; the gates below still apply (a turnover can bring in untitled slots). ` +
     `A figure whose days span a turnover is read in two halves, before the turnover and from it: the backdrop strips and the Longevity by listing rows in ${SHELF_HISTORY} mark the day with a dashed rule, and the turnover's card gives each market's K-brand slots on the read before and on the day. ` +
-    `The Track record does so for its K-brand figures (in three parts across two turnovers), and every read still counts in its figure for all ${TRACK_WINDOW_DAYS} days.`,
+    // The Track record's other counts are not split: say so here, the halves rule's one statement (still no "market-wide").
+    `The Track record does so for its K-brand figures (in three parts across two turnovers), and every read still counts in its K-brand figure for all ${TRACK_WINDOW_DAYS} days; its classes, spikers, overlap and order are not split: they count all ${TRACK_WINDOW_DAYS} days, under the lane's label.`,
   "A figure in any Western market carries the turnover's label, read that day or not, when the turnover's date falls within the days it covers: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
     "When the turnover is a figure's first day, the label says the figure starts on it, with no day before it; for a comparison, that its earlier window opens on it. " +
     `A figure whose days all fall after the latest turnover is labelled too while they include a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, whether or not the lists have returned to their earlier levels: a change, a pair of days, or a 7- or 30-day level, never one read's snapshot. How long a turnover's effect lasts is not inferred.`,
@@ -917,14 +918,17 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
 export const TRACK_RECORD_READINGS: readonly string[] = [
   `Track record: per list and market, the latest read set beside the ${TRACK_WINDOW_DAYS} calendar days of reads ending on it (a day not read is a gap, never an absence; each lane names the reads its ${TRACK_WINDOW_DAYS} days rest on). ` +
     "Presence is the share of those reads on which a listing held a slot in the top 100; top-10 days, the reads on which it ranked 1–10; median rank, over the reads it was present (the mean of the two middle ranks when their number is even). " +
-    `Rank points: each read gives a listing ${DEPTH + 1} − its rank, and 0 when absent; the track record orders listings by their average over the reads, then by presence, then by best rank, and "track record #n" is a listing's position in that order. ${RANK_POINTS_LINE} ` +
-    `Stayer: present on ${pctOf(STAYER_MIN)} or more of the reads; regular, ${pctOf(REGULAR_MIN)} to under ${pctOf(STAYER_MIN)}; occasional, under ${pctOf(REGULAR_MIN)}. ` +
+    `Rank points: each read gives a listing ${DEPTH + 1} − its rank, and 0 when absent; the track record orders listings by their average over the reads, then by presence, then by best rank, and "track record #n" is a listing's position in that order. ` +
+    // The two K-brand shares' denominators (trackRecord.ts foldLane): every listing in the lane, K-brand or not, untitled included.
+    `A K-brand's share of rank points is its listings' rank points as a share of all listings' rank points in that market's list over the same reads, K-brand or not. ${RANK_POINTS_LINE} ` +
+    `Stayer: present on ${pctOf(STAYER_MIN)} or more of the reads; regular, ${pctOf(REGULAR_MIN)} to under ${pctOf(STAYER_MIN)}; occasional, under ${pctOf(REGULAR_MIN)}; a K-brand's class counts the reads with any of its listings in the top 100. ` +
     `Spiker: in the latest top ${SPIKER_TOP} and either occasional or first held a slot within the lane's last ${SPIKER_RECENT_READS} reads (that test only where the lane has at least ${SPIKER_NEW_MIN_BANKED} reads banked). ` +
+    "The share of top-10 slots held by K-brands is K-brand top-10 slot-days as a share of all top-10 slot-days over the reads counted, untitled ones included. " +
     "Listings are counted as the Amazon entry defines them; an ASIN repeated on one read counts once, at its best rank.",
-  `Three measures of how steadily listings hold a slot, kept apart by name: stayer, regular and occasional (Track record) count the last ${TRACK_WINDOW_DAYS} days of reads of one list, every listing alike; ` +
+  `Three measures of how consistently listings hold a slot, kept apart by name: stayer, regular and occasional (Track record) count the last ${TRACK_WINDOW_DAYS} days of reads of one market's list, every listing alike; ` +
     // History counts a day credited to another owner as absent (history.ts: residency = days ÷ every read); Companies leaves it out
     // (companyShelf.ts: present ÷ eligible reads) — each clause names its own, so "where…" cannot be read as covering both.
-    `durable (≥ ${pctOf(DURABLE_RESIDENCY)} and on the latest read) and transient (≤ ${pctOf(TRANSIENT_RESIDENCY)}) count a company's credited listings, over History's ${SHELF_HISTORY_WINDOW_DAYS}-day window in History, where days credited to another owner count as absent, and over the last ${COMPANY_SHELF_WINDOW_DAYS} days in Companies, where they are left out. ` +
+    `durable (≥ ${pctOf(DURABLE_RESIDENCY)} and on the latest read) and transient (≤ ${pctOf(TRANSIENT_RESIDENCY)}) count a company's credited listings, over a window of up to ${SHELF_HISTORY_WINDOW_DAYS} days of reads in History, where days credited to another owner count as absent, and over the last ${COMPANY_SHELF_WINDOW_DAYS} days in Companies, where they are left out. ` +
     "A listing can be durable in History and not a stayer in the Track record.",
 ];
 

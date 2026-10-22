@@ -442,8 +442,9 @@ describe("About the data", () => {
       // How a figure that holds one is read, beside the rule it follows from, and the aid that shows the halves (the dashed rule).
       "A turnover is labelled, never excluded: nothing is adjusted for it, it withholds nothing by itself, moves are shown as recorded, including a market whose own pair of reads holds the turnover, and no run is cut; the gates below still apply (a turnover can bring in untitled slots). " +
         "A figure whose days span a turnover is read in two halves, before the turnover and from it: the backdrop strips and the Longevity by listing rows in Shelf\u00a0·\u00a0History mark the day with a dashed rule, and the turnover's card gives each market's K-brand slots on the read before and on the day. " +
-        // The halves rule's one statement for Shelf · Track record: its K-brand figures in parts, every read still in the 30 days.
-        "The Track record does so for its K-brand figures (in three parts across two turnovers), and every read still counts in its figure for all 30 days.",
+        // The halves rule's one statement for Shelf · Track record: its K-brand figures in parts, every read still in the 30 days;
+        // its other counts not split, so a listing that entered on the turnover and stayed reads as the label says.
+        "The Track record does so for its K-brand figures (in three parts across two turnovers), and every read still counts in its K-brand figure for all 30 days; its classes, spikers, overlap and order are not split: they count all 30 days, under the lane's label.",
       // "Covers", not "compares": a level whose own window holds the turnover (On Amazon's 30-day shares) is labelled too.
       // Labelled by what, and which date, said in the bullet itself: it stands apart from the rule's first bullet.
       "A figure in any Western market carries the turnover's label, read that day or not, when the turnover's date falls within the days it covers: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
@@ -1487,7 +1488,7 @@ describe("About the data — Derived signals (Release 2; each section's \"How th
       "On Amazon · last 30 days",
       "Concentration",
       "Track record",
-      "Three measures of how steadily listings hold a slot, kept apart by name",
+      "Three measures of how consistently listings hold a slot, kept apart by name",
     ]);
     // The drawer prints them as a list under Measures.
     expect(read("components/kbeauty/ReferenceDrawer.tsx")).toMatch(/\{s\.readings && \(\s*<ul className="mt-0\.5 list-disc space-y-0\.5 pl-4">/);
@@ -1793,7 +1794,7 @@ describe("the Amazon entry's live lines read every ladder", () => {
 
 // ─── The agreed Amazon framing (owner, 21 Oct 2026) ─────────────────────────
 
-import { FLOOR_REASONS, FLOOR_ROUNDING, K_BRAND_DEFINITION, K_BRAND_SHORT, LISTING_DEFINITION, MOVE_CAVEAT, MOVE_SHORT, RANK_DEFINITION, RANK_POINTS_LINE, RANK_SHORT, RATINGS_DEFINITION, RATINGS_TITLE, SHELF_TRACK_RECORD, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, SNAPSHOT_RECORD_LINE, atLeast, floorChange, floorDigits, floorSentence, floorValue, partOfFloor, snapshotLine } from "../amazonTerms";
+import { FLOOR_REASONS, FLOOR_ROUNDING, K_BRAND_DEFINITION, K_BRAND_SHORT, LISTING_DEFINITION, MOVE_CAVEAT, MOVE_SHORT, RANK_DEFINITION, RANK_POINTS_LINE, RANK_RECALC, RANK_SHORT, RATINGS_DEFINITION, RATINGS_TITLE, SHELF_TRACK_RECORD, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, SNAPSHOT_RECORD_LINE, atLeast, floorChange, floorDigits, floorSentence, floorValue, partOfFloor, snapshotLine } from "../amazonTerms";
 import { OWNER_CARD_FLOORS, TURNOVER_CARD_NOTE, TURNOVER_RULE, TURNOVER_RULE_CLAUSE, turnoversWithin } from "../historyText";
 import { shelfDirection } from "../overview";
 import { slotChange } from "../overviewText";
@@ -1817,7 +1818,7 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
 
   it("says a slot is a listing, a read a snapshot and many reads a track record, neither sales — and once, that a change in K slots can come from other listings slowing", () => {
     expect(SLOT_DEFINITION).toBe(
-      "A slot is a listing, not units, revenue or market share. One read is a snapshot; how consistently a listing holds a slot over many reads (presence and top-10 days over the last 30 days of reads, in Shelf\u00a0·\u00a0Track record) is its track record. Neither is sales, and a change in K-brand slots can come from K listings gaining or from other listings slowing: it does not show that K-brands sold more.",
+      "A slot is a listing, not units, revenue or market share. One read is a snapshot; how consistently a listing holds a slot over many reads (in Shelf\u00a0·\u00a0Track record, how often it held one over the last 30 days of reads, and how high) is its track record. Neither is sales, and a change in K-brand slots can come from K listings gaining or from other listings slowing: it does not show that K-brands sold more.",
     );
     expect(amazon.limits[1]).toBe(SLOT_DEFINITION);
     expect(amazonText.split("other listings slowing").length - 1).toBe(1);
@@ -1933,6 +1934,10 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
     expect(SLOT_CHANGE_CAVEAT).toBe("A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.");
     expect(MOVE_CAVEAT).toBe("A rank is Amazon's own relative ranking, recalculated about hourly from sales, recent ones weighted more, and read here once a day: a climb can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.");
     expect(FLOOR_REASONS).toBe("untitled slots, brands outside the board's map and titles the matcher misses are not counted");
+    // The recalculation clause is one constant: RANK_SHORT and MOVE_CAVEAT (and History's owner card) are built on it.
+    expect(RANK_RECALC).toBe("recalculated about hourly from sales, recent ones weighted more");
+    for (const c of [RANK_SHORT, MOVE_CAVEAT]) expect(c).toContain(`, ${RANK_RECALC}, and read here once a day`);
+    expect(read("lib/kbeauty/amazonTerms.ts").match(/recalculated about hourly from sales, recent/g)).toHaveLength(1);
     // Shelf · Track record's two framing constants, word for word: the copy lint exempts them by identity, so a rewording
     // (a share of rank points read as market share) must fail here.
     expect(RANK_POINTS_LINE).toBe("Rank points summarise ranks; a share of them is not a share of units, revenue or the market.");
@@ -1942,7 +1947,7 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
     expect(SHELF_TRACK_RECORD).toBe("Shelf\u00a0·\u00a0Track record");
     expect(RATINGS_TITLE).toBe("Amazon's star rating and global ratings count for this listing's variation family, as this store shows them; they can differ by store — never this market's sales");
     // History prints days present and top-10 LISTING-days, never "top-10 days": Today points at the figures History shows.
-    expect(snapshotLine("07:00 KST")).toBe("One read a day at 07:00 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (presence and top-10 days over the last 30 days of reads) is in Shelf · Track record.");
+    expect(snapshotLine("07:00 KST")).toBe("One read a day at 07:00 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (how often each listing held a slot over the last 30 days of reads, and how high) is in Shelf · Track record.");
     for (const t of [RANK_SHORT, SLOT_CHANGE_CAVEAT, MOVE_CAVEAT, RATINGS_TITLE]) expect(t).not.toMatch(/unit sales|velocity|\bdemand\b|best-sell/i);
     expect([atLeast(12), atLeast(0), atLeast(16.04, 1)]).toEqual(["≥12", "0", "≥16.0"]);
     // A decimal floor rounds DOWN: half-up printed the 8–14 Oct mean 35.2857 as "≥35.3", more than the reads hold.

@@ -14,7 +14,7 @@ import {
 } from "../history";
 import { marketWideTurnover, SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "../shelf";
 import { OWNER_CARD_FLOORS, moveLine, ownerRead, shownMove, turnoverCards, turnoversWithin } from "../historyText";
-import { SLOT_CHANGE_CAVEAT, snapshotLine } from "../amazonTerms";
+import { RANK_RECALC, SLOT_CHANGE_CAVEAT, snapshotLine } from "../amazonTerms";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -494,18 +494,21 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
   it("names the card's own figures by History's window, never \"top-10 days\", and leaves \"track record\" to Shelf · Track record", () => {
     const r = ownerRead(owner({ expression: "direct", ticker: "001040.KS", viaName: "CJ Corp" }), "Beauty · Top 100");
     // The card's stat prints "243 top-10 listing-days" (a sum over listings, which can exceed the days read): its Cannot say names that figure,
-    // and the window it counts over; "track record" names the Track record's figures alone (presence and top-10 days over 30 days of reads).
+    // and the window it counts over ("up to" 180 days: the bank began on 26 Jul); "track record" names the Track record's figures alone.
     // Top-10 listing-days sum over listings, so they do not "count reads": both figures are counted over the window's reads.
-    expect(r.cannot).toContain("each read is a snapshot; days present and top-10 listing-days are counted over History's 180-day window of reads, and neither is sales.");
+    expect(r.cannot).toContain("each read is a snapshot; days present and top-10 listing-days are counted over History's window of up to 180 days of reads, and neither is sales.");
+    expect(r.cannot).not.toMatch(/180-day/);
     expect(r.cannot).not.toMatch(/count reads|still not sales/);
     expect(r.cannot).toContain("recalculated about hourly from sales, recent ones weighted more, and read here once a day at 07:00 KST");
+    // The clause is RANK_RECALC itself, as RANK_SHORT and MOVE_CAVEAT build it — never a local copy.
+    expect(r.cannot).toContain(`(Amazon Beauty · Top 100), ${RANK_RECALC}, and read here once a day at 07:00 KST`);
+    expect(read("lib/kbeauty/historyText.ts")).not.toMatch(/recalculated about hourly/);
     expect(r.cannot).not.toMatch(/track record/i);
     expect(r.cannot).not.toMatch(/top-10 days/);
     expect(read("components/kbeauty/ShelfHistoryPanel.tsx")).toContain("${mk.top10Days} top-10 listing-days");
-    // Shelf · Today points at the Track record for the figures it prints, by the same names.
-    expect(snapshotLine("07:20 KST")).toBe("One read a day at 07:20 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (presence and top-10 days over the last 30 days of reads) is in Shelf · Track record.");
-    // The Track record's own figures are per listing — top-10 days, never summed into listing-days — so the line names them so.
-    expect(snapshotLine("07:00 KST")).toMatch(/presence and top-10 days over the last 30 days of reads/);
+    // Shelf · Today points at the Track record in the words that view prints (its lede: how often each listing held a slot, and how high).
+    expect(snapshotLine("07:20 KST")).toBe("One read a day at 07:20 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (how often each listing held a slot over the last 30 days of reads, and how high) is in Shelf · Track record.");
+    expect(snapshotLine("07:00 KST")).not.toMatch(/presence|top-10 days/);
     expect(snapshotLine("07:00 KST")).not.toMatch(/listing-days|Shelf · History/);
   });
 

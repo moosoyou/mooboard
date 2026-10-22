@@ -25,14 +25,19 @@ describe("T18 — the Reference", () => {
     expect(TRACK_RECORD_READINGS).toEqual([
       "Track record: per list and market, the latest read set beside the 30 calendar days of reads ending on it (a day not read is a gap, never an absence; each lane names the reads its 30 days rest on). " +
         "Presence is the share of those reads on which a listing held a slot in the top 100; top-10 days, the reads on which it ranked 1–10; median rank, over the reads it was present (the mean of the two middle ranks when their number is even). " +
-        `Rank points: each read gives a listing 101 − its rank, and 0 when absent; the track record orders listings by their average over the reads, then by presence, then by best rank, and "track record #n" is a listing's position in that order. ${RANK_POINTS_LINE} ` +
-        "Stayer: present on 80% or more of the reads; regular, 40% to under 80%; occasional, under 40%. " +
+        'Rank points: each read gives a listing 101 − its rank, and 0 when absent; the track record orders listings by their average over the reads, then by presence, then by best rank, and "track record #n" is a listing\'s position in that order. ' +
+        // What each K-brand share is a share OF: every listing in the lane, K-brand or not (round 2) — the brand table says it too.
+        `A K-brand's share of rank points is its listings' rank points as a share of all listings' rank points in that market's list over the same reads, K-brand or not. ${RANK_POINTS_LINE} ` +
+        "Stayer: present on 80% or more of the reads; regular, 40% to under 80%; occasional, under 40%; a K-brand's class counts the reads with any of its listings in the top 100. " +
         // The newness test counts a lane's reads (one market on one list), never the list's across its markets.
         "Spiker: in the latest top 20 and either occasional or first held a slot within the lane's last 7 reads (that test only where the lane has at least 21 reads banked). " +
+        "The share of top-10 slots held by K-brands is K-brand top-10 slot-days as a share of all top-10 slot-days over the reads counted, untitled ones included. " +
         "Listings are counted as the Amazon entry defines them; an ASIN repeated on one read counts once, at its best rank.",
-      "Three measures of how steadily listings hold a slot, kept apart by name: stayer, regular and occasional (Track record) count the last 30 days of reads of one list, every listing alike; " +
+      // "Consistently", as SLOT_DEFINITION says it; one market's list (a lane), not a list across its markets.
+      "Three measures of how consistently listings hold a slot, kept apart by name: stayer, regular and occasional (Track record) count the last 30 days of reads of one market's list, every listing alike; " +
         // Each clause names how it treats a day credited to another owner: History counts it as absent, Companies leaves it out.
-        "durable (≥ 75% and on the latest read) and transient (≤ 25%) count a company's credited listings, over History's 180-day window in History, where days credited to another owner count as absent, and over the last 30 days in Companies, where they are left out. " +
+        // "Up to" 180 days: the bank began on 26 Jul, so History's window holds fewer days of reads for now.
+        "durable (≥ 75% and on the latest read) and transient (≤ 25%) count a company's credited listings, over a window of up to 180 days of reads in History, where days credited to another owner count as absent, and over the last 30 days in Companies, where they are left out. " +
         "A listing can be durable in History and not a stayer in the Track record.",
     ]);
     for (const r of TRACK_RECORD_READINGS) expect(DERIVED_SIGNALS.readings).toContain(r);
@@ -65,7 +70,9 @@ describe("T18 — the Reference", () => {
     expect(literal).not.toMatch(/\b(?:14|3|25|4|2\.5|80|40|7|21|30|75|180|101)\b/);
     const rule = MARKET_WIDE_TURNOVER_RULE[1];
     expect(src.slice(src.indexOf("The Track record does so"), src.indexOf("The Track record does so") + 200)).toContain("${TRACK_WINDOW_DAYS} days");
-    expect(rule).toContain("The Track record does so for its K-brand figures (in three parts across two turnovers), and every read still counts in its figure for all 30 days.");
+    expect(rule).toContain(
+      "The Track record does so for its K-brand figures (in three parts across two turnovers), and every read still counts in its K-brand figure for all 30 days; its classes, spikers, overlap and order are not split: they count all 30 days, under the lane's label.",
+    );
   });
 
   it("states the halves rule once — inside MARKET_WIDE_TURNOVER_RULE — and restates no framing sentence", () => {
@@ -79,8 +86,12 @@ describe("T18 — the Reference", () => {
   });
 
   it("points the slot definition and Today's snapshot line at the Track record, in its own figures", () => {
-    expect(SLOT_DEFINITION).toContain("how consistently a listing holds a slot over many reads (presence and top-10 days over the last 30 days of reads, in Shelf · Track record) is its track record");
-    expect(snapshotLine("07:00 KST")).toContain("is in Shelf · Track record.");
+    // Named by what the view prints (its lede: how often each listing held a slot, and how high), not "presence" or "top-10
+    // days", which the view never prints and only the Reference's reading names.
+    expect(SLOT_DEFINITION).toContain("how consistently a listing holds a slot over many reads (in Shelf\u00a0·\u00a0Track record, how often it held one over the last 30 days of reads, and how high) is its track record");
+    expect(snapshotLine("07:00 KST")).toContain("(how often each listing held a slot over the last 30 days of reads, and how high) is in Shelf · Track record.");
+    expect(SNAPSHOT_RECORD_LINE).toContain("how often each listing held a slot in the top 100, and how high");
+    for (const s of [SLOT_DEFINITION, snapshotLine("07:00 KST")]) expect(s).not.toMatch(/presence|top-10 days/);
     // "Held a slot" is the one phrase, in the Listing definition the readings point to as well.
     for (const s of [SLOT_DEFINITION, SNAPSHOT_RECORD_LINE, snapshotLine("07:00 KST"), LISTING_DEFINITION]) expect(s).not.toMatch(/\bplaces?\b/);
     expect(LISTING_DEFINITION).toContain("a product that held a slot before under another ASIN");

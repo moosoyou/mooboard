@@ -58,6 +58,8 @@ describe("§3 — the exact lines", () => {
     // The newness test counts one market's reads of the list (a lane's), never the list's across its markets.
     expect(T.LEGEND.spiker).toBe("in the latest top 20, and either occasional or first held a slot within that market's last 7 reads of the list");
     expect(T.LEGEND.kBrand.startsWith(K_BRAND_SHORT)).toBe(true);
+    // "Brand · owner:", then the definition as a whole sentence (no dash before a capital).
+    expect(T.LEGEND.brandOwner).toBe("Brand · owner:");
     expect(T.LEGEND.kBrand).toContain("Blue marks an owner you can buy; dashed, IPO pending; private owners are grey; no owner is shown where the parent is not established.");
   });
 
@@ -130,8 +132,9 @@ describe("§3 — the exact lines", () => {
     expect(T.tiles(es)).toEqual([
       { value: "8 / 10", label: "of the latest top 10 are also in the track-record top 10" },
       { value: "8 / 10", label: "of the latest top 10 are stayers" },
-      { value: "1", label: "spikers in the latest top 20" },
-      { value: "1", label: "of the latest 100 are occasional" },
+      // A count of 1 takes the singular, as the lane sentence beside the tiles does.
+      { value: "1", label: "spiker in the latest top 20" },
+      { value: "1", label: "of the latest 100 is occasional" },
       { value: "19", label: "different listings reached the top 10 in the 30 days" },
     ]);
     expect(T.snapshotHeading(es)).toBe("Snapshot · latest read 21 Oct");
@@ -158,7 +161,7 @@ describe("§3 — the exact lines", () => {
     expect([T.SPIKERS_EMPTY, T.OUT_EMPTY, T.K_EMPTY, T.NO_LANE]).toEqual([
       "No listing in the latest top 20 is a spiker.",
       "Every listing in the track-record top 10 is in the latest top 10.",
-      "No K-brand listing held a slot in this list's 30 days.",
+      "No K-brand listing held a slot in this market's list over the 30 days.",
       "No list has a lane with 14 reads in its last 30 days and no break in them yet.",
     ]);
   });
@@ -180,7 +183,8 @@ describe("§3 — the exact lines", () => {
     expect(T.OUT_HEADING).toBe("In the track-record top 10, not in the latest top 10");
     expect(T.SPIKERS_HEADING).toBe("Spikers in the latest top 20");
     expect(T.NEW_WITHIN).toBe("first held a slot within the last 7 reads");
-    expect(T.K_CARD_HEADING).toBe("K-brands in this list");
+    // The K card is one market's list (the lane heading above it names it); the glance covers every market of the list.
+    expect(T.K_CARD_HEADING).toBe("K-brands in this market's list");
     expect([T.SHOW_MORE, T.SHOW_LESS]).toEqual(["Show top 20", "Show top 10"]);
     expect([T.TRACK_LOADING, T.TRACK_UNAVAILABLE]).toEqual(["Reading the track record…", "The track record could not be loaded."]);
     // The brand table names how many brands it shows: the top 8, or fewer where fewer held a slot.
@@ -189,7 +193,8 @@ describe("§3 — the exact lines", () => {
     expect(T.brandTableHeading(3)).toBe("The 3 K-brands with the largest share of rank points");
     expect(T.brandTableHeading(1)).toBe("The K-brand with the largest share of rank points");
     expect(T.BRAND_TABLE_SUB).toBe(
-      "Rank points: 101 − its rank on each read, 0 when absent. Rank points summarise ranks; a share of them is not a share of units, revenue or the market. Class: reads with any of the brand's listings in the top 100. Shares are floors\u00a0(≥).",
+      // What a brand's share is a share OF: all listings' rank points in the lane, K-brand or not — not the K-brands' points.
+      "Rank points: 101 − its rank on each read, 0 when absent. Share: the brand's rank points as a share of all listings' rank points in this market's list, K-brand or not, over the reads of each column. Rank points summarise ranks; a share of them is not a share of units, revenue or the market. Class: reads with any of the brand's listings in the top 100. Shares are floors\u00a0(≥).",
     );
     expect(T.K_CARD_NOTE).toBe(
       "Every read counts in the 30 days column. K-brand figures are floors\u00a0(≥): untitled slots, brands outside the board's map and titles the matcher misses are not counted. A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",
@@ -208,7 +213,9 @@ describe("§3 — the exact lines", () => {
     expect(T.partsHeading(three)).toBe("Read in three parts at the market-wide turnovers of 8 Oct and 15 Oct");
     expect(T.kColumns(three).map((c) => c.head)).toEqual(["before 8 Oct · 16 reads", "8–14 Oct · 7 reads", "from 15 Oct · 7 reads", "30 days · 30 reads"]);
     expect(T.K_CARD_NOTE).toBe(`Every read counts in the 30 days column. ${T.FLOORS_NOTE}`);
-    expect(T.BRAND_TABLE_SUB).toBe(`Rank points: 101 − its rank on each read, 0 when absent. ${RANK_POINTS_LINE} Class: reads with any of the brand's listings in the top 100. Shares are floors (≥).`);
+    expect(T.BRAND_TABLE_SUB).toBe(
+      `Rank points: 101 − its rank on each read, 0 when absent. Share: the brand's rank points as a share of all listings' rank points in this market's list, K-brand or not, over the reads of each column. ${RANK_POINTS_LINE} Class: reads with any of the brand's listings in the top 100. Shares are floors (≥).`,
+    );
   });
 
   it("3 Nov: the K card and the glance show the half from 8 Oct beside the 30 days, and head it by what they show", () => {
@@ -341,7 +348,7 @@ describe("T14 — the shape guard", () => {
     const fullLedger = { node: "beauty", window: { first: "", last: "", dates: [] }, markets: [], calendar: {}, marketEvents: [], backdrop: {}, owners: [], source: "banked" };
     for (const x of [fullLedger, { ...p, schema: 2 }, {}, { error: "history read failed", kind: "failed" }, null, undefined, "track", 7, [], { view: "track" }]) expect(T.readTrackPayload(x)).toBeNull();
     const thin = T.readTrackPayload({ schema: 1, view: "track", node: "beauty", lanes: [{ market: "US" }, lane(p, "US")] })!;
-    expect([thin.marketEvents, thin.lists, thin.splits, thin.held]).toEqual([[], [], [], []]);
+    expect([thin.marketEvents, thin.splits, thin.held]).toEqual([[], [], []]);
     expect(thin.lanes.map((l) => l.market)).toEqual(["US"]);
     expect(T.TRACK_UNAVAILABLE).toBe("The track record could not be loaded.");
   });

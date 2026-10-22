@@ -196,8 +196,6 @@ export interface TrackRecordPayload {
   readTime: string;
   /** This list's market-wide turnovers, from the read. */
   marketEvents: MarketEvent[];
-  /** The list picker: each board list, and whether it has a lane shown. */
-  lists: { node: string; label: string; shown: boolean }[];
   /** Turnover dates that split any shown lane's window (the glance's K columns); [] when none. */
   splits: string[];
   /** Shown lanes only, in the collector's market order. */
@@ -602,18 +600,11 @@ export function spanRequests(node: string, ledger: ShelfHistory, captures: Track
   return out;
 }
 
-/** Another list's offer from its lane days alone (reads in its 30 days, and its lag): the list's own payload decides once read. */
-function offeredByLaneDays(node: string, banks: Map<string, string[]>, newestRead: string): boolean {
-  return marketsOf(node).some((m) => {
-    const ds = banks.get(`${node}|${m}`) ?? [];
-    const latest = ds.at(-1);
-    if (!latest || dayDiff(latest, newestRead) >= SHELF_STALE_DAYS) return false;
-    const from = isoPlus(latest, -(TRACK_WINDOW_DAYS - 1));
-    return ds.filter((d) => d >= from).length >= MIN_HISTORY_DAYS;
-  });
-}
-
-/** The whole answer for one list: its shown lanes, the glance's split dates, the list picker, and what is held. */
+/**
+ * The whole answer for one list: its shown lanes, the glance's split dates, and what is held. Which lists the picker
+ * offers is each list's own answer (a list is offered once its lanes are not empty), so no answer speaks for another
+ * list: an estimate from lane days alone could not see a break and would disagree with the view.
+ */
 export function buildTrackRecord(input: TrackRecordInput): TrackRecordPayload {
   const { node, ledger, captures } = input;
   const cfg = nodeByKey(node);
@@ -669,7 +660,6 @@ export function buildTrackRecord(input: TrackRecordInput): TrackRecordPayload {
     newestRead,
     readTime: readTimeOf(node),
     marketEvents: ledger.marketEvents ?? [],
-    lists: NODES.map((n) => ({ node: n.key, label: nodeShortLabel(n.key), shown: n.key === node ? lanes.length > 0 : offeredByLaneDays(n.key, banks, newestRead) })),
     splits,
     lanes,
     held,

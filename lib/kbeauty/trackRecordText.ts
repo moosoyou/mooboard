@@ -38,21 +38,29 @@ export const LEGEND = {
   spikerTag: "Spiker",
   // The newness test counts one lane's reads (one market on one list), not the list's across its markets.
   spiker: `in the latest top ${SPIKER_TOP}, and either occasional or first held a slot within that market's last ${SPIKER_RECENT_READS} reads of the list`,
-  brandOwner: "Brand · owner",
+  // A colon, not a dash: the definition after it is a whole sentence, imported verbatim (capital "A").
+  brandOwner: "Brand · owner:",
   kBrand: `${K_BRAND_SHORT} Blue marks an owner you can buy; dashed, IPO pending; private owners are grey; no owner is shown where the parent is not established.`,
 } as const;
 
-const className = (cls: TrackRow["cls"]) => (cls === "STAYER" ? "Stayer" : cls === "REGULAR" ? "Regular" : "Occasional");
+/** A class's name, as the legend's glyphs and every row's glyph label say it. */
+export const classWord = (cls: TrackRow["cls"]) => (cls === "STAYER" ? "Stayer" : cls === "REGULAR" ? "Regular" : "Occasional");
+
+/** The pickers' names: the list picker's visible label and accessible name, and the market chips' group. */
+export const LIST_LABEL = "List";
+export const MARKET_LABEL = "Market";
+/** The K card's table heads: the brand table's Brand and Owner, and the heads a screen reader reads (the class glyph's column, the figure column). */
+export const TABLE_HEADS = { brand: "Brand", owner: "Owner", cls: "Class", figure: "Figure" } as const;
 
 /** The class glyph's accessible name: "Stayer: on 30 of 30 reads". */
 export function classLabel(row: Pick<TrackRow, "cls" | "present" | "reads">): string {
-  return `${className(row.cls)}: on ${row.present} of ${row.reads} reads`;
+  return `${classWord(row.cls)}: on ${row.present} of ${row.reads} reads`;
 }
 
 /** A brand's class glyph, named with its counts as a listing's is: "Stayer: on 30 of 30 reads with any of its listings in the top 100". */
 export function brandClassLabel(brand: Pick<KBrand, "cls"> & { present?: number }, reads: number): string {
   const counts = brand.present != null ? ` on ${brand.present} of ${reads} reads` : " by reads";
-  return `${className(brand.cls)}:${counts} with any of its listings in the top 100`;
+  return `${classWord(brand.cls)}:${counts} with any of its listings in the top 100`;
 }
 
 /** A K-brand share as the board prints it: a floor, one decimal ("≥19.7%"); a zero bare, "0%". */
@@ -215,8 +223,8 @@ export function tiles(lane: Pick<TrackLane, "counts">): { value: string; label: 
   return [
     { value: `${c.top10Overlap} / 10`, label: "of the latest top 10 are also in the track-record top 10" },
     { value: `${c.latest10Stayers} / 10`, label: "of the latest top 10 are stayers" },
-    { value: String(c.spikersTop20), label: `spikers in the latest top ${SPIKER_TOP}` },
-    { value: String(c.occasional), label: "of the latest 100 are occasional" },
+    { value: String(c.spikersTop20), label: `${c.spikersTop20 === 1 ? "spiker" : "spikers"} in the latest top ${SPIKER_TOP}` },
+    { value: String(c.occasional), label: `of the latest 100 ${isAre(c.occasional)} occasional` },
     { value: String(c.distinctTop10), label: `different listings reached the top 10 in the ${TRACK_WINDOW_DAYS} days` },
   ];
 }
@@ -276,14 +284,19 @@ export function outLine(row: TrackRow): { lead: string; tail: string } {
 
 /* ── K-brands ────────────────────────────────────────────────────────── */
 
-export const K_CARD_HEADING = "K-brands in this list";
-export const K_EMPTY = `No K-brand listing held a slot in this list's ${TRACK_WINDOW_DAYS} days.`;
+// One market's list (a lane), as the heading above it names it ("US · Beauty"): the glance above covers every market of the list.
+export const K_CARD_HEADING = "K-brands in this market's list";
+export const K_EMPTY = `No K-brand listing held a slot in this market's list over the ${TRACK_WINDOW_DAYS} days.`;
 export const K_CARD_NOTE = `Every read counts in the ${TRACK_WINDOW_DAYS} days column. ${FLOORS_NOTE}`;
 /** The brand table's heading, by the rows it shows: the K_BRAND_ROWS brands (or fewer, where fewer held a slot) with the largest share over the 30 days. */
 export function brandTableHeading(n: number): string {
   return n === 1 ? "The K-brand with the largest share of rank points" : `The ${n} K-brands with the largest share of rank points`;
 }
-export const BRAND_TABLE_SUB = `Rank points: 101 − its rank on each read, 0 when absent. ${RANK_POINTS_LINE} Class: reads with any of the brand's listings in the top 100. Shares are floors (≥).`;
+/**
+ * What a brand's share is a share OF — every listing's rank points in the lane (K-brand or not, untitled included), not
+ * the K-brands' — then what rank points are not, the class, and the floor.
+ */
+export const BRAND_TABLE_SUB = `Rank points: 101 − its rank on each read, 0 when absent. Share: the brand's rank points as a share of all listings' rank points in this market's list, K-brand or not, over the reads of each column. ${RANK_POINTS_LINE} Class: reads with any of the brand's listings in the top 100. Shares are floors (≥).`;
 
 const NUMBER_WORDS = ["", "one", "two", "three", "four", "five", "six"];
 
@@ -360,7 +373,6 @@ export function readTrackPayload(x: unknown): TrackRecordPayload | null {
   return {
     ...(p as TrackRecordPayload),
     marketEvents: p.marketEvents ?? [],
-    lists: p.lists ?? [],
     splits: p.splits ?? [],
     held: p.held ?? [],
     lanes: lanes.map((l) => ({

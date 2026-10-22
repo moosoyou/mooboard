@@ -14,6 +14,7 @@ import {
   brandColumns,
   brandTableHeading,
   classLabel,
+  classWord,
   FLOORS_NOTE,
   GLANCE_CAPTION,
   GLANCE_COLUMNS,
@@ -30,6 +31,8 @@ import {
   laneTurnover,
   latestMeta,
   LEGEND,
+  LIST_LABEL,
+  MARKET_LABEL,
   NO_LANE,
   OUT_EMPTY,
   OUT_HEADING,
@@ -45,6 +48,7 @@ import {
   SPIKERS_EMPTY,
   SPIKERS_HEADING,
   spikerLine,
+  TABLE_HEADS,
   tiles,
   titleOf,
   TRACK_LEDE,
@@ -110,8 +114,8 @@ export function ShelfTrackRecord({ onNode }: { onNode?: (node: string | null) =>
 
       {offers.shown.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-2">
-          <span className="text-label uppercase tracking-wider text-text-faint">List</span>
-          <div className="flex flex-wrap gap-1" role="group" aria-label="List">
+          <span className="text-label uppercase tracking-wider text-text-faint">{LIST_LABEL}</span>
+          <div className="flex flex-wrap gap-1" role="group" aria-label={LIST_LABEL}>
             {offers.shown.map((n) => (
               <button
                 key={n.key}
@@ -159,22 +163,22 @@ function Legend() {
   return keepTogetherIn(
     <p className="mt-2 flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-1 text-label text-text-faint">
       <span className="inline-flex items-center gap-1">
-        <ClassGlyph cls="STAYER" label="Stayer" />
+        <ClassGlyph cls="STAYER" label={classWord("STAYER")} />
         {LEGEND.stayer}
       </span>
       <span className="inline-flex items-center gap-1">
-        <ClassGlyph cls="REGULAR" label="Regular" />
+        <ClassGlyph cls="REGULAR" label={classWord("REGULAR")} />
         {LEGEND.regular}
       </span>
       <span className="inline-flex items-center gap-1">
-        <ClassGlyph cls="OCCASIONAL" label="Occasional" />
+        <ClassGlyph cls="OCCASIONAL" label={classWord("OCCASIONAL")} />
         {LEGEND.occasional}
       </span>
       <span>
         <SpikerTag /> · {LEGEND.spiker}
       </span>
       <span>
-        <b className="font-semibold text-text">{LEGEND.brandOwner}</b> — {LEGEND.kBrand}
+        <b className="font-semibold text-text">{LEGEND.brandOwner}</b> {LEGEND.kBrand}
       </span>
     </p>,
   );
@@ -297,7 +301,7 @@ function Glance({ data, selected, onSelect }: { data: TrackRecordPayload; select
 function MarketChips({ lanes, selected, onSelect }: { lanes: TrackLane[]; selected: string; onSelect: (m: string) => void }) {
   if (lanes.length < 2) return null;
   return (
-    <div className="flex flex-wrap gap-1 border-b border-border px-4 py-2 lg:hidden" role="group" aria-label="Market">
+    <div className="flex flex-wrap gap-1 border-b border-border px-4 py-2 lg:hidden" role="group" aria-label={MARKET_LABEL}>
       {lanes.map((l) => (
         <button
           key={l.market}
@@ -484,7 +488,9 @@ function KCard({ lane }: { lane: TrackLane }) {
       {brands.length === 0 && lane.k.all.top10.k === 0 && lane.k.all.kMean === 0 ? (
         <p className="mt-1 text-data text-text-dim">{K_EMPTY}</p>
       ) : (
-        <div className="mt-2 grid gap-4 lg:grid-cols-2">
+        // Side by side from xl only: from lg to xl a half card (about 475px at 1024) is narrower than the brand table, whose
+        // Owner and class columns show from sm, so its 30 days figures were cut at the box edge (round 2).
+        <div className="mt-2 grid gap-4 xl:grid-cols-2">
           <div className="min-w-0">
             {heading && (
               <p className="mb-1 text-label text-text-dim">
@@ -496,7 +502,7 @@ function KCard({ lane }: { lane: TrackLane }) {
                 <thead>
                   <tr className="border-b border-border align-bottom text-micro text-text-faint">
                     <th scope="col" className="py-1 pr-2 font-normal">
-                      <span className="sr-only">Figure</span>
+                      <span className="sr-only">{TABLE_HEADS.figure}</span>
                     </th>
                     {cols.map((c) => (
                       <th key={c.head} scope="col" className={`py-1 pr-2 text-right font-semibold ${c.part == null && cols.length > 1 ? "border-l border-border pl-2" : ""}`}>
@@ -535,17 +541,17 @@ function KCard({ lane }: { lane: TrackLane }) {
                 <table className="w-full border-collapse text-left text-data sm:min-w-[420px]">
                   <thead>
                     <tr className="border-b border-border align-bottom text-micro text-text-faint">
-                      <th scope="col" className={`sticky left-0 z-10 bg-panel py-1 pr-2 font-semibold uppercase tracking-wider ${PHONE_EDGE}`}>
-                        Brand
+                      <th scope="col" className={`sticky left-0 z-10 bg-panel py-1 pr-1.5 font-semibold uppercase tracking-wider sm:pr-2 ${PHONE_EDGE}`}>
+                        {TABLE_HEADS.brand}
                       </th>
                       <th scope="col" className="hidden py-1 pr-2 font-semibold uppercase tracking-wider sm:table-cell">
-                        Owner
+                        {TABLE_HEADS.owner}
                       </th>
                       <th scope="col" className="hidden py-1 pr-2 font-normal sm:table-cell">
-                        <span className="sr-only">Class</span>
+                        <span className="sr-only">{TABLE_HEADS.cls}</span>
                       </th>
                       {bcols.map((c) => (
-                        <th key={c.head} scope="col" className={`py-1 pr-1.5 text-right font-semibold sm:pr-2 ${c.part == null && bcols.length > 1 ? "border-l border-border pl-1.5 sm:pl-2" : ""}`}>
+                        <th key={c.head} scope="col" className={`py-1 pr-1 text-right font-semibold sm:pr-2 ${c.part == null && bcols.length > 1 ? "border-l border-border pl-1 sm:pl-2" : ""}`}>
                           <ColumnHead head={c.head} narrow />
                         </th>
                       ))}
@@ -557,11 +563,13 @@ function KCard({ lane }: { lane: TrackLane }) {
                       const glyph = <ClassGlyph cls={b.cls} label={brandClassLabel(b, lane.window.reads)} />;
                       return (
                         <tr key={b.brand} className="border-b border-border/50 last:border-0">
-                          <th scope="row" className={`sticky left-0 z-10 bg-panel py-1 pr-2 align-top font-semibold text-text ${PHONE_EDGE}`}>
+                          <th scope="row" className={`sticky left-0 z-10 bg-panel py-1 pr-1.5 align-top font-semibold text-text sm:pr-2 ${PHONE_EDGE}`}>
                             {/* Below sm, the glyph beside the brand and its owner (a flex row, so a two-line name never strands the glyph). */}
                             <span className="flex items-start gap-1 sm:block">
                               <span className="shrink-0 sm:hidden">{glyph}</span>
-                              <span className="min-w-0">
+                              {/* Below sm the name is a step smaller, as its figures are, so a long one-word name (EQQUALBERRY) leaves
+                                  the three share columns their room at 320 (round 2: they ran up to 9px past the box). */}
+                              <span className="min-w-0 max-sm:text-label">
                                 <BrandName brand={b.brand} asOf={lane.latestRead} />
                                 {owner && (
                                   <span className="block text-label font-normal sm:hidden">
@@ -575,7 +583,7 @@ function KCard({ lane }: { lane: TrackLane }) {
                           <td className="hidden py-1 pr-2 sm:table-cell">{glyph}</td>
                           {brandCells(lane, b).map((c, i) => (
                             // Below sm the brand table's figures are a step smaller (text-label), so brand, owner and three shares fit 320.
-                            <td key={i} data-k-figure="" className={`num py-1 pr-1.5 text-right align-top text-label tabular-nums text-text sm:pr-2 sm:text-data ${bcols[i].part == null && bcols.length > 1 ? "border-l border-border pl-1.5 sm:pl-2" : ""}`}>
+                            <td key={i} data-k-figure="" className={`num py-1 pr-1 text-right align-top text-label tabular-nums text-text sm:pr-2 sm:text-data ${bcols[i].part == null && bcols.length > 1 ? "border-l border-border pl-1 sm:pl-2" : ""}`}>
                               {c}
                             </td>
                           ))}

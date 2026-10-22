@@ -44,17 +44,27 @@ export const SHELF_TRACK_RECORD = "Shelf\u00a0·\u00a0Track record";
 export const RANK_DEFINITION =
   "A rank is Amazon's own relative ranking of a listing within one category on one marketplace, recalculated about hourly from its sales, with recent sales weighted more; Amazon publishes no formula. Because each list is read once a day (Cadence and lag, above), a listing can enter and leave the top 100 between reads.";
 
-/** Points 1–3, for the Reference: what a slot is, snapshot against track record (the view that reads it, Shelf · Track record), and what a change in slots can come from. */
+/**
+ * Points 1–3, for the Reference: what a slot is, snapshot against track record (the view that reads it, Shelf · Track
+ * record, named by what it prints — how often a listing held a slot, and how high, as `SNAPSHOT_RECORD_LINE` says it),
+ * and what a change in slots can come from.
+ */
 export const SLOT_DEFINITION =
-  `A slot is a listing, not units, revenue or market share. One read is a snapshot; how consistently a listing holds a slot over many reads (presence and top-10 days over the last 30 days of reads, in ${SHELF_TRACK_RECORD}) is its track record. Neither is sales, and a change in K-brand slots can come from K listings gaining or from other listings slowing: it does not show that K-brands sold more.`;
+  `A slot is a listing, not units, revenue or market share. One read is a snapshot; how consistently a listing holds a slot over many reads (in ${SHELF_TRACK_RECORD}, how often it held one over the last 30 days of reads, and how high) is its track record. Neither is sales, and a change in K-brand slots can come from K listings gaining or from other listings slowing: it does not show that K-brands sold more.`;
+
+/**
+ * Point 1's clause on how a rank is made, worded once: `RANK_SHORT`, `MOVE_CAVEAT` and History's owner card
+ * (historyText.ownerRead) build their sentences on it, so the board never says it two ways.
+ */
+export const RANK_RECALC = "recalculated about hourly from sales, recent ones weighted more";
 
 /** Point 1 in one sentence, for a limit line (the Overview's Shelf tile) and the lede of Shelf · Track record: recent sales weighted more, as `RANK_DEFINITION` says it. */
 export const RANK_SHORT =
-  "A rank is Amazon's own relative ranking in one category on one marketplace, recalculated about hourly from sales, recent ones weighted more, and read here once a day; slots are listings, not units, revenue or market share.";
+  `A rank is Amazon's own relative ranking in one category on one marketplace, ${RANK_RECALC}, and read here once a day; slots are listings, not units, revenue or market share.`;
 
-/** Points 1–2 for a rank MOVE between two daily reads (Movement, the Overview's Brands tile): `RANK_SHORT`'s own clause on how a rank is recalculated, so the board never says it two ways. */
+/** Points 1–2 for a rank MOVE between two daily reads (Movement, the Overview's Brands tile): `RANK_RECALC`, as `RANK_SHORT` says it. */
 export const MOVE_CAVEAT =
-  "A rank is Amazon's own relative ranking, recalculated about hourly from sales, recent ones weighted more, and read here once a day: a climb can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.";
+  `A rank is Amazon's own relative ranking, ${RANK_RECALC}, and read here once a day: a climb can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.`;
 
 /**
  * Point 3 for Shelf · Track record's lede, after `RANK_SHORT`: what the
@@ -130,11 +140,12 @@ export const RATINGS_TITLE = "Amazon's star rating and global ratings count for 
 
 /**
  * Point 3, for a view of one read (Shelf · Today, the Overview's Shelf tile): `time` is the read time, "07:00 KST".
- * It points at the view that sets a read beside its track record, Shelf · Track record, by that view's own figures
- * (presence and top-10 days over the last 30 days of reads).
+ * It points at the view that sets a read beside its track record, Shelf · Track record, in the words that view prints
+ * (its lede, `SNAPSHOT_RECORD_LINE`: how often each listing held a slot, and how high) — not "presence" or "top-10
+ * days", which only the Reference's reading of it names.
  */
 export function snapshotLine(time: string): string {
-  return `One read a day at ${time}: a snapshot of a ranking Amazon recalculates about hourly. The track record (presence and top-10 days over the last 30 days of reads) is in Shelf · Track record.`;
+  return `One read a day at ${time}: a snapshot of a ranking Amazon recalculates about hourly. The track record (how often each listing held a slot over the last 30 days of reads, and how high) is in Shelf · Track record.`;
 }
 
 /**
