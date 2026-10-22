@@ -114,7 +114,7 @@ export const K_BRAND_DEFINITION =
 
 /** A listing, for the Reference: tenure and "first seen" are per ASIN. */
 export const LISTING_DEFINITION =
-  "A listing is one ASIN on one marketplace: a new size or a renewal is a new listing with its own history, so a listing first seen this week can be a product that held a place before under another ASIN.";
+  "A listing is one ASIN on one marketplace: a new size or a renewal is a new listing with its own history, so a listing first seen this week can be a product that held a slot before under another ASIN.";
 
 /**
  * Point 6, for the Reference. Not "nearly the same on every store": on the

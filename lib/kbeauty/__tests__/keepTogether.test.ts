@@ -84,6 +84,15 @@ describe("keepTogether — one set of no-break rules for display text", () => {
     expect(keepTogether("banked 26 Jul → 22 Oct · 1,234 market-days read")).toBe(`banked${NB}26${NB}Jul${NB}→${NB}22${NB}Oct${NB}· 1,234 market-days read`);
   });
 
+  it("holds a count of reads as one unit: 'of 30 reads'", () => {
+    // Shelf · Track record's row lines broke "on 24 of 30" / "reads" and "top 10 on 23 of 30" / "reads · median #8" at 320.
+    expect(keepTogether("track record #14 · on 24 of 30 reads")).toBe(`track record #14${NB}· on 24 of${NB}30${NB}reads`);
+    expect(keepTogether("latest #9 · top 10 on 23 of 30 reads · median #8")).toBe(`latest #9${NB}· top${NB}10 on 23 of${NB}30${NB}reads${NB}· median #8`);
+    expect(keepTogether("— on 1 of 21 reads")).toBe(`— on 1 of${NB}21${NB}reads`);
+    // Not a count of reads: "of the 30 days", "30 reads in".
+    expect(keepTogether("read on 22 of the 30 days")).toBe("read on 22 of the 30 days");
+  });
+
   it("holds '≥' and '≤' to their number", () => {
     expect(keepTogether("≥ 12 slots, ≤ 45%")).toBe(`≥${NB}12 slots, ≤${NB}45%`);
     expect(keepTogether("≥12")).toBe("≥12");
@@ -214,6 +223,7 @@ import { ShelfGallery } from "@/components/kbeauty/ShelfGallery";
 import { RankArrows } from "@/components/kbeauty/RankArrows";
 import { ShelfConcentration } from "@/components/kbeauty/ShelfConcentration";
 import { TurnoverTerm } from "@/components/kbeauty/ReferenceLinks";
+import { OwnerTag } from "@/components/kbeauty/OwnerTag";
 import type { ShelfCapture, ShelfSlot } from "../shelf";
 import { L, ledgerOf } from "./shelfFixtures";
 
@@ -274,7 +284,9 @@ describe("the Amazon prose as rendered holds its breaks", () => {
     const src = (f: string) => fs.readFileSync(path.join(process.cwd(), "components/kbeauty", f), "utf8");
     // The Shelf lede: "APR Corp" / "278470.KS · biggest single climb" at 390 — through OwnerTag, which Shelf · Track record's rows share.
     expect(src("ShelfPanel.tsx")).toMatch(/\{" — "\}[\s\S]{0,200}<OwnerTag owner=\{\{ id: res\.company\.id, name: res\.company\.nameEn/);
-    expect(src("OwnerTag.tsx")).toMatch(/<span className="whitespace-nowrap">\s*<CompanyName id=\{owner\.id\}[^>]*>\s*\{owner\.name\}\s*<\/CompanyName>\{" "\}\s*<ExposureTicker ticker=\{owner\.ticker\} via=\{[^}]*\}[^/]*\/>\s*<\/span>/);
+    // OwnerTag, as it renders: the name and the ticker (and a group's "via") inside one no-wrap span.
+    const tag = renderToStaticMarkup(createElement(OwnerTag, { owner: { id: "cj-olive-young", name: "CJ Olive Young", expression: "direct", ticker: "001040.KS", viaName: "CJ Corp" } }));
+    expect(tag).toMatch(/^<span class="whitespace-nowrap"><span class="text-text-dim">CJ Olive Young<\/span> <span class="whitespace-nowrap text-text-faint ">via CJ Corp<\/span> <span class="num whitespace-nowrap text-tradable ">001040\.KS<\/span><\/span>$/);
     // The profile's owner chain ("rolls into CJ Corp" / "001040.KS — 51.2% held" at 320) and the Companies-tab row's.
     expect(src("ReferenceDrawer.tsx")).toMatch(/<span className="whitespace-nowrap">\s*<CompanyName id=\{s\.company\.id\}[^>]*>\s*\{s\.company\.nameEn\}\s*<\/CompanyName>\s*\{s\.company\.ticker && \(\s*<>\s*\{" "\}\s*<TickerButton /);
     expect(src("UniverseRows.tsx")).toMatch(/<span className="whitespace-nowrap">\s*<CompanyName id=\{up\.id\}>\{up\.nameEn\}<\/CompanyName>\s*\{up\.ticker && \(\s*<>\s*\{" "\}\s*<TickerButton /);

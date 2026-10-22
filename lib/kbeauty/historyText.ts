@@ -124,11 +124,11 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
 
   // The agreed framing (amazonTerms): a rank is Amazon's relative ranking, recalculated about hourly from sales, recent ones weighted more
   // (RANK_SHORT's clause), read once a day; a read is a snapshot — neither is sales. "Track record" names Shelf · Track record's figures
-  // alone: the card's own (its Present stat, days present, and its "top-10 listing-days", never "top-10 days") count reads over History's window.
+  // alone: the card's own (its Present stat, days present, and its "top-10 listing-days", never "top-10 days") are counted over History's window of reads.
   // The floor sentence names what the card prints with ≥ (slots, titled listings), then its day counts, floors too though bare (amazonTerms.floorSentence).
   const channel =
     `Revenue, units or growth. A rank is Amazon's own relative ranking in one category on one marketplace (Amazon ${nodeLabel}), recalculated about hourly from sales, recent ones weighted more, and read here once a day at ${readTime}: ` +
-    `each read is a snapshot, and days present and top-10 listing-days count reads over History's ${SHELF_HISTORY_WINDOW_DAYS}-day window, still not sales. ${OWNER_CARD_FLOORS} ` +
+    `each read is a snapshot; days present and top-10 listing-days are counted over History's ${SHELF_HISTORY_WINDOW_DAYS}-day window of reads, and neither is sales. ${OWNER_CARD_FLOORS} ` +
     // Point 2: the Watch line reads a change in slots (the 7 vs 7), so the card says what one can come from.
     SLOT_CHANGE_CAVEAT;
   // `via` is named wherever a ticker or a filing belongs to an ANCESTOR rather

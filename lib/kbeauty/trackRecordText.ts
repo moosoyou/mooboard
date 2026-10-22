@@ -5,7 +5,7 @@ import { MIN_HISTORY_DAYS } from "./historyNodes";
 import { MARKET_NAME } from "./overview";
 import { REGULAR_MIN, STAYER_MIN } from "./persistence";
 import { dayMonthLabel } from "./tradePeriods";
-import { SPIKER_RECENT_READS, SPIKER_TOP, TRACK_WINDOW_DAYS, type KPart, type TrackLane, type TrackRecordPayload, type TrackRow } from "./trackRecord";
+import { SPIKER_RECENT_READS, SPIKER_TOP, TRACK_WINDOW_DAYS, type KBrand, type KPart, type TrackLane, type TrackRecordPayload, type TrackRow } from "./trackRecord";
 
 /**
  * Every line Shelf · Track record prints, as templates over its payload (the
@@ -36,15 +36,23 @@ export const LEGEND = {
   regular: `Regular · ${pct(REGULAR_MIN)} to under ${pct(STAYER_MIN)}`,
   occasional: `Occasional · under ${pct(REGULAR_MIN)}`,
   spikerTag: "Spiker",
-  spiker: `in the latest top ${SPIKER_TOP}, and either occasional or first held a slot within the list's last ${SPIKER_RECENT_READS} reads`,
+  // The newness test counts one lane's reads (one market on one list), not the list's across its markets.
+  spiker: `in the latest top ${SPIKER_TOP}, and either occasional or first held a slot within that market's last ${SPIKER_RECENT_READS} reads of the list`,
   brandOwner: "Brand · owner",
   kBrand: `${K_BRAND_SHORT} Blue marks an owner you can buy; dashed, IPO pending; private owners are grey; no owner is shown where the parent is not established.`,
 } as const;
 
+const className = (cls: TrackRow["cls"]) => (cls === "STAYER" ? "Stayer" : cls === "REGULAR" ? "Regular" : "Occasional");
+
 /** The class glyph's accessible name: "Stayer: on 30 of 30 reads". */
 export function classLabel(row: Pick<TrackRow, "cls" | "present" | "reads">): string {
-  const name = row.cls === "STAYER" ? "Stayer" : row.cls === "REGULAR" ? "Regular" : "Occasional";
-  return `${name}: on ${row.present} of ${row.reads} reads`;
+  return `${className(row.cls)}: on ${row.present} of ${row.reads} reads`;
+}
+
+/** A brand's class glyph, named with its counts as a listing's is: "Stayer: on 30 of 30 reads with any of its listings in the top 100". */
+export function brandClassLabel(brand: Pick<KBrand, "cls"> & { present?: number }, reads: number): string {
+  const counts = brand.present != null ? ` on ${brand.present} of ${reads} reads` : " by reads";
+  return `${className(brand.cls)}:${counts} with any of its listings in the top 100`;
 }
 
 /** A K-brand share as the board prints it: a floor, one decimal ("≥19.7%"); a zero bare, "0%". */
@@ -69,6 +77,9 @@ export const NO_LANE = `No list has a lane with ${MIN_HISTORY_DAYS} reads in its
 
 /** The payload could not be read, or is not one this build can render. */
 export const TRACK_UNAVAILABLE = "The track record could not be loaded.";
+
+/** While the lists' answers load. */
+export const TRACK_LOADING = "Reading the track record…";
 
 /* ── The glance: every market of the list ────────────────────────────── */
 
@@ -96,6 +107,9 @@ export const GLANCE_COLUMNS: readonly { head: string; sub?: string }[] = [
 ];
 
 export const K_GLANCE_GROUP = "K-brands' share of top-10 slots";
+
+/** The glance table's caption, for a screen reader. */
+export const GLANCE_CAPTION = `Each market of the list: its latest read against its last ${TRACK_WINDOW_DAYS} days of reads. Select a row to read that market below.`;
 
 /** The day before an ISO date. */
 const dayBefore = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
@@ -151,6 +165,24 @@ export function glanceRow(lane: TrackLane, splits: readonly string[], newestShow
     cells: [lane.window.reads, lane.counts.top10Overlap, lane.counts.latest10Stayers, lane.counts.spikersTop20, lane.counts.occasional, lane.counts.distinctTop10].map(String),
     k: [...parts, kShare(shareOf(lane.k.all))],
   };
+}
+
+/**
+ * The glance as drawn: its K columns and its rows under them. A part column is
+ * drawn only where at least one shown lane prints a value in it — as the K
+ * card's columns are (§3.6) — so no date heads a column of blanks (the 1–3
+ * reads after a turnover, or the half before it in its last days in the
+ * window); with no part drawn, one column that names itself. The 30 days
+ * always prints.
+ */
+export function glanceTable(lanes: readonly TrackLane[], splits: readonly string[]): { group: string | null; heads: string[]; rows: GlanceRow[] } {
+  const newest = lanes.map((l) => l.latestRead).sort().at(-1) ?? "";
+  const full = lanes.map((l) => glanceRow(l, splits, newest));
+  const parts = partDates(splits);
+  const keep = parts.map((_, i) => i).filter((i) => full.some((r) => r.k[i] !== ""));
+  const { group, heads } = keep.length ? { group: K_GLANCE_GROUP, heads: [...keep.map((i) => parts[i]), `${TRACK_WINDOW_DAYS} days`] } : glanceKHeaders([]);
+  const rows = full.map((r) => ({ ...r, k: [...keep.map((i) => r.k[i]), r.k[r.k.length - 1]] }));
+  return { group, heads, rows };
 }
 
 /** The note under the glance and under the K-brand card: floors, and what a K-slot change can come from. */
@@ -220,7 +252,7 @@ export function latestMeta(row: TrackRow): string {
   return `track record #${row.recordRank} · on ${row.present} of ${row.reads} reads`;
 }
 
-/** A track-record row's meta: "latest #14 · top 10 on 20 of 30 reads · median #4.5". */
+/** A track-record row's meta: "latest #14 · top 10 on 20 of 30 reads · median #4.5". (A line break never parts "of 30 reads": keepTogether, where it renders.) */
 export function recordMeta(row: TrackRow): string {
   return `${latestRankText(row)} · top 10 on ${row.top10Days} of ${row.reads} reads · median #${row.medianRank}`;
 }
@@ -247,19 +279,32 @@ export function outLine(row: TrackRow): { lead: string; tail: string } {
 export const K_CARD_HEADING = "K-brands in this list";
 export const K_EMPTY = `No K-brand listing held a slot in this list's ${TRACK_WINDOW_DAYS} days.`;
 export const K_CARD_NOTE = `Every read counts in the ${TRACK_WINDOW_DAYS} days column. ${FLOORS_NOTE}`;
-export const BRAND_TABLE_HEADING = "K-brands by share of rank points";
+/** The brand table's heading, by the rows it shows: the K_BRAND_ROWS brands (or fewer, where fewer held a slot) with the largest share over the 30 days. */
+export function brandTableHeading(n: number): string {
+  return n === 1 ? "The K-brand with the largest share of rank points" : `The ${n} K-brands with the largest share of rank points`;
+}
 export const BRAND_TABLE_SUB = `Rank points: 101 − its rank on each read, 0 when absent. ${RANK_POINTS_LINE} Class: reads with any of the brand's listings in the top 100. Shares are floors (≥).`;
 
 const NUMBER_WORDS = ["", "one", "two", "three", "four", "five", "six"];
 
-/** "Read in two halves at the market-wide turnover of 8 Oct"; "Read in three parts at the market-wide turnovers of 27 Nov and 1 Dec". */
+/**
+ * The parts table's heading, by the parts it draws: every part, "Read in two halves at the market-wide turnover of 8
+ * Oct" ("Read in three parts at the market-wide turnovers of 27 Nov and 1 Dec"); one half only (the other under 4
+ * reads), "From the market-wide turnover of 8 Oct, beside all 30 days" — never "two halves" over one half; some parts
+ * of three or more, "Parts at the market-wide turnovers of …, beside all 30 days".
+ */
 export function partsHeading(lane: Pick<TrackLane, "k">): string | null {
   const dates = laneSplits(lane);
-  if (!dates.length || !kColumns(lane).some((c) => c.part != null)) return null;
+  const drawn = kColumns(lane).filter((c) => c.part != null).map((c) => c.part!);
+  if (!dates.length || !drawn.length) return null;
   const days = andList(dates.map(dayMonthLabel));
-  return dates.length === 1
-    ? `Read in two halves at the market-wide turnover of ${days}`
-    : `Read in ${NUMBER_WORDS[dates.length + 1] ?? dates.length + 1} parts at the market-wide turnovers of ${days}`;
+  const all = `${TRACK_WINDOW_DAYS} days`;
+  if (drawn.length === lane.k.parts.length)
+    return dates.length === 1
+      ? `Read in two halves at the market-wide turnover of ${days}`
+      : `Read in ${NUMBER_WORDS[dates.length + 1] ?? dates.length + 1} parts at the market-wide turnovers of ${days}`;
+  if (dates.length === 1) return `${drawn[0] === 0 ? "Before" : "From"} the market-wide turnover of ${days}, beside all ${all}`;
+  return `Parts at the market-wide turnovers of ${days}, beside all ${all}`;
 }
 
 /** The K card's columns: each part a row prints a value in, then the 30 days, each with its reads. */
@@ -284,9 +329,18 @@ export function kRows(lane: Pick<TrackLane, "k">): { label: string; cells: strin
   ];
 }
 
-/** A brand's share cells under `kColumns`. */
+/**
+ * The brand table's columns: each part the slots row prints (its bare gate is the brand table's: untitled slots in the
+ * top 100), then the 30 days — not `kColumns`, which also draws a part the share row alone prints.
+ */
+export function brandColumns(lane: Pick<TrackLane, "k">): { head: string; part: number | null }[] {
+  const { showParts } = lane.k;
+  return kColumns(lane).filter((c) => c.part == null || showParts.mean);
+}
+
+/** A brand's share cells under `brandColumns`. */
 export function brandCells(lane: Pick<TrackLane, "k">, brand: TrackLane["k"]["brands"][number]): string[] {
-  return kColumns(lane).map((c) => (c.part == null ? kShare(brand.all) : brand.parts[c.part] != null ? kShare(brand.parts[c.part]!) : ""));
+  return brandColumns(lane).map((c) => (c.part == null ? kShare(brand.all) : brand.parts[c.part] != null ? kShare(brand.parts[c.part]!) : ""));
 }
 
 /* ── The payload, as this build reads it ─────────────────────────────── */

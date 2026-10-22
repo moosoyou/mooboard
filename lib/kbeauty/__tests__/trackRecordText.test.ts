@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FLOOR_REASONS, K_BRAND_SHORT, RANK_POINTS_LINE, RANK_SHORT, SLOT_CHANGE_CAVEAT, SNAPSHOT_RECORD_LINE } from "../amazonTerms";
 import { NO_TURNOVER } from "../history";
-import type { TrackLane, TrackRecordPayload } from "../trackRecord";
+import { K_BRAND_ROWS, type TrackLane, type TrackRecordPayload } from "../trackRecord";
 import * as T from "../trackRecordText";
 import { salePayload } from "./trackFixtures";
 
@@ -23,6 +23,8 @@ function everyLine(p: TrackRecordPayload): string[] {
   out.push(T.glanceHeading(p.nodeLabel), T.trackHeader(p.readTime), T.glanceTurnover(p.lanes) ?? "");
   const kh = T.glanceKHeaders(p.splits);
   out.push(kh.group ?? "", ...kh.heads);
+  const table = T.glanceTable(p.lanes, p.splits);
+  out.push(table.group ?? "", ...table.heads, ...table.rows.flatMap((r) => r.k));
   for (const l of p.lanes) {
     const g = T.glanceRow(l, p.splits, p.newestRead);
     out.push(g.name, g.to ?? "", ...g.cells, ...g.k);
@@ -31,9 +33,9 @@ function everyLine(p: TrackRecordPayload): string[] {
     for (const r of [...l.latest, ...l.record]) out.push(T.titleOf(r), T.latestMeta(r), T.recordMeta(r), T.classLabel(r));
     for (const r of l.spikers) out.push(...Object.values(T.spikerLine(r)));
     for (const r of l.recordTop10Out) out.push(...Object.values(T.outLine(r)));
-    out.push(...T.kColumns(l).map((c) => c.head));
+    out.push(...T.kColumns(l).map((c) => c.head), ...T.brandColumns(l).map((c) => c.head), T.brandTableHeading(l.k.brands.length));
     for (const row of T.kRows(l)) out.push(row.label, ...row.cells);
-    for (const b of l.k.brands) out.push(...T.brandCells(l, b));
+    for (const b of l.k.brands) out.push(...T.brandCells(l, b), T.brandClassLabel(b, l.window.reads));
   }
   return out.filter(Boolean);
 }
@@ -53,7 +55,8 @@ describe("§3 — the exact lines", () => {
     expect(T.LEGEND.stayer).toBe("Stayer · in the top 100 on 80% or more of the reads");
     expect(T.LEGEND.regular).toBe("Regular · 40% to under 80%");
     expect(T.LEGEND.occasional).toBe("Occasional · under 40%");
-    expect(T.LEGEND.spiker).toBe("in the latest top 20, and either occasional or first held a slot within the list's last 7 reads");
+    // The newness test counts one market's reads of the list (a lane's), never the list's across its markets.
+    expect(T.LEGEND.spiker).toBe("in the latest top 20, and either occasional or first held a slot within that market's last 7 reads of the list");
     expect(T.LEGEND.kBrand.startsWith(K_BRAND_SHORT)).toBe(true);
     expect(T.LEGEND.kBrand).toContain("Blue marks an owner you can buy; dashed, IPO pending; private owners are grey; no owner is shown where the parent is not established.");
   });
@@ -81,6 +84,28 @@ describe("§3 — the exact lines", () => {
     expect(T.glanceKHeaders(["2026-11-27", "2026-12-01"]).heads).toEqual(["before 27 Nov", "27–30 Nov", "from 1 Dec", "30 days"]);
     expect(T.glanceKHeaders([])).toEqual({ group: null, heads: ["K-brands' share of top-10 slots · 30 days"] });
     expect(T.FLOORS_NOTE).toBe(`K-brand figures are floors (≥): ${FLOOR_REASONS}. ${SLOT_CHANGE_CAVEAT}`);
+    // 21 Oct: every Western lane prints both halves, so the glance draws both, then the 30 days.
+    const t = T.glanceTable(p.lanes, p.splits);
+    expect(t.heads).toEqual(["before 8 Oct", "from 8 Oct", "30 days"]);
+    expect(t.rows.find((r) => r.market === "FR")!.k).toEqual(["≥20.0%", "≥30.0%", "≥24.6%"]);
+  });
+
+  it("draws a glance part column only where some lane prints a value in it: no date heads a column of blanks", () => {
+    // 9 Oct: the half from 8 Oct has 1 or 2 reads in every lane (under 4), so no lane prints it — the glance draws the half
+    // before 8 Oct beside the 30 days, with no blank column under "from 8 Oct"; the K card heads its one half by what it shows.
+    const oct9 = salePayload("2026-10-09");
+    expect(oct9.splits).toEqual(["2026-10-08"]);
+    const t = T.glanceTable(oct9.lanes, oct9.splits);
+    expect(t).toMatchObject({ group: "K-brands' share of top-10 slots", heads: ["before 8 Oct", "30 days"] });
+    expect(t.rows.find((r) => r.market === "US")!.k).toEqual(["≥20.0%", "≥20.6%"]);
+    expect(t.rows.find((r) => r.market === "JP")!.k).toEqual(["", "≥10.0%"]);
+    expect(T.partsHeading(lane(oct9, "US"))).toBe("Before the market-wide turnover of 8 Oct, beside all 30 days");
+    // The lane still says its 30 days span the turnover.
+    expect(T.laneTurnover(lane(oct9, "US"))).toBe("The track record spans the market-wide turnover of 8 Oct.");
+    // With no part printed anywhere, one column that names itself.
+    const gated = { ...oct9, lanes: oct9.lanes.map((l) => ({ ...l, k: { ...l.k, showParts: { share: false, mean: false } } })) };
+    expect(T.glanceTable(gated.lanes, gated.splits)).toMatchObject({ group: null, heads: ["K-brands' share of top-10 slots · 30 days"] });
+    for (const r of T.glanceTable(gated.lanes, gated.splits).rows) expect(r.k).toHaveLength(1);
   });
 
   it("labels each lane once, under its heading: spans, or days within 5 weeks after", () => {
@@ -125,12 +150,50 @@ describe("§3 — the exact lines", () => {
     expect(T.outLine(out).tail).toMatch(/^— (latest #\d+|not in the latest 100) · top 10 on \d+ of 30 reads$/);
     expect(T.recordMeta({ ...out, latestRank: null, medianRank: 4.5 })).toBe(`not in the latest 100 · top 10 on ${out.top10Days} of 30 reads · median #4.5`);
     expect(T.classLabel({ cls: "STAYER", present: 30, reads: 30 })).toBe("Stayer: on 30 of 30 reads");
+    // A brand's glyph is named with its counts, as a listing's is.
+    expect(T.brandClassLabel({ cls: "REGULAR", present: 18 }, 30)).toBe("Regular: on 18 of 30 reads with any of its listings in the top 100");
+    expect(T.brandClassLabel({ cls: "STAYER" }, 30)).toBe("Stayer: by reads with any of its listings in the top 100");
+    const mc = es.k.brands.find((b) => b.brand === "medicube")!;
+    expect(T.brandClassLabel(mc, es.window.reads)).toBe("Stayer: on 30 of 30 reads with any of its listings in the top 100");
     expect([T.SPIKERS_EMPTY, T.OUT_EMPTY, T.K_EMPTY, T.NO_LANE]).toEqual([
       "No listing in the latest top 20 is a spiker.",
       "Every listing in the track-record top 10 is in the latest top 10.",
       "No K-brand listing held a slot in this list's 30 days.",
       "No list has a lane with 14 reads in its last 30 days and no break in them yet.",
     ]);
+  });
+
+  it("pins every heading and label the view prints (S1–S3's words among them)", () => {
+    // S1 and S2: the glance's columns, and what each counts.
+    expect(T.GLANCE_COLUMNS).toEqual([
+      { head: "Market" },
+      { head: "Reads", sub: "in 30 days" },
+      { head: "Top-10 overlap", sub: "of 10, latest and track record" },
+      { head: "Stayers", sub: "in the latest top 10" },
+      { head: "Spikers", sub: "in the latest top 20" },
+      { head: "Occasional", sub: "of the latest 100" },
+      { head: "Top-10 listings", sub: "different, in 30 days" },
+    ]);
+    expect(T.K_GLANCE_GROUP).toBe("K-brands' share of top-10 slots");
+    expect(T.GLANCE_CAPTION).toBe("Each market of the list: its latest read against its last 30 days of reads. Select a row to read that market below.");
+    // S3: what a snapshot misses.
+    expect(T.OUT_HEADING).toBe("In the track-record top 10, not in the latest top 10");
+    expect(T.SPIKERS_HEADING).toBe("Spikers in the latest top 20");
+    expect(T.NEW_WITHIN).toBe("first held a slot within the last 7 reads");
+    expect(T.K_CARD_HEADING).toBe("K-brands in this list");
+    expect([T.SHOW_MORE, T.SHOW_LESS]).toEqual(["Show top 20", "Show top 10"]);
+    expect([T.TRACK_LOADING, T.TRACK_UNAVAILABLE]).toEqual(["Reading the track record…", "The track record could not be loaded."]);
+    // The brand table names how many brands it shows: the top 8, or fewer where fewer held a slot.
+    expect(K_BRAND_ROWS).toBe(8);
+    expect(T.brandTableHeading(K_BRAND_ROWS)).toBe("The 8 K-brands with the largest share of rank points");
+    expect(T.brandTableHeading(3)).toBe("The 3 K-brands with the largest share of rank points");
+    expect(T.brandTableHeading(1)).toBe("The K-brand with the largest share of rank points");
+    expect(T.BRAND_TABLE_SUB).toBe(
+      "Rank points: 101 − its rank on each read, 0 when absent. Rank points summarise ranks; a share of them is not a share of units, revenue or the market. Class: reads with any of the brand's listings in the top 100. Shares are floors\u00a0(≥).",
+    );
+    expect(T.K_CARD_NOTE).toBe(
+      "Every read counts in the 30 days column. K-brand figures are floors\u00a0(≥): untitled slots, brands outside the board's map and titles the matcher misses are not counted. A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",
+    );
   });
 
   it("reads the K card in two halves at a turnover, in three parts at two, and the 30 days always", () => {
@@ -148,15 +211,31 @@ describe("§3 — the exact lines", () => {
     expect(T.BRAND_TABLE_SUB).toBe(`Rank points: 101 − its rank on each read, 0 when absent. ${RANK_POINTS_LINE} Class: reads with any of the brand's listings in the top 100. Shares are floors (≥).`);
   });
 
-  it("3 Nov: the K card shows the half from 8 Oct beside the 30 days; the glance leaves the half before it empty", () => {
+  it("3 Nov: the K card and the glance show the half from 8 Oct beside the 30 days, and head it by what they show", () => {
     const q = salePayload("2026-11-03");
     const us = lane(q, "US");
     expect(T.kColumns(us).map((c) => c.head)).toEqual(["from 8 Oct · 27 reads", "30 days · 30 reads"]);
-    expect(T.partsHeading(us)).toBe("Read in two halves at the market-wide turnover of 8 Oct");
+    // One half drawn: never "two halves" over it.
+    expect(T.partsHeading(us)).toBe("From the market-wide turnover of 8 Oct, beside all 30 days");
     const g = T.glanceRow(us, q.splits, q.newestRead);
     expect(g.k[0]).toBe("");
     expect(g.k[1]).toMatch(/^≥/);
     expect(g.k[2]).toMatch(/^≥/);
+    // The UK, a day behind, still has 4 reads before 8 Oct, so the glance keeps that column for it; on 4 Nov no lane does,
+    // and the glance draws the half from 8 Oct beside the 30 days, with no blank column under "before 8 Oct".
+    expect(T.glanceTable(q.lanes, q.splits).heads).toEqual(["before 8 Oct", "from 8 Oct", "30 days"]);
+    const n4 = salePayload("2026-11-04");
+    const t = T.glanceTable(n4.lanes, n4.splits);
+    expect(t.group).toBe("K-brands' share of top-10 slots");
+    expect(t.heads).toEqual(["from 8 Oct", "30 days"]);
+    const g4 = T.glanceRow(lane(n4, "US"), n4.splits, n4.newestRead);
+    expect(t.rows.find((r) => r.market === "US")!.k).toEqual([g4.k[1], g4.k[2]]);
+    // Before the turnover only (the mirror case): "Before the market-wide turnover of 8 Oct, beside all 30 days".
+    const before: TrackLane = { ...us, k: { ...us.k, parts: us.k.parts.map((p, i) => ({ ...p, shown: i === 0 })) } };
+    expect(T.partsHeading(before)).toBe("Before the market-wide turnover of 8 Oct, beside all 30 days");
+    const three = lane(salePayload("2026-10-21", { back: "2026-10-15" }), "US");
+    const some: TrackLane = { ...three, k: { ...three.k, parts: three.k.parts.map((p, i) => ({ ...p, shown: i > 0 })) } };
+    expect(T.partsHeading(some)).toBe("Parts at the market-wide turnovers of 8 Oct and 15 Oct, beside all 30 days");
   });
 
   it("leaves a lane's glance part cells empty when it is split at other dates than the list's, or its share row fails the bare gate", () => {
@@ -168,7 +247,25 @@ describe("§3 — the exact lines", () => {
     expect(T.kRows(gated)[1].cells).toEqual(["≥2.0", "≥3.0", "≥2.4"]);
     const none: TrackLane = { ...us, k: { ...us.k, showParts: { share: false, mean: false }, brands: us.k.brands.map((b) => ({ ...b, parts: b.parts.map(() => null) })) } };
     expect(T.kColumns(none).map((c) => c.head)).toEqual(["30 days · 30 reads"]);
+    expect(T.brandColumns(none).map((c) => c.head)).toEqual(["30 days · 30 reads"]);
     expect(T.partsHeading(none)).toBeNull();
+  });
+
+  it("draws the brand table's part columns only where the slots row prints them (its bare gate is the top 100's)", () => {
+    // Spain · Beauty on 12 Oct: the share row's gate open, the slots row's closed — the parts table keeps its part columns
+    // (the share row prints them, the slots row the 30 days alone); the brand table shows the 30 days alone, no blank columns.
+    const us = lane(p, "US");
+    const shareOnly: TrackLane = { ...us, k: { ...us.k, showParts: { share: true, mean: false }, brands: us.k.brands.map((b) => ({ ...b, parts: b.parts.map(() => null) })) } };
+    expect(T.kColumns(shareOnly).map((c) => c.head)).toEqual(["before 8 Oct · 16 reads", "from 8 Oct · 14 reads", "30 days · 30 reads"]);
+    expect(T.kRows(shareOnly)).toEqual([
+      { label: "Share of top-10 slots held by K-brands", cells: ["≥20.0%", "≥30.0%", "≥24.6%"] },
+      { label: "K-brand slots a read (mean)", cells: ["", "", "≥2.4"] },
+    ]);
+    expect(T.brandColumns(shareOnly).map((c) => c.head)).toEqual(["30 days · 30 reads"]);
+    for (const b of shareOnly.k.brands) expect(T.brandCells(shareOnly, b)).toEqual([T.kShare(b.all)]);
+    // Both gates open: the brand table's columns are the parts table's.
+    expect(T.brandColumns(us)).toEqual(T.kColumns(us));
+    for (const b of us.k.brands) expect(T.brandCells(us, b)).toHaveLength(3);
   });
 });
 
@@ -194,6 +291,17 @@ describe("T12 — the copy lint", () => {
 
   it("has lines to lint", () => {
     expect(lines.length).toBeGreaterThan(500);
+  });
+
+  it("exempts only the framing sentences as agreed, word for word — a reworded constant cannot slip past the lint", () => {
+    expect([RANK_SHORT, SNAPSHOT_RECORD_LINE, SLOT_CHANGE_CAVEAT, FLOOR_REASONS, RANK_POINTS_LINE, K_BRAND_SHORT]).toEqual([
+      "A rank is Amazon's own relative ranking in one category on one marketplace, recalculated about hourly from sales, recent ones weighted more, and read here once a day; slots are listings, not units, revenue or market share.",
+      "The snapshot is the latest read; the track record is the last 30 days of reads — how often each listing held a slot in the top 100, and how high. Both are readings of rank; neither is sales.",
+      "A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.",
+      "untitled slots, brands outside the board's map and titles the matcher misses are not counted",
+      "Rank points summarise ranks; a share of them is not a share of units, revenue or the market.",
+      "A K-brand is a brand in the board's universe map; it includes Korean-founded brands now owned abroad (Dr.Jart+, owned by The Estée Lauder Companies) and Rael, founded in Los Angeles.",
+    ]);
   });
 
   it("says nothing of sales outside the imported framing", () => {

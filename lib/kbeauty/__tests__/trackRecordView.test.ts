@@ -66,6 +66,51 @@ describe("the rendered view", () => {
     expect(plain).toContain("Untitled listing · UNTUS");
     expect(plain).toMatch(/medicube · APR Corp 278470\.KS — medicube Zero Pore Pad/);
   });
+
+  /** The brand table's markup: from its heading to the end of its table. */
+  const brandTable = (h: string) => {
+    const at = h.indexOf("largest share of rank points");
+    return h.slice(at, h.indexOf("</table>", at));
+  };
+
+  it("keeps a brand named while its figures scroll on a phone: one sticky cell, the owner stacked under it below sm", () => {
+    const t = brandTable(html);
+    expect(plain).toContain("The 3 K-brands with the largest share of rank points");
+    const rows = [...t.matchAll(/<tr class="border-b border-border\/50[^"]*">([\s\S]*?)<\/tr>/g)].map((m) => m[1]);
+    expect(rows.length).toBe(3);
+    for (const r of rows) {
+      // The first cell sticks to the left edge of the scroll box, on the panel's own background.
+      expect(r).toMatch(/^<th scope="row" class="sticky left-0 z-10 bg-panel /);
+      // Below sm the Owner and class columns are hidden, their content in the brand's own cell.
+      expect(r).toMatch(/<td class="hidden [^"]*sm:table-cell">/);
+    }
+    expect(rows[0]).toMatch(/<span class="block text-label font-normal sm:hidden"><span class="block">.*APR Corp.*<\/span><span class="block">.*278470\.KS/);
+    expect(t).toMatch(/<table class="w-full border-collapse text-left text-data sm:min-w-\[420px\]">/);
+    // A brand's glyph is named with its counts.
+    expect(t).toMatch(/aria-label="Stayer: on 30 of 30 reads with any of its listings in the top 100"/);
+  });
+
+  it("draws the brand table's part columns only where the slots row prints them", () => {
+    const us = p.lanes.find((l) => l.market === "US")!;
+    const shareOnly = { ...us, k: { ...us.k, showParts: { share: true, mean: false }, brands: us.k.brands.map((b) => ({ ...b, parts: b.parts.map(() => null) })) } };
+    const h = renderToStaticMarkup(createElement(TrackListView, { data: { ...p, lanes: [shareOnly, ...p.lanes.filter((l) => l !== us)] } }));
+    const t = brandTable(h);
+    // One share column — the 30 days — and one figure a brand, no blank column under a date.
+    expect(text(t)).not.toMatch(/before 8 Oct|from 8 Oct/);
+    expect(text(t)).toContain("30 days · 30 reads");
+    const cells = [...t.matchAll(/<td[^>]*data-k-figure=""[^>]*>([^<]*)<\/td>/g)].map((m) => m[1]);
+    expect(cells).toHaveLength(us.k.brands.length);
+    for (const c of cells) expect(c).toMatch(/^≥/);
+    // The parts table keeps its halves: the share row prints them.
+    expect(text(h)).toContain("Read in two halves at the market-wide turnover of 8 Oct");
+  });
+
+  it("gives the glance's sticky column an edge where it scrolls, and its group row a sticky first cell", () => {
+    const edge = "max-lg:after:absolute max-lg:after:inset-y-0 max-lg:after:right-0 max-lg:after:w-px max-lg:after:bg-border max-lg:after:content-[&#x27;&#x27;]";
+    expect(html).toContain(`<tr class="text-micro uppercase tracking-wider text-text-faint"><th class="sticky left-0 z-10 bg-panel ${edge}"></th><th colSpan="6"></th><th colSpan="3" scope="colgroup" class="whitespace-nowrap `);
+    // The group row's first cell, the Market head and every market's cell.
+    expect(count(html, edge)).toBe(2 + p.lanes.length);
+  });
 });
 
 describe("T13 — the colour pin, over the source", () => {
@@ -85,8 +130,12 @@ describe("T13 — the colour pin, over the source", () => {
   });
 });
 
-describe("OwnerTag renders the Shelf lede's owner markup unchanged", () => {
-  /** The lede's owner, as ShelfPanel rendered it on main 29c13ea (inline). */
+describe("OwnerTag renders the Shelf lede's owner markup, its chip held as one box", () => {
+  /**
+   * The lede's owner, as ShelfPanel rendered it on main 29c13ea (inline), with round 1's one change: an ownership chip
+   * is one box whose label never breaks ("IPO" / "PENDING" drew as two dashed boxes at 390), held to the owner's name as
+   * a ticker is; a chip that names the entity preparing to list is an inline block of its own, its label held.
+   */
   function before(o: OwnerChip): ReactNode {
     const via = o.viaName ? { nameEn: o.viaName } : undefined;
     if (o.ticker)
@@ -97,21 +146,18 @@ describe("OwnerTag renders the Shelf lede's owner markup unchanged", () => {
         " ",
         createElement(ExposureTicker, { ticker: o.ticker, via }),
       );
-    return createElement(
-      Fragment,
-      null,
-      createElement(CompanyName, { id: o.id, className: "text-text-dim", children: o.name }),
-      " ",
-      createElement(
-        "span",
-        {
-          className: `rounded-full border px-1 text-micro font-semibold tracking-wider ${EXPRESSION_CHIP[o.expression].cls}`,
-          title: o.pendingViaName ? `${o.pendingViaName} is the entity preparing to list, not ${o.name}.` : EXPRESSION_CHIP[o.expression].title,
-        },
-        EXPRESSION_CHIP[o.expression].label,
-        o.pendingViaName && ` · via ${o.pendingViaName}`,
-      ),
+    const pending = o.pendingViaName;
+    const chip = createElement(
+      "span",
+      {
+        className: `${pending ? "inline-block max-w-full" : "whitespace-nowrap"} rounded-full border px-1 text-micro font-semibold tracking-wider ${EXPRESSION_CHIP[o.expression].cls}`,
+        title: pending ? `${pending} is the entity preparing to list, not ${o.name}.` : EXPRESSION_CHIP[o.expression].title,
+      },
+      pending ? createElement("span", { className: "whitespace-nowrap" }, EXPRESSION_CHIP[o.expression].label) : EXPRESSION_CHIP[o.expression].label,
+      pending && ` · via ${pending}`,
     );
+    const name = createElement(CompanyName, { id: o.id, className: "text-text-dim", children: o.name });
+    return pending ? createElement(Fragment, null, name, " ", chip) : createElement("span", { className: "whitespace-nowrap" }, name, " ", chip);
   }
   const owners: OwnerChip[] = [
     { id: "apr", name: "APR Corp", expression: "direct", ticker: "278470.KS" },
@@ -125,4 +171,25 @@ describe("OwnerTag renders the Shelf lede's owner markup unchanged", () => {
     it(`${o.name} (${o.expression}${o.ticker ? `, ${o.ticker}` : ""})`, () => {
       expect(renderToStaticMarkup(createElement(OwnerTag, { owner: o }))).toBe(renderToStaticMarkup(createElement(Fragment, null, before(o))));
     });
+
+  it("gives a chip's label no break opportunity, inline or stacked", () => {
+    for (const o of owners.filter((x) => !x.ticker)) {
+      for (const stacked of [false, true]) {
+        const html = renderToStaticMarkup(createElement(OwnerTag, { owner: o, stacked }));
+        const label = EXPRESSION_CHIP[o.expression].label;
+        // The label sits inside an element that does not wrap: the chip itself, or (with a "via") its own span.
+        const at = html.indexOf(`>${label}<`);
+        expect(at, o.name).toBeGreaterThan(-1);
+        const open = html.lastIndexOf("<span", at);
+        expect(html.slice(open, at), `${o.name} ${stacked}`).toMatch(/whitespace-nowrap/);
+      }
+    }
+  });
+
+  it("stacks the owner's name over its ticker or chip for a narrow cell, one line each", () => {
+    const html = renderToStaticMarkup(createElement(OwnerTag, { owner: owners[0], stacked: true }));
+    expect(html).toMatch(/^<span class="block"><span class="text-text-dim">APR Corp<\/span><\/span><span class="block">.*278470\.KS.*<\/span>$/);
+    const chip = renderToStaticMarkup(createElement(OwnerTag, { owner: owners[3], stacked: true }));
+    expect(chip).toMatch(/^<span class="block"><span class="text-text-dim">GOODAI GLOBAL INC\.<\/span><\/span><span class="block"><span class="whitespace-nowrap rounded-full/);
+  });
 });

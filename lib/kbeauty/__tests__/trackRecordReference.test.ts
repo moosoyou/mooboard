@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ABOUT_THE_DATA, DERIVED_SIGNALS, MARKET_WIDE_TURNOVER_RULE, TRACK_RECORD_LEAVES_OUT, TRACK_RECORD_READINGS } from "../aboutData";
 import { FLOOR_REASONS, LISTING_DEFINITION, RANK_POINTS_LINE, RANK_SHORT, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, SNAPSHOT_RECORD_LINE, TRACK_RECORD_LIMIT, snapshotLine } from "../amazonTerms";
+import { trackCacheControl } from "../cachePolicy";
 
 /**
  * Shelf · Track record in the Reference and across the board (T12, T18): the
@@ -26,22 +27,35 @@ describe("T18 — the Reference", () => {
         "Presence is the share of those reads on which a listing held a slot in the top 100; top-10 days, the reads on which it ranked 1–10; median rank, over the reads it was present (the mean of the two middle ranks when their number is even). " +
         `Rank points: each read gives a listing 101 − its rank, and 0 when absent; the track record orders listings by their average over the reads, then by presence, then by best rank, and "track record #n" is a listing's position in that order. ${RANK_POINTS_LINE} ` +
         "Stayer: present on 80% or more of the reads; regular, 40% to under 80%; occasional, under 40%. " +
-        "Spiker: in the latest top 20 and either occasional or first held a slot within the list's last 7 reads (that test only where the list has at least 21 reads banked). " +
+        // The newness test counts a lane's reads (one market on one list), never the list's across its markets.
+        "Spiker: in the latest top 20 and either occasional or first held a slot within the lane's last 7 reads (that test only where the lane has at least 21 reads banked). " +
         "Listings are counted as the Amazon entry defines them; an ASIN repeated on one read counts once, at its best rank.",
       "Three measures of how steadily listings hold a slot, kept apart by name: stayer, regular and occasional (Track record) count the last 30 days of reads of one list, every listing alike; " +
-        "durable (≥ 75% and on the latest read) and transient (≤ 25%) count a company's credited listings, over History's 180-day window in History and over the last 30 days in Companies, where days credited to another owner are left out. " +
+        // Each clause names how it treats a day credited to another owner: History counts it as absent, Companies leaves it out.
+        "durable (≥ 75% and on the latest read) and transient (≤ 25%) count a company's credited listings, over History's 180-day window in History, where days credited to another owner count as absent, and over the last 30 days in Companies, where they are left out. " +
         "A listing can be durable in History and not a stayer in the Track record.",
     ]);
     for (const r of TRACK_RECORD_READINGS) expect(DERIVED_SIGNALS.readings).toContain(r);
     expect(TRACK_RECORD_LIMIT).toBe("In the track record, a listing that keeps its slot has held Amazon's rank against the others on that store, read once a day; the rank gives no amount.");
     expect(DERIVED_SIGNALS.limits).toContain(TRACK_RECORD_LIMIT);
     expect(TRACK_RECORD_LEAVES_OUT).toEqual([
-      "Track record: a lane (one market on one list) is not shown when its 30 days hold fewer than 14 reads, when its latest read is 3 or more days behind the board's newest read, or when its 30 days include a reshuffle or a gap across which more than 25% of the list changed (the reads cannot vouch for continuity, as in History and Companies); a list with no lane shown is not offered. " +
-        "Amazon Japan answers the collector with its automated-access check on most days, so Japan's lists are the ones most often left out.",
+      // No second, undated wording of why Japan is read least: that is the Amazon entry's one dated limit.
+      "Track record: a lane (one market on one list) is not shown when its 30 days hold fewer than 14 reads, when its latest read is 3 or more days behind the board's newest read, or when its 30 days include a reshuffle or a gap across which more than 25% of the list changed (the reads cannot vouch for continuity, as in History and Companies); a list with no lane shown is not offered.",
       "Track record: a K-brand figure is shown for one half only where that half has at least 4 reads, and halves are set beside the figure for all 30 days only where the columns set side by side differ in mean untitled slots a read (in the top 10 for the share of top-10 slots, in the top 100 otherwise) by less than 2.5; otherwise that row shows the figure for all 30 days alone, which counts every read. " +
         "A market's list split at other dates than the rest of the glance shows its halves in its own K-brand card only.",
     ]);
     for (const l of TRACK_RECORD_LEAVES_OUT) expect(DERIVED_SIGNALS.leavesOut).toContain(l);
+    expect(TRACK_RECORD_LEAVES_OUT.join(" ")).not.toMatch(/automated-access|most days/);
+  });
+
+  it("says how long the Track record's answer is cached, as trackCacheControl sets it, and that the view prints its dates", () => {
+    expect(amazon.cadence).toContain(
+      "Shelf\u00a0·\u00a0Track record's answer is cached until the next 07:30 KST (between 15 minutes and 6 hours), and a copy up to a day older may be shown while it refreshes; the view prints the dates its figures rest on.",
+    );
+    // 07:30 KST is 22:30 UTC; 15 minutes and 6 hours are its floor and cap; a day of stale-while-revalidate.
+    expect(trackCacheControl(Date.parse("2026-10-22T22:29:00Z"))).toBe("public, s-maxage=900, stale-while-revalidate=86400");
+    expect(trackCacheControl(Date.parse("2026-10-22T22:31:00Z"))).toBe("public, s-maxage=21600, stale-while-revalidate=86400");
+    expect(trackCacheControl(Date.parse("2026-10-22T18:00:00Z"))).toBe("public, s-maxage=16200, stale-while-revalidate=86400");
   });
 
   it("builds every figure in those lines from its constant — no threshold written by hand", () => {
@@ -67,7 +81,9 @@ describe("T18 — the Reference", () => {
   it("points the slot definition and Today's snapshot line at the Track record, in its own figures", () => {
     expect(SLOT_DEFINITION).toContain("how consistently a listing holds a slot over many reads (presence and top-10 days over the last 30 days of reads, in Shelf · Track record) is its track record");
     expect(snapshotLine("07:00 KST")).toContain("is in Shelf · Track record.");
-    for (const s of [SLOT_DEFINITION, SNAPSHOT_RECORD_LINE, snapshotLine("07:00 KST")]) expect(s).not.toMatch(/\bplaces?\b/);
+    // "Held a slot" is the one phrase, in the Listing definition the readings point to as well.
+    for (const s of [SLOT_DEFINITION, SNAPSHOT_RECORD_LINE, snapshotLine("07:00 KST"), LISTING_DEFINITION]) expect(s).not.toMatch(/\bplaces?\b/);
+    expect(LISTING_DEFINITION).toContain("a product that held a slot before under another ASIN");
   });
 });
 

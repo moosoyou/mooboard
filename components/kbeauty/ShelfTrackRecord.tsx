@@ -8,15 +8,17 @@ import { ownerEstablished } from "@/lib/kbeauty/signal";
 import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 import type { TrackLane, TrackRecordPayload, TrackRow } from "@/lib/kbeauty/trackRecord";
 import {
-  BRAND_TABLE_HEADING,
   BRAND_TABLE_SUB,
   brandCells,
+  brandClassLabel,
+  brandColumns,
+  brandTableHeading,
   classLabel,
   FLOORS_NOTE,
+  GLANCE_CAPTION,
   GLANCE_COLUMNS,
   glanceHeading,
-  glanceKHeaders,
-  glanceRow,
+  glanceTable,
   glanceTurnover,
   K_CARD_HEADING,
   K_CARD_NOTE,
@@ -46,6 +48,7 @@ import {
   tiles,
   titleOf,
   TRACK_LEDE,
+  TRACK_LOADING,
   TRACK_UNAVAILABLE,
 } from "@/lib/kbeauty/trackRecordText";
 import { HistoryError } from "@/lib/kbeauty/useShelfHistory";
@@ -127,7 +130,7 @@ export function ShelfTrackRecord({ onNode }: { onNode?: (node: string | null) =>
       )}
 
       {loading ? (
-        <p className="px-4 py-6 text-xs text-text-dim">Reading the track record…</p>
+        <p className="px-4 py-6 text-xs text-text-dim">{TRACK_LOADING}</p>
       ) : none ? (
         <p className="px-4 py-6 text-data text-text-dim">{NO_LANE}</p>
       ) : !q || q.isError || !q.data ? (
@@ -197,11 +200,19 @@ export function TrackListView({ data }: { data: TrackRecordPayload }) {
   );
 }
 
+/**
+ * The sticky first column's right edge, where the table scrolls (below lg): a 1px rule the scrolled cells slide under,
+ * so the half-hidden digits of the column beside it read as cut by an edge, not as a stray figure beside "US". A
+ * pseudo-element, not a box-shadow: a shadow on this border-collapse table's sticky cell did not paint in Chrome (round 1).
+ */
+const STICKY_EDGE = "max-lg:after:absolute max-lg:after:inset-y-0 max-lg:after:right-0 max-lg:after:w-px max-lg:after:bg-border max-lg:after:content-['']";
+/** The same edge where a table scrolls below sm only (the brand table, which fits its card from sm). */
+const PHONE_EDGE = "max-sm:after:absolute max-sm:after:inset-y-0 max-sm:after:right-0 max-sm:after:w-px max-sm:after:bg-border max-sm:after:content-['']";
+
 function Glance({ data, selected, onSelect }: { data: TrackRecordPayload; selected: string; onSelect: (m: string) => void }) {
-  const newest = data.lanes.map((l) => l.latestRead).sort().at(-1) ?? "";
   const turnover = glanceTurnover(data.lanes);
-  const kh = glanceKHeaders(data.splits);
-  const rows = data.lanes.map((l) => glanceRow(l, data.splits, newest));
+  const kh = glanceTable(data.lanes, data.splits);
+  const rows = kh.rows;
   const kCols = kh.heads.length;
   return keepTogetherIn(
     <section className="border-b border-border px-4 pb-3 pt-4">
@@ -212,20 +223,23 @@ function Glance({ data, selected, onSelect }: { data: TrackRecordPayload; select
         </p>
       )}
       <div className="mt-2 overflow-x-auto">
-        <table className={`w-full border-collapse text-left text-data ${data.splits.length ? "min-w-[760px]" : "min-w-[600px]"}`}>
-          <caption className="sr-only">Each market of the list: its latest read against its last 30 days of reads. Select a row to read that market below.</caption>
+        <table className={`w-full border-collapse text-left text-data ${kCols > 1 ? "min-w-[760px]" : "min-w-[600px]"}`}>
+          <caption className="sr-only">{GLANCE_CAPTION}</caption>
           <thead>
             {kh.group && (
+              // One line high, its first cell sticky with the Market column: at a phone's scrollLeft 0 the row is a slim
+              // band under the column's edge, not a two-line blank above the heads.
               <tr className="text-micro uppercase tracking-wider text-text-faint">
-                <th colSpan={GLANCE_COLUMNS.length} />
-                <th colSpan={kCols} scope="colgroup" className="border-b border-border px-2 pb-0.5 text-center font-semibold">
+                <th className={`sticky left-0 z-10 bg-panel ${STICKY_EDGE}`} />
+                <th colSpan={GLANCE_COLUMNS.length - 1} />
+                <th colSpan={kCols} scope="colgroup" className="whitespace-nowrap border-b border-border px-2 pb-0.5 text-center font-semibold">
                   {kh.group}
                 </th>
               </tr>
             )}
             <tr className="border-b border-border align-bottom text-micro uppercase tracking-wider text-text-faint">
               {GLANCE_COLUMNS.map((c, i) => (
-                <th key={c.head} scope="col" className={`py-1 pr-3 font-semibold ${i === 0 ? "sticky left-0 z-10 bg-panel pl-0" : "text-right"}`}>
+                <th key={c.head} scope="col" className={`py-1 pr-3 font-semibold ${i === 0 ? `sticky left-0 z-10 bg-panel pl-0 ${STICKY_EDGE}` : "text-right"}`}>
                   {c.head}
                   {c.sub && <small className="block font-normal normal-case tracking-normal">{c.sub}</small>}
                 </th>
@@ -254,7 +268,7 @@ function Glance({ data, selected, onSelect }: { data: TrackRecordPayload; select
                   }}
                   className={`cursor-pointer border-b border-border/50 last:border-0 focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2 ${on ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
                 >
-                  <th scope="row" className={`sticky left-0 z-10 whitespace-nowrap py-1.5 pr-3 font-semibold text-text ${on ? "bg-panel-2" : "bg-panel"}`}>
+                  <th scope="row" className={`sticky left-0 z-10 whitespace-nowrap py-1.5 pr-3 font-semibold text-text ${STICKY_EDGE} ${on ? "bg-panel-2" : "bg-panel"}`}>
                     {r.name}
                     {r.to && <span className="num block text-micro font-normal text-text-faint">{r.to}</span>}
                   </th>
@@ -438,13 +452,18 @@ function CallOut({ heading, empty, rows, line, date }: { heading: string; empty:
   );
 }
 
-/** A K column's head, "before 8 Oct · 15 reads", as its date over its reads (the "·" kept for a screen reader and a copy). */
-function ColumnHead({ head }: { head: string }) {
+/**
+ * A K column's head, "before 8 Oct · 15 reads", as its date over its reads (the "·" kept for a screen reader and a copy).
+ * `narrow`: below sm the head may take two lines, "before" over "8 Oct" (the date itself held by a no-break space), so a
+ * column is as wide as its figures — the brand table's three share columns then fit beside the brand at 320.
+ */
+function ColumnHead({ head, narrow = false }: { head: string; narrow?: boolean }) {
   const at = head.lastIndexOf(" · ");
   if (at < 0) return <>{head}</>;
+  const date = head.slice(0, at);
   return (
     <>
-      <span className="whitespace-nowrap">{head.slice(0, at)}</span>
+      <span className={narrow ? "sm:whitespace-nowrap" : "whitespace-nowrap"}>{narrow ? date.replace(/(\d) (?=[A-Z])/g, "$1\u00a0") : date}</span>
       <span className="block whitespace-nowrap font-normal">
         <span className="sr-only"> · </span>
         {head.slice(at + 3)}
@@ -455,6 +474,7 @@ function ColumnHead({ head }: { head: string }) {
 
 function KCard({ lane }: { lane: TrackLane }) {
   const cols = kColumns(lane);
+  const bcols = brandColumns(lane);
   const heading = partsHeading(lane);
   const rows = kRows(lane);
   const brands = lane.k.brands;
@@ -504,48 +524,64 @@ function KCard({ lane }: { lane: TrackLane }) {
             <p className="mt-1.5 text-label leading-snug text-text-faint">{K_CARD_NOTE}</p>
           </div>
           <div className="min-w-0">
-            <h5 className="text-label font-semibold uppercase tracking-wider text-text-dim">{BRAND_TABLE_HEADING}</h5>
+            <h5 className="text-label font-semibold uppercase tracking-wider text-text-dim">{brandTableHeading(brands.length)}</h5>
             <p className="text-label leading-snug text-text-faint">{BRAND_TABLE_SUB}</p>
             {brands.length === 0 ? (
               <p className="mt-1 text-data text-text-dim">{K_EMPTY}</p>
             ) : (
+              // Below sm the owner sits under its brand in one sticky cell (its class glyph before the name), so the share
+              // columns fit beside it at 390 and a brand stays named while its figures are scrolled to at 320.
               <div className="mt-1.5 overflow-x-auto">
-                <table className="w-full min-w-[420px] border-collapse text-left text-data">
+                <table className="w-full border-collapse text-left text-data sm:min-w-[420px]">
                   <thead>
                     <tr className="border-b border-border align-bottom text-micro text-text-faint">
-                      <th scope="col" className="py-1 pr-2 font-semibold uppercase tracking-wider">
+                      <th scope="col" className={`sticky left-0 z-10 bg-panel py-1 pr-2 font-semibold uppercase tracking-wider ${PHONE_EDGE}`}>
                         Brand
                       </th>
-                      <th scope="col" className="py-1 pr-2 font-semibold uppercase tracking-wider">
+                      <th scope="col" className="hidden py-1 pr-2 font-semibold uppercase tracking-wider sm:table-cell">
                         Owner
                       </th>
-                      <th scope="col" className="py-1 pr-2 font-normal">
+                      <th scope="col" className="hidden py-1 pr-2 font-normal sm:table-cell">
                         <span className="sr-only">Class</span>
                       </th>
-                      {cols.map((c) => (
-                        <th key={c.head} scope="col" className={`py-1 pr-2 text-right font-semibold ${c.part == null && cols.length > 1 ? "border-l border-border pl-2" : ""}`}>
-                          <ColumnHead head={c.head} />
+                      {bcols.map((c) => (
+                        <th key={c.head} scope="col" className={`py-1 pr-1.5 text-right font-semibold sm:pr-2 ${c.part == null && bcols.length > 1 ? "border-l border-border pl-1.5 sm:pl-2" : ""}`}>
+                          <ColumnHead head={c.head} narrow />
                         </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {brands.map((b) => (
-                      <tr key={b.brand} className="border-b border-border/50 last:border-0">
-                        <th scope="row" className="py-1 pr-2 font-semibold text-text">
-                          <BrandName brand={b.brand} asOf={lane.latestRead} />
-                        </th>
-                        <td className="py-1 pr-2 text-label">{b.owner && ownerEstablished(b.owner) ? <OwnerTag owner={b.owner} /> : null}</td>
-                        <td className="py-1 pr-2">
-                          <ClassGlyph cls={b.cls} label={`${b.cls === "STAYER" ? "Stayer" : b.cls === "REGULAR" ? "Regular" : "Occasional"}: by reads with any of its listings in the top 100`} />
-                        </td>
-                        {brandCells(lane, b).map((c, i) => (
-                          <td key={i} data-k-figure="" className={`num py-1 pr-2 text-right tabular-nums text-text ${cols[i].part == null && cols.length > 1 ? "border-l border-border pl-2" : ""}`}>
-                            {c}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
+                    {brands.map((b) => {
+                      const owner = b.owner && ownerEstablished(b.owner) ? b.owner : null;
+                      const glyph = <ClassGlyph cls={b.cls} label={brandClassLabel(b, lane.window.reads)} />;
+                      return (
+                        <tr key={b.brand} className="border-b border-border/50 last:border-0">
+                          <th scope="row" className={`sticky left-0 z-10 bg-panel py-1 pr-2 align-top font-semibold text-text ${PHONE_EDGE}`}>
+                            {/* Below sm, the glyph beside the brand and its owner (a flex row, so a two-line name never strands the glyph). */}
+                            <span className="flex items-start gap-1 sm:block">
+                              <span className="shrink-0 sm:hidden">{glyph}</span>
+                              <span className="min-w-0">
+                                <BrandName brand={b.brand} asOf={lane.latestRead} />
+                                {owner && (
+                                  <span className="block text-label font-normal sm:hidden">
+                                    <OwnerTag owner={owner} stacked />
+                                  </span>
+                                )}
+                              </span>
+                            </span>
+                          </th>
+                          <td className="hidden py-1 pr-2 text-label sm:table-cell">{owner ? <OwnerTag owner={owner} /> : null}</td>
+                          <td className="hidden py-1 pr-2 sm:table-cell">{glyph}</td>
+                          {brandCells(lane, b).map((c, i) => (
+                            // Below sm the brand table's figures are a step smaller (text-label), so brand, owner and three shares fit 320.
+                            <td key={i} data-k-figure="" className={`num py-1 pr-1.5 text-right align-top text-label tabular-nums text-text sm:pr-2 sm:text-data ${bcols[i].part == null && bcols.length > 1 ? "border-l border-border pl-1.5 sm:pl-2" : ""}`}>
+                              {c}
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

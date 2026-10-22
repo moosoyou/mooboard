@@ -495,7 +495,9 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
     const r = ownerRead(owner({ expression: "direct", ticker: "001040.KS", viaName: "CJ Corp" }), "Beauty · Top 100");
     // The card's stat prints "243 top-10 listing-days" (a sum over listings, which can exceed the days read): its Cannot say names that figure,
     // and the window it counts over; "track record" names the Track record's figures alone (presence and top-10 days over 30 days of reads).
-    expect(r.cannot).toContain("each read is a snapshot, and days present and top-10 listing-days count reads over History's 180-day window, still not sales.");
+    // Top-10 listing-days sum over listings, so they do not "count reads": both figures are counted over the window's reads.
+    expect(r.cannot).toContain("each read is a snapshot; days present and top-10 listing-days are counted over History's 180-day window of reads, and neither is sales.");
+    expect(r.cannot).not.toMatch(/count reads|still not sales/);
     expect(r.cannot).toContain("recalculated about hourly from sales, recent ones weighted more, and read here once a day at 07:00 KST");
     expect(r.cannot).not.toMatch(/track record/i);
     expect(r.cannot).not.toMatch(/top-10 days/);

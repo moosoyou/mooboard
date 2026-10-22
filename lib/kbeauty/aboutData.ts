@@ -567,7 +567,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it. " +
       `${K_BRAND_DEFINITION} ${FLOOR_ROUNDING}`,
     cadence:
-      `Read once a day at ${readTimesSentence()}; the board's reads are cached for 15 minutes, and a copy up to an hour older may be shown while it refreshes; ${SHELF_TRACK_RECORD}'s, until 07:30 KST (at most 6 hours), and up to a day older while it refreshes, each with its own dates. ` +
+      `Read once a day at ${readTimesSentence()}; the board's reads are cached for 15 minutes, and a copy up to an hour older may be shown while it refreshes; ${SHELF_TRACK_RECORD}'s answer is cached until the next 07:30 KST (between 15 minutes and 6 hours), and a copy up to a day older may be shown while it refreshes; the view prints the dates its figures rest on. ` +
       `History reads a window of the last ${SHELF_HISTORY_WINDOW_DAYS} calendar days of banked reads. A day that failed to read is a gap — never filled in.`,
     limits: [
       RANK_DEFINITION,
@@ -919,17 +919,20 @@ export const TRACK_RECORD_READINGS: readonly string[] = [
     "Presence is the share of those reads on which a listing held a slot in the top 100; top-10 days, the reads on which it ranked 1–10; median rank, over the reads it was present (the mean of the two middle ranks when their number is even). " +
     `Rank points: each read gives a listing ${DEPTH + 1} − its rank, and 0 when absent; the track record orders listings by their average over the reads, then by presence, then by best rank, and "track record #n" is a listing's position in that order. ${RANK_POINTS_LINE} ` +
     `Stayer: present on ${pctOf(STAYER_MIN)} or more of the reads; regular, ${pctOf(REGULAR_MIN)} to under ${pctOf(STAYER_MIN)}; occasional, under ${pctOf(REGULAR_MIN)}. ` +
-    `Spiker: in the latest top ${SPIKER_TOP} and either occasional or first held a slot within the list's last ${SPIKER_RECENT_READS} reads (that test only where the list has at least ${SPIKER_NEW_MIN_BANKED} reads banked). ` +
+    `Spiker: in the latest top ${SPIKER_TOP} and either occasional or first held a slot within the lane's last ${SPIKER_RECENT_READS} reads (that test only where the lane has at least ${SPIKER_NEW_MIN_BANKED} reads banked). ` +
     "Listings are counted as the Amazon entry defines them; an ASIN repeated on one read counts once, at its best rank.",
   `Three measures of how steadily listings hold a slot, kept apart by name: stayer, regular and occasional (Track record) count the last ${TRACK_WINDOW_DAYS} days of reads of one list, every listing alike; ` +
-    `durable (≥ ${pctOf(DURABLE_RESIDENCY)} and on the latest read) and transient (≤ ${pctOf(TRANSIENT_RESIDENCY)}) count a company's credited listings, over History's ${SHELF_HISTORY_WINDOW_DAYS}-day window in History and over the last ${COMPANY_SHELF_WINDOW_DAYS} days in Companies, where days credited to another owner are left out. ` +
+    // History counts a day credited to another owner as absent (history.ts: residency = days ÷ every read); Companies leaves it out
+    // (companyShelf.ts: present ÷ eligible reads) — each clause names its own, so "where…" cannot be read as covering both.
+    `durable (≥ ${pctOf(DURABLE_RESIDENCY)} and on the latest read) and transient (≤ ${pctOf(TRANSIENT_RESIDENCY)}) count a company's credited listings, over History's ${SHELF_HISTORY_WINDOW_DAYS}-day window in History, where days credited to another owner count as absent, and over the last ${COMPANY_SHELF_WINDOW_DAYS} days in Companies, where they are left out. ` +
     "A listing can be durable in History and not a stayer in the Track record.",
 ];
 
 /** What the Track record leaves out (Derived signals' leavesOut), from the constants that decide it (trackRecord.laneGate, kParts). */
 export const TRACK_RECORD_LEAVES_OUT: readonly string[] = [
-  `Track record: a lane (one market on one list) is not shown when its ${TRACK_WINDOW_DAYS} days hold fewer than ${MIN_HISTORY_DAYS} reads, when its latest read is ${SHELF_STALE_DAYS} or more days behind the board's newest read, or when its ${TRACK_WINDOW_DAYS} days include a reshuffle or a gap across which more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the list changed (the reads cannot vouch for continuity, as in History and Companies); a list with no lane shown is not offered. ` +
-    "Amazon Japan answers the collector with its automated-access check on most days, so Japan's lists are the ones most often left out.",
+  // Which lanes it leaves out on a given day is not restated here: why Japan is read least is the Amazon entry's one dated
+  // limit (the automated-access check), and a second, undated wording of it would drift.
+  `Track record: a lane (one market on one list) is not shown when its ${TRACK_WINDOW_DAYS} days hold fewer than ${MIN_HISTORY_DAYS} reads, when its latest read is ${SHELF_STALE_DAYS} or more days behind the board's newest read, or when its ${TRACK_WINDOW_DAYS} days include a reshuffle or a gap across which more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the list changed (the reads cannot vouch for continuity, as in History and Companies); a list with no lane shown is not offered.`,
   `Track record: a K-brand figure is shown for one half only where that half has at least ${WINDOW_OK_DAYS} reads, and halves are set beside the figure for all ${TRACK_WINDOW_DAYS} days only where the columns set side by side differ in mean untitled slots a read (in the top 10 for the share of top-10 slots, in the top 100 otherwise) by less than ${BARE_TOLERANCE}; otherwise that row shows the figure for all ${TRACK_WINDOW_DAYS} days alone, which counts every read. ` +
     "A market's list split at other dates than the rest of the glance shows its halves in its own K-brand card only.",
 ];

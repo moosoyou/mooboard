@@ -340,6 +340,8 @@ describe("T8 — K-brand parts", () => {
     expect(l.k.brands[0]).toMatchObject({ cls: "STAYER", owner: { name: "APR Corp", ticker: "278470.KS", expression: "direct" } });
     expect(l.k.brands[0].all).toBeCloseTo(99 / 5050, 9);
     expect(l.k.brands[2].cls).toBe("REGULAR");
+    // The class's count, for its glyph's name: reads with any of the brand's listings in the top 100 (Joseon from 8 Oct).
+    expect(l.k.brands.map((b) => b.present)).toEqual([30, 30, 14]);
     expect(l.k.brands[2].parts).toEqual([0, expect.any(Number)]);
     expect(K_BRAND_ROWS).toBe(8);
   });

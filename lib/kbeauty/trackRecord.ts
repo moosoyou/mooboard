@@ -147,6 +147,8 @@ export interface KBrand {
   owner: OwnerChip | null;
   /** Reads with any of the brand's listings in the top 100, by class. */
   cls: PersistenceClass;
+  /** Those reads, counted (of the lane's reads in the window). */
+  present: number;
   /** Share of rank points per part, aligned with `k.parts`; null where not printed. */
   parts: (number | null)[];
   /** Share of rank points over all 30 days. */
@@ -515,6 +517,7 @@ export function foldLane(input: LaneInput): FoldedLane | null {
         brand,
         owner: ownerOf(brand),
         cls: classOf(presentReads / N),
+        present: presentReads,
         parts: parts.map((p, j) => (p.shown && showParts.mean && totalPart[j] > 0 ? ls.reduce((a, s) => a + pointsIn(s, partIdx[j]), 0) / totalPart[j] : null)),
         all: totalAll > 0 ? pts / totalAll : 0,
         _pts: pts,

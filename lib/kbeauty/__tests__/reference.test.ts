@@ -1793,7 +1793,7 @@ describe("the Amazon entry's live lines read every ladder", () => {
 
 // ─── The agreed Amazon framing (owner, 21 Oct 2026) ─────────────────────────
 
-import { FLOOR_REASONS, FLOOR_ROUNDING, K_BRAND_DEFINITION, K_BRAND_SHORT, LISTING_DEFINITION, MOVE_CAVEAT, MOVE_SHORT, RANK_DEFINITION, RANK_SHORT, RATINGS_DEFINITION, RATINGS_TITLE, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, atLeast, floorChange, floorDigits, floorSentence, floorValue, partOfFloor, snapshotLine } from "../amazonTerms";
+import { FLOOR_REASONS, FLOOR_ROUNDING, K_BRAND_DEFINITION, K_BRAND_SHORT, LISTING_DEFINITION, MOVE_CAVEAT, MOVE_SHORT, RANK_DEFINITION, RANK_POINTS_LINE, RANK_SHORT, RATINGS_DEFINITION, RATINGS_TITLE, SHELF_TRACK_RECORD, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, SNAPSHOT_RECORD_LINE, atLeast, floorChange, floorDigits, floorSentence, floorValue, partOfFloor, snapshotLine } from "../amazonTerms";
 import { OWNER_CARD_FLOORS, TURNOVER_CARD_NOTE, TURNOVER_RULE, TURNOVER_RULE_CLAUSE, turnoversWithin } from "../historyText";
 import { shelfDirection } from "../overview";
 import { slotChange } from "../overviewText";
@@ -1880,7 +1880,7 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
     expect(amazonText.split("A turnover is labelled, never excluded").length - 1).toBe(1);
     expect(amazon.limits).toContain(LISTING_DEFINITION);
     expect(LISTING_DEFINITION).toBe(
-      "A listing is one ASIN on one marketplace: a new size or a renewal is a new listing with its own history, so a listing first seen this week can be a product that held a place before under another ASIN.",
+      "A listing is one ASIN on one marketplace: a new size or a renewal is a new listing with its own history, so a listing first seen this week can be a product that held a slot before under another ASIN.",
     );
     expect(amazon.limits).toContain(RATINGS_DEFINITION);
     expect(RATINGS_DEFINITION).toBe(
@@ -1933,6 +1933,13 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
     expect(SLOT_CHANGE_CAVEAT).toBe("A change in K-brand slots can come from K listings gaining or from other listings slowing; it does not show that K-brands sold more.");
     expect(MOVE_CAVEAT).toBe("A rank is Amazon's own relative ranking, recalculated about hourly from sales, recent ones weighted more, and read here once a day: a climb can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.");
     expect(FLOOR_REASONS).toBe("untitled slots, brands outside the board's map and titles the matcher misses are not counted");
+    // Shelf · Track record's two framing constants, word for word: the copy lint exempts them by identity, so a rewording
+    // (a share of rank points read as market share) must fail here.
+    expect(RANK_POINTS_LINE).toBe("Rank points summarise ranks; a share of them is not a share of units, revenue or the market.");
+    expect(SNAPSHOT_RECORD_LINE).toBe(
+      "The snapshot is the latest read; the track record is the last 30 days of reads — how often each listing held a slot in the top 100, and how high. Both are readings of rank; neither is sales.",
+    );
+    expect(SHELF_TRACK_RECORD).toBe("Shelf\u00a0·\u00a0Track record");
     expect(RATINGS_TITLE).toBe("Amazon's star rating and global ratings count for this listing's variation family, as this store shows them; they can differ by store — never this market's sales");
     // History prints days present and top-10 LISTING-days, never "top-10 days": Today points at the figures History shows.
     expect(snapshotLine("07:00 KST")).toBe("One read a day at 07:00 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (presence and top-10 days over the last 30 days of reads) is in Shelf · Track record.");
