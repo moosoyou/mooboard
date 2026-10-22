@@ -104,6 +104,17 @@ describe("B3 — the product block, never the whole page", () => {
     expect(us(null, { ratings: false })).toMatchObject({ badge_state: "unparsed", region_hits: 0 });
   });
 
+  it("a period other than the month in the block → unparsed, never absent (an archived page prints \"10K+ bought in past week\" in its quick view)", () => {
+    for (const t of ["10K+ bought in past week", "500+ bought in the last week", "1K+ bought in past 30 days", "50+ bought in past 7 day"]) {
+      expect(us(null, { extraBlock: line(t) }), t).toMatchObject({ badge_state: "unparsed", badge_floor: null, region_hits: 0 });
+      // Beside a month's badge it is still a text the pattern does not read: unparsed, not shown.
+      expect(us(line("1K+ bought in past month"), { extraBlock: line(t) }), t).toMatchObject({ badge_state: "unparsed", badge_floor: null, region_hits: 1 });
+    }
+    // The month's own wording is unchanged: shown, its minimum read.
+    expect(us(line("1K+ bought in past month"))).toMatchObject({ badge_state: "shown", badge_floor: 1_000 });
+    expect(us(line("1K+ bought in the past month"))).toMatchObject({ badge_state: "shown", badge_floor: 1_000 });
+  });
+
   it("another locale's badge text in the block → unparsed", () => {
     for (const t of ["Más de 1000 comprados el mes pasado", "Über 1000 im letzten Monat gekauft", "plus de 1000 achetés au cours du mois dernier", "1000+ gekocht in de afgelopen maand"]) {
       expect(us(line(t)).badge_state, t).toBe("unparsed");

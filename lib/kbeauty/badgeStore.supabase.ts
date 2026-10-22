@@ -4,7 +4,7 @@ import { gzipSync, gunzipSync } from "node:zlib";
 import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
 import type { AttemptRow, MorningRun, ObsState, RunRow } from "./badgeGate";
 import { RAW_BUCKET } from "./rawStore.supabase";
-import { PAGE_SIZE, pageAll } from "./storePaging";
+import { PAGE_SIZE, pageAll, type PageAnswer, type PageRun } from "./storePaging";
 
 /**
  * "Bought in past month" badge pilot (PRIVATE) — its store: the four tables of
@@ -28,6 +28,18 @@ import { PAGE_SIZE, pageAll } from "./storePaging";
  * attempt, a refused observation and an evidence upload that fails each stop
  * the run); reads throw, and the route answers a read it
  * could not make by standing the market down ("could not read …").
+ *
+ * AN ANSWER IS TAKEN ONLY IN POSTGREST'S OWN SHAPE (final review round 1).
+ * supabase-js reports NO error for a 404 with an empty body (it becomes a
+ * 204), a 404 whose body is a JSON array (it becomes a 200 with no rows) or
+ * any 2xx with an empty body — answers PostgREST itself never gives to an
+ * insert, but something in front of it could (lib/kbeauty/importStore.supabase.ts
+ * met the same quirk). So an insert counts as written only on PostgREST's
+ * answer to it, HTTP 201; anything else is "not confirmed" (no database code:
+ * the row may or may not exist), which the run loop answers as it answers a
+ * lost connection — no request, a stop, then a halt. And a read of the pilot's
+ * own tables is taken only with its exact row count, which PostgREST always
+ * sends when asked: an answer without one is thrown, never read as "no rows".
  *
  * The board's own readers the pilot uses are re-exported here so the route has
  * one store module: the shelf's history, run rows and refusals, and the
@@ -53,8 +65,32 @@ function db() {
 export type WriteResult = { ok: true } | { ok: false; code: string; message: string };
 
 type PgError = { code?: string; message: string } | null;
-const result = (error: PgError): WriteResult => (error ? { ok: false, code: error.code ?? "", message: error.message } : { ok: true });
+/** PostgREST's answer to an insert (return=minimal): 201 Created, no body. */
+const INSERTED = 201;
+/** An insert's outcome: the database's refusal with its code, written only on a 201, and anything else not confirmed (no code). */
+const inserted = ({ error, status }: { error: PgError; status: number }): WriteResult =>
+  error
+    ? { ok: false, code: error.code ?? "", message: error.message }
+    : status === INSERTED
+      ? { ok: true }
+      : { ok: false, code: "", message: `unexpected answer (HTTP ${status}): the write was not confirmed` };
 const fail = (e: unknown): WriteResult => ({ ok: false, code: "", message: e instanceof Error ? e.message : String(e) });
+
+/**
+ * pageAll over one of the pilot's tables, taking a page only with its exact
+ * count. Every caller asks for `count: "exact"`, and PostgREST always answers
+ * it (Content-Range); a page without one is not PostgREST's answer (a 404
+ * with an empty or a JSON-array body, an empty 2xx — see the header), and is
+ * thrown rather than read as the end of the rows.
+ */
+function pageCounted<T>(label: string, run: (from: number, to: number) => PromiseLike<PageAnswer<T> & { status?: number }>): Promise<T[]> {
+  const counted: PageRun<T> = async (from, to) => {
+    const answer = await run(from, to);
+    if (!answer.error && answer.count == null) throw new Error(`${label} failed: unexpected answer (HTTP ${answer.status ?? "unknown"}, no row count)`);
+    return answer;
+  };
+  return pageAll<T>(label, counted);
+}
 
 /** The switch: on or off, and when its row last changed (the trigger's stamp, on every update). */
 export async function readControl(): Promise<{ enabled: boolean; updated_at: string }> {
@@ -67,7 +103,7 @@ export async function readControl(): Promise<{ enabled: boolean; updated_at: str
 
 /** Every run row (start and end, both markets): a few dozen over the whole pilot. */
 export async function readPilotRuns(): Promise<RunRow[]> {
-  return pageAll<RunRow>(`${T.run} read`, (from, to) =>
+  return pageCounted<RunRow>(`${T.run} read`, (from, to) =>
     db()
       .from(T.run)
       .select("marketplace,run_date,phase,iso_week,slot,status,stop_state,reason,evidence_missing,requested,written_at", { count: "exact" })
@@ -80,7 +116,7 @@ export async function readPilotRuns(): Promise<RunRow[]> {
 
 /** Every attempt (both markets): at most 110 over the whole pilot. */
 export async function readAttempts(): Promise<AttemptRow[]> {
-  return pageAll<AttemptRow>(`${T.attempt} read`, (from, to) =>
+  return pageCounted<AttemptRow>(`${T.attempt} read`, (from, to) =>
     db()
       .from(T.attempt)
       .select("marketplace,run_date,iso_week,seq,asin,attempted_at", { count: "exact" })
@@ -97,7 +133,7 @@ export async function readAttempts(): Promise<AttemptRow[]> {
  * each pilot day.
  */
 export async function readHaltInputs(pilotDays: readonly string[]): Promise<{ obs: ObsState[]; mornings: MorningRun[] }> {
-  const obs = await pageAll<ObsState>(`${T.obs} read`, (from, to) =>
+  const obs = await pageCounted<ObsState>(`${T.obs} read`, (from, to) =>
     db()
       .from(T.obs)
       .select("marketplace,run_date,seq,asin,page_state,requested_at", { count: "exact" })
@@ -113,7 +149,7 @@ export async function readHaltInputs(pilotDays: readonly string[]): Promise<{ ob
 const plusDay = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 async function readMornings(dates: string[]): Promise<MorningRun[]> {
-  const { data, error, count } = await db()
+  const { data, error, count, status } = await db()
     .from("kb_run")
     .select("capture_date,node,marketplace,status,error,captured_at", { count: "exact" })
     .eq("marketplace", "US")
@@ -121,26 +157,25 @@ async function readMornings(dates: string[]): Promise<MorningRun[]> {
     .order("capture_date", { ascending: true })
     .limit(PAGE_SIZE);
   if (error) throw new Error(`kb_run morning read failed: ${error.message}`);
+  if (count == null) throw new Error(`kb_run morning read failed: unexpected answer (HTTP ${status}, no row count)`);
   const rows = (data ?? []) as MorningRun[];
-  if (count != null && count > rows.length) throw new Error(`kb_run morning read came back short: ${rows.length} of ${count} rows`);
+  if (count > rows.length) throw new Error(`kb_run morning read came back short: ${rows.length} of ${count} rows`);
   return rows;
 }
 
-/** The claim: the slot's start row. A second invocation the same day meets the key and asks Amazon nothing. */
+/** The claim: the slot's start row. A second invocation the same day meets the key and asks Amazon nothing. Written only on a 201. */
 export async function claimRun(row: Record<string, unknown>): Promise<WriteResult> {
   try {
-    const { error } = await db().from(T.run).insert(row);
-    return result(error);
+    return inserted(await db().from(T.run).insert(row));
   } catch (e) {
     return fail(e);
   }
 }
 
-/** The attempt row, written BEFORE its request; the request is made only if this succeeds. */
+/** The attempt row, written BEFORE its request; the request is made only if this succeeds — PostgREST's 201, nothing less. */
 export async function insertAttempt(row: Record<string, unknown>): Promise<WriteResult> {
   try {
-    const { error } = await db().from(T.attempt).insert(row);
-    return result(error);
+    return inserted(await db().from(T.attempt).insert(row));
   } catch (e) {
     return fail(e);
   }
@@ -149,8 +184,7 @@ export async function insertAttempt(row: Record<string, unknown>): Promise<Write
 /** One observation: what came back for one request. */
 export async function putBadgeObs(row: Record<string, unknown>): Promise<WriteResult> {
   try {
-    const { error } = await db().from(T.obs).insert(row);
-    return result(error);
+    return inserted(await db().from(T.obs).insert(row));
   } catch (e) {
     return fail(e);
   }
@@ -159,8 +193,7 @@ export async function putBadgeObs(row: Record<string, unknown>): Promise<WriteRe
 /** The slot's end row. */
 export async function endRun(row: Record<string, unknown>): Promise<WriteResult> {
   try {
-    const { error } = await db().from(T.run).insert(row);
-    return result(error);
+    return inserted(await db().from(T.run).insert(row));
   } catch (e) {
     return fail(e);
   }
@@ -170,10 +203,12 @@ export async function endRun(row: Record<string, unknown>): Promise<WriteResult>
 export async function putBadgeEvidence(path: string, html: string): Promise<WriteResult> {
   if (!path.startsWith("badge/")) return { ok: false, code: "", message: `not a badge evidence path: ${path}` };
   try {
-    const { error } = await db()
+    const { data, error } = await db()
       .storage.from(RAW_BUCKET)
       .upload(path, gzipSync(Buffer.from(html, "utf8")), { contentType: "application/gzip", upsert: false });
-    return error ? { ok: false, code: "", message: error.message } : { ok: true };
+    if (error) return { ok: false, code: "", message: error.message };
+    // Storage answers an upload with the key it stored; a 2xx without one is not its answer (not confirmed).
+    return typeof data?.fullPath === "string" && data.fullPath !== "" ? { ok: true } : { ok: false, code: "", message: "unexpected answer (no stored key): the upload was not confirmed" };
   } catch (e) {
     return fail(e);
   }
@@ -183,7 +218,7 @@ export async function putBadgeEvidence(path: string, html: string): Promise<Writ
 
 /** Every observation, every column — for the private report. */
 export async function readAllObs(): Promise<Record<string, unknown>[]> {
-  return pageAll<Record<string, unknown>>(`${T.obs} read`, (from, to) =>
+  return pageCounted<Record<string, unknown>>(`${T.obs} read`, (from, to) =>
     db()
       .from(T.obs)
       .select("*", { count: "exact" })
@@ -196,7 +231,7 @@ export async function readAllObs(): Promise<Record<string, unknown>[]> {
 
 /** Every run row, every column — for the private report. */
 export async function readAllRuns(): Promise<Record<string, unknown>[]> {
-  return pageAll<Record<string, unknown>>(`${T.run} read`, (from, to) =>
+  return pageCounted<Record<string, unknown>>(`${T.run} read`, (from, to) =>
     db()
       .from(T.run)
       .select("*", { count: "exact" })
@@ -218,7 +253,7 @@ export async function readBadgeEvidence(path: string): Promise<string | null> {
 /** kb_run rows of a market (any list) on the given dates — the report's safety section. */
 export async function readRunsOn(markets: readonly string[], dates: readonly string[]): Promise<MorningRun[]> {
   if (!dates.length) return [];
-  const { data, error, count } = await db()
+  const { data, error, count, status } = await db()
     .from("kb_run")
     .select("capture_date,node,marketplace,status,error,captured_at", { count: "exact" })
     .in("marketplace", [...markets])
@@ -226,7 +261,8 @@ export async function readRunsOn(markets: readonly string[], dates: readonly str
     .order("capture_date", { ascending: true })
     .limit(PAGE_SIZE);
   if (error) throw new Error(`kb_run read failed: ${error.message}`);
+  if (count == null) throw new Error(`kb_run read failed: unexpected answer (HTTP ${status}, no row count)`);
   const rows = (data ?? []) as MorningRun[];
-  if (count != null && count > rows.length) throw new Error(`kb_run read came back short: ${rows.length} of ${count} rows`);
+  if (count > rows.length) throw new Error(`kb_run read came back short: ${rows.length} of ${count} rows`);
   return rows;
 }

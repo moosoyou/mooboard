@@ -1,7 +1,7 @@
--- K-beauty · "bought in past month" badge pilot (PRIVATE), v3.6 — run ONCE in
+-- K-beauty · "bought in past month" badge pilot (PRIVATE), v3.7 — run ONCE in
 -- the Supabase SQL editor as `postgres`, then send the one row it shows. Safe
 -- to re-run: every statement is idempotent, and if any earlier version
--- (v1–v3.5) of this file was run, this one upgrades it in place (the pilot has
+-- (v1–v3.6) of this file was run, this one upgrades it in place (the pilot has
 -- never run, so there are no rows for the new rules to reject). (Repo
 -- convention: tables are created out-of-band; the repo copy is
 -- scripts/kbeauty-badge-pilot.sql. The pilot's build spec, v3, is kept with
@@ -53,6 +53,17 @@
 -- request on, and that an attempt row written without a request still counts
 -- toward the pilot's weeks; the optional queries list past halts in the past
 -- tense, and query (e) is named for what it counts: attempt rows.
+-- v3.7 (23 Oct, the build's final review): wording only — no table, column,
+-- rule, trigger or function changed (still 41), and the final-check row is
+-- unchanged. The header no longer lists "no request without an accepted
+-- attempt row" as the database's own guarantee: it is the app's rule (it now
+-- asks for a page only after the API's own answer to the insert, HTTP 201;
+-- any other answer is a stop). It also lists the cap's freeze after a halt
+-- and the Saturday rule among the app's own gates, calls the badge's minimum
+-- Amazon's rounded figure (an estimate in Amazon's word for the US only), and
+-- says that a switch-off in the slot window while no slot is running stops
+-- nothing: the next slot stands down, and that market's Saturday can still
+-- run.
 --
 -- IF THE EDITOR SHOWS AN ERROR instead of the row, nothing was created: the
 -- editor runs the whole file as one transaction, so an error anywhere — the
@@ -87,21 +98,25 @@
 --                     gates read). Append-only; its time stamped by a trigger.
 --   kb_badge_attempt  one row per product page, written BEFORE the page is
 --                     requested. The app requests a page only if this row is
---                     accepted, and a trigger refuses it unless every limit
---                     below holds AT THAT MOMENT — so switching the pilot off
---                     also stops a run that is already going, before its next
---                     request. Append-only.
+--                     accepted (the API's own answer to the insert, HTTP 201;
+--                     any other answer stops the run), and a trigger refuses
+--                     it unless every limit below holds AT THAT MOMENT — so
+--                     switching the pilot off also stops a run that is
+--                     already going, before its next request. Append-only.
 --   kb_badge_obs      one row per page requested: what came back (a product
 --                     page, a bot check, a redirect, …), the badge text and
 --                     its minimum when shown ("1K+ bought in past month" →
---                     1000, Amazon's own rounded estimate, never a count of
+--                     1000, Amazon's own rounded figure — in the US, one
+--                     Amazon calls a broad estimate — never a count of
 --                     units), and the board's own track-record figures the
 --                     ASIN was selected on. It must point at its attempt.
 --                     Append-only; its time stamped by a trigger.
 --
 -- WHAT THE DATABASE ITSELF GUARANTEES (a bug in the app cannot pass these):
---   * no request without an accepted attempt row, and every observation
---     points at one;
+--   * no attempt row outside the limits below, and every observation points
+--     at an accepted attempt row (the app requests a page only after its
+--     attempt row is accepted, so these limits bound its requests — that
+--     part is the app's, see "What it cannot guarantee");
 --   * an attempt only while the switch is ON, only on today's Seoul date, only
 --     between 10:00 and 11:29 UTC (19:00–20:29 KST), only on a Wednesday or
 --     Saturday, never 23 Nov–1 Dec 2026 (the Black Friday blackout) or after
@@ -120,13 +135,16 @@
 --   * at most 20 attempts per market per ISO week, whatever the day;
 --   * observations only for stayers on that day's read, a "shown" badge only
 --     from a page whose displayed variation is confirmed, a status that fits
---     what came back, and a stopped run always says what stopped it (its
---     stop_state; the app writes a reason with it, which the database does
---     not require).
--- What it cannot guarantee: that an accepted attempt's page was answered as
--- recorded (the app writes the observation after the answer), or the app's
--- own gates (health, today's refusals, the halt's next-morning checks, the
--- selection).
+--     what came back (each checked against the values the app sends), and a
+--     stopped run always says what stopped it (its stop_state; the app writes
+--     a reason with it, which the database does not require).
+-- What it cannot guarantee: that the app makes no request without an
+-- accepted attempt row (the app's own rule: it asks for a page only after
+-- the API answers its insert with HTTP 201), that an accepted attempt's page
+-- was answered as recorded (the app writes the observation after the
+-- answer), or the app's own gates (health, today's refusals, the halt's
+-- next-morning checks, the cap's freeze after a halt, the Saturday rule's
+-- stood-down Wednesday, the selection).
 --
 -- The app may INSERT and SELECT on the last three and only SELECT the switch:
 -- no UPDATE, DELETE or TRUNCATE anywhere, so nothing it wrote can be changed
@@ -174,6 +192,11 @@
 --     slot stops before its next request, and that is a stop like any other —
 --     a halt, no more slots that ISO week, and, from the pilot's first
 --     request on, the cap never rises again.
+--     If no slot is running at that moment (or the running one has made its
+--     last request), nothing is stopped: the next slot only stands down
+--     "switched off" — no halt, no week stop, no freeze — and, as with any
+--     switched-off Wednesday, that market's Saturday can still run if you
+--     switch on before it.
 --     Query (c) below cannot make a switch-off in the window safe: a slot can
 --     start the second after it shows none.
 --   * A Wednesday that stood down because the switch was off lets that week's

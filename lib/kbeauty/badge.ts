@@ -409,9 +409,14 @@ const STRICT: Record<BadgeMarket, () => RegExp> = {
   US: () => new RegExp(String.raw`${NUMBER}\s?([KkMm])?\s?\+\s*bought\s+in\s+(?:the\s+)?past\s+month`, "g"),
   JP: () => new RegExp(String.raw`過去\s*1\s*[かヶヵカケ]\s*月\s*で?\s*${NUMBER}\s*(万)?\s*点以上\s*(?:購入|お買い上げ|売れ)`, "g"),
 };
-/** A badge-like text, loosely: any that the strict pattern does not read makes the verdict "unparsed" — never "absent". */
+/**
+ * A badge-like text, loosely: any that the strict pattern does not read makes the verdict "unparsed" — never "absent".
+ * The US's takes any period, not the month alone (final review round 1): an archived amazon.com page also prints
+ * "10K+ bought in past week" (in its quick view, outside the block); inside the block, a week's or a number of days'
+ * wording is a badge the pattern does not read — unparsed, never read as no badge.
+ */
 const LOOSE: Record<BadgeMarket, () => RegExp> = {
-  US: () => /bought\s+in\s+(?:the\s+)?(?:past|last)\s+month/gi,
+  US: () => /bought\s+in\s+(?:the\s+)?(?:past|last)\s+(?:month|week|\d+\s+days?)/gi,
   JP: () => /過去\s*\S{0,3}\s*[かヶヵカケ]\s*月/g,
 };
 /** Other locales' badge texts (§4.3): any of them in the block makes the verdict "unparsed". */

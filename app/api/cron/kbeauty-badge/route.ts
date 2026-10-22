@@ -62,7 +62,8 @@ export const maxDuration = 300;
  *     10:00–11:19 UTC (the database refuses a request from 11:30);
  *   5 the claim: the slot's start row — a second invocation the same day
  *     meets its key and asks nothing. A claim whose answer was lost (no
- *     database code: a timeout, a dropped connection) may still have written
+ *     database code: a timeout, a dropped connection, or an answer that is
+ *     not PostgREST's 201 — badgeStore.supabase.ts) may still have written
  *     its start row, so the slot is closed with a stood-down end row at once
  *     ("the claim could not be confirmed"): a start row left without one would
  *     halt the pilot and stop its ISO week (review round 5). A later
@@ -137,7 +138,7 @@ export async function GET(req: NextRequest) {
     if (claim.code === "23505") return reply({ pilot: "already claimed", market, date: key.date });
     if (claim.code === "42P01" || claim.code === "PGRST205") return reply({ pilot: "stood down", market, date: key.date, reason: "not provisioned" });
     if (isDatabaseAnswer(claim.code)) return reply({ pilot: "stood down", market, date: key.date, reason: `could not claim: ${claim.code}` });
-    // No answer: the start row may exist. Close the slot so it is never left unfinished; nothing was asked.
+    // No answer (or not PostgREST's 201): the start row may exist. Close the slot so it is never left unfinished; nothing was asked.
     return finish({ status: "stood_down", reason: "the claim could not be confirmed (its start row may exist); nothing was asked" });
   }
 

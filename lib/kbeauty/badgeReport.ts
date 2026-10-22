@@ -116,7 +116,7 @@ export const BESIDE_SCOPE =
 /** What each market's badge text says. "A broad estimate" is Amazon's word for the US figure only (spec §1: a Seller Central reply, read as a search snippet); Japan's figure is worded in 点 (items), never a count of units. */
 export const MARKET_SCOPE: Record<"US" | "JP", string> = {
   US: 'US: the text says "bought in past month", a figure Amazon calls a broad estimate (an Amazon reply on Seller Central, read only as a search snippet).',
-  JP: "Japan: Amazon Japan's own rounded figure, worded in 点 (items) bought in the past month, the lowest value of its bucket, never a count of units sold; no Amazon word on how it is estimated was found.",
+  JP: "Japan: Amazon Japan's own rounded figure, worded in 点 (items) bought or sold in the past month, the lowest value of its bucket, never a count of units sold; no Amazon word on how it is estimated was found.",
 };
 /** What the ≥ in front of every figure means (review round 4). */
 export const FLOOR_NOTE = "≥ is the lowest value of Amazon's bucket (its \"+\" or 以上), a floor of Amazon's figure, not of purchases.";
@@ -218,6 +218,14 @@ export interface ReportFacts {
    * any change of the switch, lifts every one of them, reviewed or not.
    */
   pendingHalts: ReportHalt[];
+  /**
+   * With the switch off: every halt event no switch-on on record has come
+   * after (final review round 1). A switch-off lifts a halt as any change does,
+   * so these are what the next switch-on resumes the pilot past — more than
+   * `pendingHalts` when a switch-off came after a stop. Empty while the switch
+   * is on or unreadable.
+   */
+  offHeld: ReportHalt[];
   switchStamps: SwitchStamp[];
   stops: RunRecord[];
   /** Started and never ended, older than 360 s: each halted the pilot until the switch was next changed after it. */
@@ -263,8 +271,9 @@ export interface ReportFacts {
   /**
    * Per pilot day and market, the kb_run rows of the next morning against the
    * 7 days before: `read` counts the lists the collector asked Amazon for (a
-   * "skipped:" row, written by the 07:20 pause guard without asking, is
-   * counted apart as `skipped`); `late` names the lists of the next morning
+   * "skipped:" row, written without asking — the 07:20 run's pause guard or
+   * refusal rule, or either run's time budget — is counted apart as
+   * `skipped`; the h3 halt counts it as the list's row); `late` names the lists of the next morning
    * whose first row was captured after 09:00 KST (a rerun of the collector):
    * an h3 halt is fixed at 09:00 KST, so such a row does not lift it.
    */
@@ -326,6 +335,8 @@ export function reportFacts(input: ReportInput): ReportFacts {
   // Newer than the switch's last change as read now: the next change of the switch lifts each one (an unreadable switch: all).
   const switchedAt = input.control ? Date.parse(input.control.updated_at) : NaN;
   const pendingHalts = halts.filter((h) => !Number.isFinite(switchedAt) || Date.parse(h.at) > switchedAt);
+  // Switched off: a switch-off lifts a halt too, so the next switch-on resumes past every event no switch-on on record followed.
+  const offHeld = input.control && !input.control.enabled ? halts.filter((h) => !h.resumedAt) : [];
   const stops = ends.filter((r) => r.status === "stopped");
   const unfinished = input.runs.filter((r) => r.phase === "start" && !endKey.has(slotKey(r)) && !runningKey.has(slotKey(r)));
   const unrequested = unrequestedAttempts(input.attempts, input.runs, input.obs);
@@ -342,7 +353,10 @@ export function reportFacts(input: ReportInput): ReportFacts {
 
   // The mornings after each pilot day, against the 7 days before it (US and Japan).
   const pilotDays = [...new Set(input.attempts.map((a) => a.run_date))].sort();
-  /** A "skipped:" row is the 07:20 pause guard's: written without asking Amazon. */
+  /**
+   * A "skipped:" row is written without asking Amazon: the 07:20 run's pause guard or its refusal rule (a refusal at
+   * 07:00, or earlier in the same run), or either run's time budget. The h3 halt still counts it as that list's row.
+   */
   const skippedRow = (r: MorningRun) => /^skipped:/.test(r.error ?? "");
   const dayRead = (market: string, d: string) => {
     const all = input.kbRuns.filter((r) => r.marketplace === market && r.capture_date === d);
@@ -461,7 +475,7 @@ export function reportFacts(input: ReportInput): ReportFacts {
   }
 
   return {
-    halts, haltGroups: groupHalts(halts, input.runs), pendingHalts, switchStamps: stamps, stops, unfinished, inProgress, attemptsWithoutObs, attemptsNotRequested, partial,
+    halts, haltGroups: groupHalts(halts, input.runs), pendingHalts, offHeld, switchStamps: stamps, stops, unfinished, inProgress, attemptsWithoutObs, attemptsNotRequested, partial,
     reach, fill, changes, otherVariation, parser, unseenBuckets, separation, mornings,
   };
 }
@@ -519,8 +533,13 @@ export function haltSummary(groups: readonly HaltGroup[]): string {
  * of the switch lifts every event older than it, reviewed or not, so the
  * owner reads how many are pending before the switch-on, not only per row.
  */
-export function pendingLine(pending: readonly ReportHalt[], control: ReportInput["control"]): string {
+export function pendingLine(pending: readonly ReportHalt[], control: ReportInput["control"], offHeld: readonly ReportHalt[] = []): string {
   if (!control) return "The switch could not be read: every halt event below is taken as pending. Review each under Halts before any change of the switch.";
+  // Switched off after a stop (final review round 1): that switch-off lifted it, yet the next switch-on is what resumes the pilot past it.
+  if (offHeld.length > pending.length) {
+    const newest = offHeld.reduce((a, b) => (Date.parse(b.at) >= Date.parse(a.at) ? b : a));
+    return `The switch is off. Halt events with no switch-on on record after them: ${offHeld.length} (newest: ${esc(newest.text)}, ${esc(newest.at)}). A switch-off lifts a halt as any change does, so the next switch-on resumes the pilot past all of them; review each under Halts first.`;
+  }
   if (!pending.length) return "No halt event is newer than the switch's last change.";
   const newest = pending.reduce((a, b) => (Date.parse(b.at) >= Date.parse(a.at) ? b : a));
   return `Halt events newer than the switch's last change: ${pending.length} (newest: ${esc(newest.text)}, ${esc(newest.at)}). Switching on lifts all of them; review each under Halts first.`;
@@ -622,7 +641,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
 
   s.push(`<h1>Badge pilot — private report</h1>
 <p class="lede">Generated ${esc(input.generatedAt.toISOString())}. Nothing here is public, and nothing in it is shown on the board. The switch is <b>${input.control ? (input.control.enabled ? "on" : "off") : "unreadable"}</b>${input.control ? `, last changed ${esc(input.control.updated_at)}` : ""}.</p>
-<p class="${f.pendingHalts.length ? "warn" : "note"}">${pendingLine(f.pendingHalts, input.control)}</p>
+<p class="${f.pendingHalts.length || f.offHeld.length ? "warn" : "note"}">${pendingLine(f.pendingHalts, input.control, f.offHeld)}</p>
 <p class="scope">${esc(BESIDE_SCOPE)} ${esc(MARKET_SCOPE.US)} ${esc(MARKET_SCOPE.JP)} A US figure and a Japanese figure are never compared: every table of badge figures, and every count of them, is per market. ${esc(MATCHED_TEXT_NOTE)} ${esc(NO_REVENUE)}</p>`);
 
   // Run log.
@@ -666,7 +685,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     ),
   );
   s.push(
-    `<p class="note">Lists read: the lists the collector asked Amazon for; a "skipped:" row (the 07:20 run's pause guard) asked nothing and is counted apart. A list whose first row came after 09:00 KST was written by a later run of the collector: a missing US morning (Beauty or Facial skin care) is fixed at 09:00 KST, and a row written after it does not lift the halt.</p>`,
+    `<p class="note">Lists read: the lists the collector asked Amazon for; a "skipped:" row (the 07:20 run's pause guard, a refusal at 07:00 or earlier in the 07:20 run, or either run's time budget) asked nothing and is counted apart; it still counts as that list's row for the 09:00 KST check (a skipped US Beauty or Facial skin care row by 09:00 KST is not a missing morning). A list whose first row came after 09:00 KST was written by a later run of the collector: a missing US morning (Beauty or Facial skin care) is fixed at 09:00 KST, and a row written after it does not lift the halt.</p>`,
   );
   s.push(`<h3>Halts</h3>`);
   /** A stop (h2) keeps its ISO week stopped, in both markets, even once switched on (gate 9; the database's v3.3 rule). */
@@ -741,7 +760,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     const asins = [...new Set(rows.map((o) => o.asin))];
     const latest = (asin: string) => rows.filter((o) => o.asin === asin).sort((a, b) => b.run_date.localeCompare(a.run_date))[0];
     asins.sort((a, b) => latest(a).record_rank - latest(b).record_rank || a.localeCompare(b));
-    s.push(`<h2>${market}: per listing</h2><p class="note">${esc(MARKET_SCOPE[market])} The badge's minimum, printed as a floor, with the badge text as matched; ${esc(FLOOR_NOTE)} At selection, the board's own figures. A blank cell: not requested that run (beyond its cap, after a stop, or not selected that day). ${market === "US" ? "Runs are read in parts at each market-wide turnover." : "Japan is never labelled by a turnover."}</p>`);
+    s.push(`<h2>${market}: per listing</h2><p class="note">${esc(MARKET_SCOPE[market])} The badge's minimum, printed as a floor, with the badge text as matched; ${esc(FLOOR_NOTE)} At selection, the board's own figures. A blank cell: not requested that run (beyond its cap, after a stop, not selected that day, or not reached by a partial run); a request with no recorded answer is listed under Safety. ${market === "US" ? "Runs are read in parts at each market-wide turnover." : "Japan is never labelled by a turnover."}</p>`);
     s.push(
       table(
         ["Listing", "K by the board's matcher", "Track record #n", "Latest rank", "Presence", "Top-10 days", ...dates.map((d) => `${d}${runLabel(d, input.events, market) ? " †" : ""}`)],

@@ -18,7 +18,8 @@
  *       the US and Japan: the slot clock's verdict for that day, the switch
  *       and the halt (once the SQL has been run; the halt is printed even
  *       while the switch is off, so a halt waiting for the next switch-on is
- *       named), both health modes, today's refusals, and the selection fold
+ *       named — with the events since the switch was last on, which a
+ *       switch-off has lifted but the next switch-on resumes past), both health modes, today's refusals, and the selection fold
  *       with the lane gate — printed with no key. Nothing is claimed or
  *       written. On a day that is not a slot day, gates 6–11 are read as for a
  *       Wednesday. For a past date the selection folds only the Beauty list's
@@ -128,6 +129,9 @@ async function gatesCheck(m, date) {
   const board = await settle(boardRead(m, m.track.TRACK_READ_DAYS + (past ? dayDiff(today, realToday) : 0)));
   const laneDays = await settle(m.store.readLaneDays(m.nodes.NODES.map((n) => n.key)));
   console.log(`  switch: ${control.ok ? `${control.value.enabled ? "on" : "off"}, last changed ${control.value.updated_at}` : `not readable (${control.error})`}`);
+  // Switched off, the switch's history on record (each slot's end row keeps the switch as it read it): a switch-off lifts a
+  // halt as any change does, so the events since it was last on are what the next switch-on resumes past.
+  const history = control.ok && !control.value.enabled ? await settle(m.store.readAllRuns()) : null;
   console.log(`  attempts: ${attempts.ok ? attempts.value.length : `not readable (${attempts.error})`}; run rows: ${runs.ok ? runs.value.length : `not readable (${runs.error})`}`);
   if (western.ok) {
     const a = m.gate.western90(western.value, today);
@@ -167,6 +171,14 @@ async function gatesCheck(m, date) {
       console.log(
         `    halt (read although the switch is off): ${h.halted ? `halted — ${h.halted.text} on ${h.halted.date}; switching on would lift it and every older event, so review first` : `no halt event newer than the switch's last change (${h.events.length} event${h.events.length === 1 ? "" : "s"} on record)`}`,
       );
+      if (history?.ok) {
+        const lastOn = m.report.switchStamps(history.value, control.value).filter((x) => x.enabled).at(-1)?.at ?? null;
+        const since = h.events.filter((e) => lastOn == null || Date.parse(e.at) > Date.parse(lastOn));
+        if (since.length)
+          console.log(
+            `    halt events since the switch was last on (${lastOn ?? "no switch-on on record"}): ${since.length}, the newest ${since.at(-1).text} on ${since.at(-1).date} — the switch is off, and a switch-off lifts a halt as any change does, so the next switch-on resumes the pilot past all of them; review each in the report first`,
+          );
+      } else if (history) console.log(`    the switch's history: not readable (${history.error}); take every halt event on record (${h.events.length}) as one the next switch-on would resume past`);
     }
     if (board.ok && laneDays.ok) {
       const cap = verdict.cap ?? m.gate.BADGE_RAMP[0];
@@ -174,7 +186,7 @@ async function gatesCheck(m, date) {
       const sel = m.select.badgeSelection({ market, cap, today, captures: read.captures, runs: read.runs, laneDays: read.laneDays, attribute: board.value.attribute, resolve: board.value.resolve });
       const when = past ? ` as of ${today} (reads on or before it)` : "";
       if (sel.ok)
-        console.log(`    selection${when} (cap ${cap}): ${sel.selected.length} of ${sel.basis.available} stayers on that day's read; window ${sel.basis.window.from}–${sel.basis.window.to}, ${sel.basis.reads} reads (at least ${sel.basis.minReads}); track record #${sel.selected.map((x) => x.recordRank).join(", #")}`);
+        console.log(`    selection${when} (${verdict.cap != null ? `cap ${cap}` : `cap not read: the gates stood down before gate 8; selection shown at ${cap}`}): ${sel.selected.length} of ${sel.basis.available} stayers on that day's read; window ${sel.basis.window.from}–${sel.basis.window.to}, ${sel.basis.reads} reads (at least ${sel.basis.minReads}); track record #${sel.selected.map((x) => x.recordRank).join(", #")}`);
       else console.log(`    selection${when}: stands down — ${sel.reason}${sel.basis?.reads != null ? ` (${sel.basis.reads} reads, at least ${sel.basis.minReads})` : ""}`);
     } else console.log(`    selection: not readable (${board.ok ? laneDays.error : board.error})`);
   }

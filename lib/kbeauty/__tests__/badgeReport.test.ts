@@ -249,7 +249,7 @@ describe("the report's facts", () => {
     expect(BESIDE_SCOPE).not.toMatch(/broad estimate|, all sellers/);
     expect(MARKET_SCOPE.US).toContain("Amazon calls a broad estimate");
     expect(MARKET_SCOPE.JP).toBe(
-      "Japan: Amazon Japan's own rounded figure, worded in 点 (items) bought in the past month, the lowest value of its bucket, never a count of units sold; no Amazon word on how it is estimated was found.",
+      "Japan: Amazon Japan's own rounded figure, worded in 点 (items) bought or sold in the past month, the lowest value of its bucket, never a count of units sold; no Amazon word on how it is estimated was found.",
     );
     expect(MARKET_SCOPE.JP).not.toMatch(/broad estimate|counts items/);
     // The no-revenue note keeps the hedge: one variation's page, its scope not settled.
@@ -388,10 +388,38 @@ describe("the report's facts", () => {
     expect(f0.pendingHalts.map((h) => h.kind)).toEqual(["h2", "h2"]);
     expect(h0).toMatch(/<p class="warn">Halt events newer than the switch's last change: 2 \(newest: [^)]*the US run of 2026-11-18 stopped \(bot_check\), 2026-11-18T[0-9:.]+Z\)\. Switching on lifts all of them; review each under Halts first\.<\/p>/);
     // Each per-listing table says what a blank cell is.
-    expect(h0).toContain("A blank cell: not requested that run (beyond its cap, after a stop, or not selected that day).");
+    expect(h0).toContain("A blank cell: not requested that run (beyond its cap, after a stop, not selected that day, or not reached by a partial run); a request with no recorded answer is listed under Safety.");
     const off = pilot();
     off.control = null;
     expect(buildBadgeReport(off).html).toContain("The switch could not be read: every halt event below is taken as pending.");
+  });
+
+  it("switched off after a stop, the lede still warns: the switch-off lifted it, and the next switch-on resumes past it (final review round 1)", () => {
+    const p = pilot();
+    // The bot-check stop of 18 Nov, then a reflex switch-off on 19 Nov: nothing is newer than the switch's last change.
+    p.control = { enabled: false, updated_at: "2026-11-19T01:00:00Z" };
+    p.generatedAt = new Date("2026-11-19T02:00:00Z");
+    const r = buildBadgeReport(p);
+    expect(r.facts.pendingHalts).toEqual([]);
+    expect(r.facts.offHeld.map((h) => h.kind)).toEqual(["h2", "h2"]);
+    expect(r.html).not.toContain("No halt event is newer than the switch's last change.");
+    expect(r.html).toMatch(
+      /<p class="warn">The switch is off\. Halt events with no switch-on on record after them: 2 \(newest: [^)]*the US run of 2026-11-18 stopped \(bot_check\), 2026-11-18T[0-9:.]+Z\)\. A switch-off lifts a halt as any change does, so the next switch-on resumes the pilot past all of them; review each under Halts first\.<\/p>/,
+    );
+    // Switched on after it (a later slot's end row recorded it), then off again: nothing is held any more.
+    p.runs = [
+      ...p.runs,
+      { ...(startRow(key("US", "2026-12-02"), null) as unknown as RunRecord), written_at: "2026-12-02T10:05:00Z" },
+      { ...(endRow(key("US", "2026-12-02"), null, { status: "stood_down", reason: "today's 07:00 KST US beauty rows are missing", gate: { mode: "own_7_days", control: { enabled: true, updated_at: "2026-12-01T02:00:00Z" } } }) as unknown as RunRecord), written_at: "2026-12-02T10:05:05Z" },
+    ];
+    p.control = { enabled: false, updated_at: "2026-12-03T01:00:00Z" };
+    p.generatedAt = new Date("2026-12-03T02:00:00Z");
+    const r2 = buildBadgeReport(p);
+    expect(r2.facts.offHeld).toEqual([]);
+    expect(r2.html).toContain('<p class="note">No halt event is newer than the switch\'s last change.</p>');
+    // Switched on, nothing changes: the pending events alone are counted.
+    const on = pilot();
+    expect(buildBadgeReport(on).facts.offHeld).toEqual([]);
   });
 
   it("the mornings table counts the lists read, a 'skipped:' row apart (it asked nothing), and marks a list whose first row came after 09:00 KST", () => {

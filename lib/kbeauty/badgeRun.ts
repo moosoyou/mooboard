@@ -74,7 +74,8 @@ export interface WriteOutcome {
  * Whether a failed write is the database's own answer: a SQLSTATE (five
  * characters — P0001 from the attempt gate, 23505, 42501 …) or a PostgREST
  * code (PGRST…) outside its connection group. Anything else — no code, a
- * timeout, a dropped connection, a gateway's page, or PostgREST's own
+ * timeout, a dropped connection, a gateway's page, an answer that is not
+ * PostgREST's 201 to an insert (the store's "unexpected answer"), or PostgREST's own
  * connection errors (PGRST000–PGRST003: PGRST001 can come back after the
  * insert reached the database, review round 5) — leaves the write's fate
  * unknown: the row may exist.
@@ -275,7 +276,8 @@ export async function runSlot(k: SlotKey, selected: readonly SelectedAsin[], sta
         return { ...out, status: "partial", reason: `time budget: ${seq - 1} of ${selected.length} requested` };
       }
       // The attempt row first: no row, no request. A refusal is the database's answer; with no answer (a timeout, a
-      // dropped connection) the row may have been written all the same — either way no request is made.
+      // dropped connection, or an answer that is not PostgREST's 201: badgeStore.supabase.ts) the row may have been
+      // written all the same — either way no request is made.
       const attempt = await deps.insertAttempt(attemptRow(k, seq, a.asin)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
       if (!attempt.ok)
         return stop(
