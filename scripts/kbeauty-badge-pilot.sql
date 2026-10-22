@@ -1,0 +1,585 @@
+-- K-beauty · "bought in past month" badge pilot (PRIVATE), v3.1 — run ONCE in
+-- the Supabase SQL editor as `postgres`, then send the one row it shows. Safe
+-- to re-run: every statement is idempotent, and if v1 or v2 of this file was
+-- ever run, this one upgrades it in place (the pilot has never run, so there
+-- are no rows for the new rules to reject). (Repo convention: tables are
+-- created out-of-band; the repo copy is scripts/kbeauty-badge-pilot.sql. The
+-- spec is badge-pilot-spec.md.)
+--
+-- v3.1 (23 Oct, the build): two rules let a NULL through and now say `is
+-- true` — kb_badge_run_ramp (an end row with requests but no pilot week) and
+-- kb_badge_obs_floor (a minimum on a page with no verdict). The build's
+-- in-process Postgres test found both. Nothing else changed; re-running over
+-- v1–v3 upgrades in place, as before.
+--
+-- IF THE EDITOR SHOWS AN ERROR instead of the row, nothing was created: the
+-- editor runs the whole file as one transaction, so an error anywhere — the
+-- final check included — rolls every statement back. Send the error as it is;
+-- do not re-run the file in pieces.
+--
+-- WHEN. Any time. Nothing here touches kb_slot, kb_asin, kb_asin_obs or
+-- kb_run, and nothing locks a table the 07:00 / 07:20 KST shelf runs write.
+--
+-- WHAT IT CREATES — four small tables, two triggers and three functions, all
+-- server-only:
+--
+--   kb_badge_control  ONE row (id = 1). `enabled` starts FALSE: the pilot
+--                     makes no Amazon request until you switch it on (below).
+--                     The app can only READ it — it is your switch, flipped
+--                     here in the SQL editor, with no deploy. A trigger stamps
+--                     `updated_at` on every update: that time is what lifts a
+--                     halt (see RESUME below).
+--   kb_badge_run      two rows per pilot slot that gets past the app's clock
+--                     checks: `start` (written first: a second invocation the
+--                     same day finds it and asks Amazon nothing) and `end`
+--                     (completed / partial / stopped / stood_down, what stopped
+--                     it, the reason, the counts, the week's cap, what the
+--                     gates read). Append-only.
+--   kb_badge_attempt  one row per product page, written BEFORE the page is
+--                     requested. The app requests a page only if this row is
+--                     accepted, and a trigger refuses it unless every limit
+--                     below holds AT THAT MOMENT — so switching the pilot off
+--                     also stops a run that is already going, before its next
+--                     request. Append-only.
+--   kb_badge_obs      one row per page requested: what came back (a product
+--                     page, a bot check, a redirect, …), the badge text and
+--                     its minimum when shown ("1K+ bought in past month" →
+--                     1000, Amazon's own rounded estimate, never a count of
+--                     units), and the board's own track-record figures the
+--                     ASIN was selected on. It must point at its attempt.
+--                     Append-only.
+--
+-- WHAT THE DATABASE ITSELF GUARANTEES (a bug in the app cannot pass these):
+--   * no request without an accepted attempt row, and every observation
+--     points at one;
+--   * an attempt only while the switch is ON, only on today's Seoul date, only
+--     between 10:00 and 11:29 UTC (19:00–20:29 KST), only on a Wednesday or
+--     Saturday, never 23 Nov–1 Dec 2026 (the Black Friday blackout) or after
+--     31 Dec 2026, only one run day per market per ISO week, never in a fifth
+--     pilot week, and only within that pilot week's cap: 5 requests per market
+--     in the first pilot week, 10 in the second, 20 in the third and fourth;
+--   * at most 20 attempts per market per ISO week, whatever the day;
+--   * observations only for stayers on that day's read, a "shown" badge only
+--     from a page whose displayed variation is confirmed, a status that fits
+--     what came back, and a stopped run always says what stopped it.
+-- What it cannot guarantee: that an accepted attempt's page was answered as
+-- recorded (the app writes the observation after the answer), or the app's
+-- own gates (health, today's refusals, the halt, the selection).
+--
+-- The app may INSERT and SELECT on the last three and only SELECT the switch:
+-- no UPDATE, DELETE or TRUNCATE anywhere, so nothing it wrote can be changed
+-- or removed by it, and it cannot run or replace the functions. The browser
+-- roles (anon, authenticated) get nothing, and row-level security is ON with
+-- no policies as a second lock (service_role bypasses RLS by design; the
+-- final check confirms it). No sequence exists, so none is granted. The raw
+-- evidence pages go to the existing PRIVATE Storage bucket kb-raw under
+-- badge/…; the final check confirms the bucket is private.
+--
+-- STORAGE. At most 110 requests over the 4 pilot weeks (5 + 10 + 20 + 20 per
+-- market, two markets): at most 110 attempt and observation rows and a few
+-- dozen run rows — a few hundred KB at most.
+--
+-- AFTER RUNNING IT, the pilot is still OFF. To start it (only after the app
+-- is deployed with KB_BADGE_PILOT=on and you have read Amazon's Conditions of
+-- Use and robots.txt for /dp/ pages):
+--   update public.kb_badge_control set enabled = true  where id = 1;
+-- To stop it at once, any day, no deploy needed (a run in progress makes no
+-- further request):
+--   update public.kb_badge_control set enabled = false where id = 1;
+-- RESUME AFTER A HALT. The app halts the pilot (both markets) after ANY stop
+-- (a redirect, a bot check, a refusal, a 404, a short page, a timeout, an
+-- error, a failed write), a slot that started and never finished, a US
+-- refusal the morning after a pilot day, or missing US rows that morning; the
+-- private report says which. After you have reviewed it, run the start
+-- statement above again: the trigger moves updated_at past the event, and
+-- that is the only thing that lifts a halt.
+
+-- ─── Tables (columns and keys; every rule is added below, by name) ──────────
+
+create table if not exists public.kb_badge_control (
+  id          smallint    primary key,
+  enabled     boolean     not null default false,
+  note        text,
+  updated_at  timestamptz not null default now()
+);
+
+-- The one row, OFF. Re-running never switches a pilot you turned on back off.
+insert into public.kb_badge_control (id, enabled, note)
+values (1, false, 'Badge pilot switch. Off until the owner turns it on in the SQL editor.')
+on conflict (id) do nothing;
+
+create table if not exists public.kb_badge_run (
+  marketplace   text        not null,
+  run_date      date        not null,                 -- Seoul calendar day of the slot
+  phase         text        not null,                 -- 'start' (the claim) | 'end'
+  iso_week      text        not null,                 -- ISO week of run_date, e.g. 2026-W45
+  slot          text        not null,                 -- 'wed' | 'sat', matching run_date
+  status        text,                                 -- end rows only
+  reason        text,
+  node          text        not null default 'beauty',
+  selected      int         not null default 0,
+  requested     int         not null default 0,       -- attempts accepted (= pages requested)
+  pages_ok      int         not null default 0,       -- product or other_asin pages
+  badges_shown  int         not null default 0,
+  gate          jsonb,                                -- what the gates read, incl. the health mode (no keys, nothing personal)
+  selection     jsonb,                                -- window from/to, reads, minimum reads, stayers available before the cap
+  region        text,                                 -- the function's VERCEL_REGION
+  written_at    timestamptz not null default now(),
+  primary key (marketplace, run_date, phase)
+);
+-- v2 and v3 columns (no-ops on a fresh run).
+alter table public.kb_badge_run
+  add column if not exists evidence_missing int not null default 0,
+  add column if not exists stop_state       text,      -- what stopped a 'stopped' run (a page state, 'store_write' or 'attempt_refused')
+  add column if not exists pilot_week       smallint,  -- 1–4, on end rows of runs that passed the ramp gate (null otherwise)
+  add column if not exists week_cap         smallint;  -- that week's cap for this market: 5, 10 or 20
+
+create table if not exists public.kb_badge_attempt (
+  marketplace   text        not null,
+  run_date      date        not null,                 -- Seoul calendar day
+  iso_week      text        not null,
+  seq           int         not null,                 -- request order in the run, 1-based
+  asin          text        not null,
+  attempted_at  timestamptz not null default now(),   -- set by the trigger from the database clock
+  primary key (marketplace, run_date, seq)
+);
+
+create table if not exists public.kb_badge_obs (
+  marketplace   text         not null,
+  asin          text         not null,
+  run_date      date         not null,                -- Seoul calendar day
+  seq           int          not null,                -- request order in the run, 1-based
+  requested_at  timestamptz  not null,
+  http_status   int,                                  -- null when no response, or its body could not be read
+  page_state    text         not null,
+  served_asin   text,                                 -- the displayed variation's ASIN
+  badge_state   text,                                 -- product / other_asin pages only
+  badge_text    text,                                 -- the matched text, as shown
+  badge_floor   int,                                  -- '1K+' → 1000, '2万点以上' → 20000: the minimum Amazon's text gives, never a count
+  region_hits   int,                                  -- matches inside the product block
+  page_hits     int,                                  -- matches anywhere on the page (diagnostic only)
+  record_rank   int          not null,                -- track record #n at selection
+  latest_rank   int,                                  -- rank on that day's read (required, below)
+  presence      numeric(4,3) not null,                -- presence over the 30 days of reads at selection
+  reads         int          not null,                -- reads in the 30 days
+  top10_days    int          not null,
+  window_to     date         not null,                -- the window's last read
+  evidence_path text,                                 -- kb-raw object (badge/…)
+  written_at    timestamptz  not null default now(),
+  primary key (marketplace, asin, run_date)
+);
+-- v2 columns (no-ops on a fresh run).
+alter table public.kb_badge_obs
+  add column if not exists served_from    text,      -- 'buy_box' (the add-to-cart input) | 'canonical' (fallback)
+  add column if not exists canonical_asin text,      -- the canonical link's ASIN, whenever present
+  add column if not exists redirect_to    text,      -- a 3xx's Location, resolved: host and path only
+  add column if not exists bot_marker     text;      -- which bot-check marker matched, if any ('waf' for an AWS WAF answer)
+
+-- ─── Rules (dropped and re-added by name, so a re-run or an upgrade ends with
+--     exactly these). A CHECK passes when it evaluates to NULL, so every rule
+--     that needs a value says `is not null` or `is true` explicitly. ─────────
+
+-- The observation → attempt link depends on the attempt key below, so it is
+-- dropped first and re-added with the observation rules.
+alter table public.kb_badge_obs drop constraint if exists kb_badge_obs_attempt;
+
+alter table public.kb_badge_control
+  drop constraint if exists kb_badge_control_one_row,
+  add  constraint kb_badge_control_one_row check (id = 1);
+
+alter table public.kb_badge_run
+  drop constraint if exists kb_badge_run_market,
+  drop constraint if exists kb_badge_run_phase,
+  drop constraint if exists kb_badge_run_slot,
+  drop constraint if exists kb_badge_run_week,
+  drop constraint if exists kb_badge_run_calendar,
+  drop constraint if exists kb_badge_run_node,
+  drop constraint if exists kb_badge_run_status,
+  drop constraint if exists kb_badge_run_counts,
+  drop constraint if exists kb_badge_run_stood_down,
+  drop constraint if exists kb_badge_run_stop,
+  drop constraint if exists kb_badge_run_ramp,
+  add constraint kb_badge_run_market check (marketplace in ('US', 'JP')),
+  add constraint kb_badge_run_phase  check (phase in ('start', 'end')),
+  -- Wednesdays and Saturdays only, and the slot names its own weekday.
+  add constraint kb_badge_run_slot   check (
+    extract(isodow from run_date) in (3, 6)
+    and slot = case extract(isodow from run_date) when 3 then 'wed' when 6 then 'sat' end),
+  -- The ISO week is the run date's own (e.g. 2026-W45; 30 Dec 2026 is 2026-W53).
+  add constraint kb_badge_run_week   check (
+    iso_week = (extract(isoyear from run_date)::int)::text || '-W' || lpad((extract(week from run_date)::int)::text, 2, '0')),
+  -- No slot in the Black Friday blackout, none after the pilot's last day.
+  add constraint kb_badge_run_calendar check (
+    run_date not between date '2026-11-23' and date '2026-12-01'
+    and run_date <= date '2026-12-31'),
+  add constraint kb_badge_run_node   check (node = 'beauty'),
+  add constraint kb_badge_run_status check (
+    (phase = 'start' and status is null)
+    or (phase = 'end' and status is not null and status in ('completed', 'partial', 'stopped', 'stood_down'))),
+  -- At most 20 product pages per market per run.
+  add constraint kb_badge_run_counts check (
+    selected between 0 and 20
+    and requested between 0 and selected
+    and pages_ok between 0 and requested
+    and badges_shown between 0 and pages_ok
+    and evidence_missing between 0 and requested),
+  -- A slot that stood down asked Amazon nothing.
+  add constraint kb_badge_run_stood_down check (status is distinct from 'stood_down' or requested = 0),
+  -- A stopped run always names what stopped it; no other row names anything.
+  add constraint kb_badge_run_stop check (
+    ((status is not distinct from 'stopped') = (stop_state is not null))
+    and (stop_state is null or stop_state in (
+      'redirect', 'bot_check', 'http_refusal', 'not_found', 'short_page', 'timeout', 'error', 'off_site',
+      'store_write', 'attempt_refused'))),
+  -- A run that requested anything records its pilot week and cap, and stayed within it.
+  -- (v3.1: `is true`, so a row with requests and no pilot week is refused, not let through as NULL.)
+  add constraint kb_badge_run_ramp check ((
+    (pilot_week is null and week_cap is null and requested = 0)
+    or (phase = 'end' and pilot_week between 1 and 4 and week_cap in (5, 10, 20)
+        and week_cap <= (array[5, 10, 20, 20])[pilot_week]
+        and selected <= week_cap and requested <= week_cap)) is true);
+
+alter table public.kb_badge_attempt
+  drop constraint if exists kb_badge_attempt_market,
+  drop constraint if exists kb_badge_attempt_asin,
+  drop constraint if exists kb_badge_attempt_seq,
+  drop constraint if exists kb_badge_attempt_week_seq,
+  drop constraint if exists kb_badge_attempt_key,
+  drop constraint if exists kb_badge_attempt_day,
+  drop constraint if exists kb_badge_attempt_week,
+  drop constraint if exists kb_badge_attempt_calendar,
+  add constraint kb_badge_attempt_market   check (marketplace in ('US', 'JP')),
+  add constraint kb_badge_attempt_asin     check (asin ~ '^[A-Z0-9]{10}$'),
+  add constraint kb_badge_attempt_seq      check (seq between 1 and 20),
+  -- One sequence number per market per ISO week: at most 20 a week, whatever the day.
+  add constraint kb_badge_attempt_week_seq unique (marketplace, iso_week, seq),
+  -- The key each observation points at.
+  add constraint kb_badge_attempt_key      unique (marketplace, run_date, seq, asin),
+  add constraint kb_badge_attempt_day      check (extract(isodow from run_date) in (3, 6)),
+  add constraint kb_badge_attempt_week     check (
+    iso_week = (extract(isoyear from run_date)::int)::text || '-W' || lpad((extract(week from run_date)::int)::text, 2, '0')),
+  add constraint kb_badge_attempt_calendar check (
+    run_date not between date '2026-11-23' and date '2026-12-01'
+    and run_date <= date '2026-12-31');
+
+alter table public.kb_badge_obs
+  drop constraint if exists kb_badge_obs_market,
+  drop constraint if exists kb_badge_obs_asin,
+  drop constraint if exists kb_badge_obs_seq,
+  drop constraint if exists kb_badge_obs_seq_once,
+  drop constraint if exists kb_badge_obs_day,
+  drop constraint if exists kb_badge_obs_calendar,
+  drop constraint if exists kb_badge_obs_page,
+  drop constraint if exists kb_badge_obs_status,
+  drop constraint if exists kb_badge_obs_served,
+  drop constraint if exists kb_badge_obs_served_from,
+  drop constraint if exists kb_badge_obs_canonical,
+  drop constraint if exists kb_badge_obs_redirect,
+  drop constraint if exists kb_badge_obs_marker,
+  drop constraint if exists kb_badge_obs_badge,
+  drop constraint if exists kb_badge_obs_shown_variation,
+  drop constraint if exists kb_badge_obs_floor,
+  drop constraint if exists kb_badge_obs_text,
+  drop constraint if exists kb_badge_obs_hits,
+  drop constraint if exists kb_badge_obs_select,
+  drop constraint if exists kb_badge_obs_evidence,
+  add constraint kb_badge_obs_market  check (marketplace in ('US', 'JP')),
+  add constraint kb_badge_obs_asin    check (asin ~ '^[A-Z0-9]{10}$'),
+  add constraint kb_badge_obs_seq     check (seq between 1 and 20),
+  add constraint kb_badge_obs_seq_once unique (marketplace, run_date, seq),
+  add constraint kb_badge_obs_day     check (extract(isodow from run_date) in (3, 6)),
+  add constraint kb_badge_obs_calendar check (
+    run_date not between date '2026-11-23' and date '2026-12-01'
+    and run_date <= date '2026-12-31'),
+  add constraint kb_badge_obs_page    check (page_state in (
+    'product', 'other_asin', 'redirect', 'bot_check', 'http_refusal', 'not_found',
+    'short_page', 'timeout', 'error', 'off_site')),
+  -- The HTTP status fits what came back (redirects are never followed; a body
+  -- that could not be read leaves the status null). An AWS WAF challenge (202)
+  -- or CAPTCHA (405), or a refusal page carrying a bot-check marker, is a
+  -- bot_check with whatever status it came with.
+  add constraint kb_badge_obs_status  check ((case page_state
+      when 'product'      then http_status between 200 and 299
+      when 'other_asin'   then http_status between 200 and 299
+      when 'short_page'   then http_status between 200 and 299
+      when 'redirect'     then http_status between 300 and 399
+      when 'not_found'    then http_status = 404
+      when 'bot_check'    then http_status is not null
+      when 'http_refusal' then http_status >= 400 and http_status <> 404
+      when 'error'        then http_status is null or (http_status >= 400 and http_status <> 404)
+      when 'timeout'      then http_status is null
+      when 'off_site'     then true
+      else false
+    end) is true),
+  add constraint kb_badge_obs_served  check (
+    (page_state = 'product' and served_asin is not null and served_asin = asin)
+    or (page_state = 'other_asin' and served_asin is not null and served_asin ~ '^[A-Z0-9]{10}$' and served_asin <> asin)
+    or (page_state not in ('product', 'other_asin') and (served_asin is null or served_asin ~ '^[A-Z0-9]{10}$'))),
+  add constraint kb_badge_obs_served_from check (
+    (served_asin is null and served_from is null)
+    or (served_asin is not null and served_from is not null and served_from in ('buy_box', 'canonical'))),
+  add constraint kb_badge_obs_canonical check (canonical_asin is null or canonical_asin ~ '^[A-Z0-9]{10}$'),
+  add constraint kb_badge_obs_redirect check (
+    redirect_to is null
+    or (page_state = 'redirect' and length(redirect_to) <= 300
+        and position('?' in redirect_to) = 0 and position('#' in redirect_to) = 0)),
+  -- A bot check always names its marker; a marker appears only on a bot check
+  -- or, as a diagnostic, on a real product page; 'waf' only on a bot check.
+  add constraint kb_badge_obs_marker  check (
+    (bot_marker is null or (bot_marker in ('validateCaptcha', 'automated-access', 'waf')
+                            and page_state in ('bot_check', 'product', 'other_asin')))
+    and (page_state <> 'bot_check' or bot_marker is not null)
+    and (bot_marker is distinct from 'waf' or page_state = 'bot_check')),
+  add constraint kb_badge_obs_badge   check (
+    (page_state in ('product', 'other_asin') and badge_state is not null and badge_state in ('shown', 'absent', 'unparsed'))
+    or (page_state not in ('product', 'other_asin') and badge_state is null)),
+  -- A badge counts as shown only when the page's displayed variation is
+  -- confirmed: served from the buy-box input, and the canonical link agrees.
+  add constraint kb_badge_obs_shown_variation check (
+    badge_state is distinct from 'shown'
+    or (served_from is not null and served_from = 'buy_box'
+        and (canonical_asin is null or (served_asin is not null and canonical_asin = served_asin)))),
+  -- (v3.1: `is true`, so a page with no verdict can never carry a minimum.)
+  add constraint kb_badge_obs_floor   check ((
+    (badge_state = 'shown' and badge_floor is not null and badge_floor >= 1 and badge_text is not null)
+    or (badge_state is distinct from 'shown' and badge_floor is null)) is true),
+  add constraint kb_badge_obs_text    check (badge_text is null or length(badge_text) <= 200),
+  add constraint kb_badge_obs_hits    check ((region_hits is null or region_hits >= 0) and (page_hits is null or page_hits >= 0)),
+  -- Stayers only, from the track-record top 20, and on that day's read — the
+  -- selection rule, held here too.
+  add constraint kb_badge_obs_select  check (
+    record_rank between 1 and 20
+    and latest_rank is not null and latest_rank between 1 and 100
+    and presence between 0.8 and 1
+    and reads >= 1
+    and top10_days between 0 and reads),
+  add constraint kb_badge_obs_evidence check (
+    evidence_path is null
+    or evidence_path ~ '^badge/(US|JP)/[0-9]{4}-[0-9]{2}-[0-9]{2}/[0-9]{2}-[A-Z0-9]{10}(\.failed)?\.html\.gz$'),
+  -- Every observation points at the attempt that allowed its request.
+  add constraint kb_badge_obs_attempt foreign key (marketplace, run_date, seq, asin)
+    references public.kb_badge_attempt (marketplace, run_date, seq, asin);
+
+create index if not exists kb_badge_obs_run_idx on public.kb_badge_obs (run_date, marketplace);
+create index if not exists kb_badge_attempt_week_idx on public.kb_badge_attempt (iso_week, marketplace);
+
+-- ─── The switch's clock: every update stamps updated_at ─────────────────────
+-- A halt lifts only when updated_at is later than the event that caused it, so
+-- the stamp must not depend on remembering to set it by hand.
+create or replace function public.kb_badge_control_touch()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.updated_at := now();
+  return new;
+end
+$$;
+
+drop trigger if exists kb_badge_control_touch on public.kb_badge_control;
+create trigger kb_badge_control_touch
+  before update on public.kb_badge_control
+  for each row execute function public.kb_badge_control_touch();
+
+-- ─── The gate in front of every request ─────────────────────────────────────
+-- The database's clock, as one function, so the test suite (an in-process
+-- Postgres) can set the time; in this database it is now(), and only its
+-- owner could replace it.
+create or replace function public.kb_badge_clock()
+returns timestamptz
+language sql
+stable
+set search_path = ''
+as $$ select pg_catalog.now() $$;
+
+-- Refuses an attempt — and so the request it would allow — unless every limit
+-- holds at that moment. Runs as its owner, so it reads the switch and the
+-- earlier attempts whatever the inserting role may read.
+create or replace function public.kb_badge_attempt_gate()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_now   timestamptz := public.kb_badge_clock();
+  v_day   date        := (v_now at time zone 'Asia/Seoul')::date;
+  v_time  time        := (v_now at time zone 'UTC')::time;
+  v_on    boolean;
+  v_weeks integer;
+  v_cap   integer;
+begin
+  select c.enabled into v_on from public.kb_badge_control c where c.id = 1;
+  if v_on is distinct from true then
+    raise exception 'kb_badge: switched off';
+  end if;
+  if new.run_date is distinct from v_day then
+    raise exception 'kb_badge: run date % is not today''s Seoul date %', new.run_date, v_day;
+  end if;
+  if v_time < time '10:00' or v_time >= time '11:30' then
+    raise exception 'kb_badge: % UTC is outside the slot hours (10:00-11:29 UTC)', v_time;
+  end if;
+  if exists (select 1 from public.kb_badge_attempt a
+             where a.marketplace = new.marketplace and a.iso_week = new.iso_week and a.run_date <> new.run_date) then
+    raise exception 'kb_badge: % already ran on another day of %', new.marketplace, new.iso_week;
+  end if;
+  -- Pilot week = 1 + the ISO weeks before this one with any attempt (either
+  -- market); the blackout week has none, so it is never counted.
+  select count(distinct a.iso_week) into v_weeks from public.kb_badge_attempt a where a.iso_week < new.iso_week;
+  if v_weeks >= 4 then
+    raise exception 'kb_badge: pilot over (4 pilot weeks have run)';
+  end if;
+  v_cap := (array[5, 10, 20, 20])[v_weeks + 1];
+  if new.seq > v_cap then
+    raise exception 'kb_badge: request % is over pilot week %''s cap of %', new.seq, v_weeks + 1, v_cap;
+  end if;
+  new.attempted_at := v_now;
+  return new;
+end
+$$;
+
+drop trigger if exists kb_badge_attempt_gate on public.kb_badge_attempt;
+create trigger kb_badge_attempt_gate
+  before insert on public.kb_badge_attempt
+  for each row execute function public.kb_badge_attempt_gate();
+
+-- Nobody but the owner runs or replaces these. (A trigger needs no EXECUTE
+-- grant to fire — PostgreSQL checks it only when the trigger is created — and
+-- the app's test suite confirms an insert as service_role still passes
+-- through the gate.)
+revoke all on function public.kb_badge_control_touch() from public, anon, authenticated, service_role;
+revoke all on function public.kb_badge_clock()         from public, anon, authenticated, service_role;
+revoke all on function public.kb_badge_attempt_gate()  from public, anon, authenticated, service_role;
+
+-- ─── Grants ──────────────────────────────────────────────────────────────────
+-- Server-only. Everything is revoked first — from PUBLIC, the browser roles
+-- AND service_role, because a project whose default privileges auto-grant new
+-- tables would otherwise leave service_role holding update, delete and
+-- truncate — then exactly what the app needs is granted back.
+revoke all on table public.kb_badge_control, public.kb_badge_run, public.kb_badge_attempt, public.kb_badge_obs
+  from public, anon, authenticated, service_role;
+grant select         on table public.kb_badge_control                                        to service_role;
+grant select, insert on table public.kb_badge_run, public.kb_badge_attempt, public.kb_badge_obs to service_role;
+
+-- A second lock: row-level security on, no policies. service_role bypasses it
+-- (checked below); any other role reading these tables would see no row.
+-- Foreign-key checks bypass it too, so an observation still finds its attempt.
+alter table public.kb_badge_control enable row level security;
+alter table public.kb_badge_run     enable row level security;
+alter table public.kb_badge_attempt enable row level security;
+alter table public.kb_badge_obs     enable row level security;
+
+-- Optional checks once the pilot has run (read-only; nothing to send unless asked).
+-- Copy one out WITHOUT its leading "-- " to run it.
+-- a. Every slot, newest first:
+--   select run_date, marketplace, slot, status, stop_state, reason, pilot_week, week_cap, selected, requested, pages_ok, badges_shown, evidence_missing
+--   from public.kb_badge_run where phase = 'end' order by run_date desc, marketplace;
+-- b. What the pages showed, per run:
+--   select run_date, marketplace, page_state, badge_state, count(*)
+--   from public.kb_badge_obs group by 1, 2, 3, 4 order by 1 desc, 2, 3, 4;
+-- c. A slot that started and never ended (it halts the pilot):
+--   select s.marketplace, s.run_date from public.kb_badge_run s
+--   where s.phase = 'start' and not exists (
+--     select 1 from public.kb_badge_run e
+--     where e.marketplace = s.marketplace and e.run_date = s.run_date and e.phase = 'end');
+-- d. Anything that stopped a run (each one halts the pilot until you resume):
+--   select run_date, marketplace, seq, asin, page_state, http_status, bot_marker, requested_at
+--   from public.kb_badge_obs where page_state not in ('product', 'other_asin') order by requested_at desc;
+-- e. Requests per market per ISO week (the cap is 5, 10, 20, 20):
+--   select iso_week, marketplace, count(*) from public.kb_badge_attempt group by 1, 2 order by 1, 2;
+-- f. A request allowed but never recorded (it halts the pilot):
+--   select a.* from public.kb_badge_attempt a where not exists (
+--     select 1 from public.kb_badge_obs o
+--     where o.marketplace = a.marketplace and o.run_date = a.run_date and o.seq = a.seq);
+--
+-- Rollback (only if you decide to end the pilot and discard its record), as
+-- postgres — nothing else depends on these tables; the app then stands every
+-- slot down as "not provisioned" and asks Amazon nothing:
+--   drop table if exists public.kb_badge_obs, public.kb_badge_attempt, public.kb_badge_run, public.kb_badge_control;
+--   drop function if exists public.kb_badge_attempt_gate(), public.kb_badge_clock(), public.kb_badge_control_touch();
+-- The evidence pages stay in Storage (kb-raw, folder badge/) until you delete them there.
+
+-- The API (PostgREST) learns of the tables when it reloads its schema cache.
+-- Ask it to now (delivered when this file commits).
+notify pgrst, 'reload schema';
+
+-- FINAL CHECK — the one row the SQL editor shows. Expect, on the first run:
+--   tables_present                    4
+--   control_rows                      1
+--   pilot_switched_on                 false  (true only after you switch it on)
+--   run_rows                          0      (more once the pilot has run)
+--   attempt_rows                      0      (more once the pilot has run)
+--   observation_rows                  0      (more once the pilot has run)
+--   named_rules                       41     (every CHECK, UNIQUE and FOREIGN KEY rule above)
+--   switch_stamps_its_time            true   (the updated_at trigger is in place)
+--   attempts_gated                    true   (the gate trigger is in place and runs as its owner)
+--   service_role_reads_and_appends    true
+--   service_role_cannot_change        true   (no update/delete/truncate anywhere;
+--                                             not even insert on the switch)
+--   functions_locked                  true   (no role but the owner can run the three functions)
+--   browser_roles_denied              true
+--   rls_on_all_four                   true
+--   policies                          0
+--   service_role_bypasses_rls         true
+--   evidence_bucket_private           true   (kb-raw is not public)
+-- has_table_privilege with several privileges is true when ANY is held, so the
+-- "reads and appends" test asks for each privilege on its own, and the
+-- "cannot" tests ask for the whole list at once.
+select
+  (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r'
+      and c.relname in ('kb_badge_control', 'kb_badge_run', 'kb_badge_attempt', 'kb_badge_obs'))  as tables_present,
+  (select count(*) from public.kb_badge_control)                                            as control_rows,
+  (select enabled from public.kb_badge_control where id = 1)                                as pilot_switched_on,
+  (select count(*) from public.kb_badge_run)                                                as run_rows,
+  (select count(*) from public.kb_badge_attempt)                                            as attempt_rows,
+  (select count(*) from public.kb_badge_obs)                                                as observation_rows,
+  (select count(*) from pg_constraint
+    where conrelid in ('public.kb_badge_control'::regclass, 'public.kb_badge_run'::regclass,
+                       'public.kb_badge_attempt'::regclass, 'public.kb_badge_obs'::regclass)
+      and contype in ('c', 'u', 'f')
+      and conname like 'kb_badge_%')                                                        as named_rules,
+  exists (select 1 from pg_trigger
+    where tgrelid = 'public.kb_badge_control'::regclass
+      and tgname = 'kb_badge_control_touch' and not tgisinternal and tgenabled <> 'D')      as switch_stamps_its_time,
+  exists (select 1 from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+    where t.tgrelid = 'public.kb_badge_attempt'::regclass
+      and t.tgname = 'kb_badge_attempt_gate' and not t.tgisinternal and t.tgenabled <> 'D'
+      and p.prosecdef)                                                                      as attempts_gated,
+  has_table_privilege('service_role', 'public.kb_badge_control', 'select')
+    and has_table_privilege('service_role', 'public.kb_badge_run', 'select')
+    and has_table_privilege('service_role', 'public.kb_badge_run', 'insert')
+    and has_table_privilege('service_role', 'public.kb_badge_attempt', 'select')
+    and has_table_privilege('service_role', 'public.kb_badge_attempt', 'insert')
+    and has_table_privilege('service_role', 'public.kb_badge_obs', 'select')
+    and has_table_privilege('service_role', 'public.kb_badge_obs', 'insert')                as service_role_reads_and_appends,
+  not has_table_privilege('service_role', 'public.kb_badge_control', 'insert, update, delete, truncate, references, trigger')
+    and not has_table_privilege('service_role', 'public.kb_badge_run', 'update, delete, truncate, references, trigger')
+    and not has_table_privilege('service_role', 'public.kb_badge_attempt', 'update, delete, truncate, references, trigger')
+    and not has_table_privilege('service_role', 'public.kb_badge_obs', 'update, delete, truncate, references, trigger') as service_role_cannot_change,
+  not has_function_privilege('service_role', 'public.kb_badge_clock()', 'execute')
+    and not has_function_privilege('service_role', 'public.kb_badge_attempt_gate()', 'execute')
+    and not has_function_privilege('service_role', 'public.kb_badge_control_touch()', 'execute')
+    and not has_function_privilege('anon', 'public.kb_badge_clock()', 'execute')
+    and not has_function_privilege('anon', 'public.kb_badge_attempt_gate()', 'execute')
+    and not has_function_privilege('anon', 'public.kb_badge_control_touch()', 'execute')
+    and not has_function_privilege('authenticated', 'public.kb_badge_clock()', 'execute')
+    and not has_function_privilege('authenticated', 'public.kb_badge_attempt_gate()', 'execute')
+    and not has_function_privilege('authenticated', 'public.kb_badge_control_touch()', 'execute') as functions_locked,
+  not has_table_privilege('anon', 'public.kb_badge_control', 'select, insert, update, delete, truncate')
+    and not has_table_privilege('anon', 'public.kb_badge_run', 'select, insert, update, delete, truncate')
+    and not has_table_privilege('anon', 'public.kb_badge_attempt', 'select, insert, update, delete, truncate')
+    and not has_table_privilege('anon', 'public.kb_badge_obs', 'select, insert, update, delete, truncate')
+    and not has_table_privilege('authenticated', 'public.kb_badge_control', 'select, insert, update, delete, truncate')
+    and not has_table_privilege('authenticated', 'public.kb_badge_run', 'select, insert, update, delete, truncate')
+    and not has_table_privilege('authenticated', 'public.kb_badge_attempt', 'select, insert, update, delete, truncate')
+    and not has_table_privilege('authenticated', 'public.kb_badge_obs', 'select, insert, update, delete, truncate') as browser_roles_denied,
+  (select bool_and(c.relrowsecurity) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname in ('kb_badge_control', 'kb_badge_run', 'kb_badge_attempt', 'kb_badge_obs'))  as rls_on_all_four,
+  (select count(*) from pg_policies
+    where schemaname = 'public'
+      and tablename in ('kb_badge_control', 'kb_badge_run', 'kb_badge_attempt', 'kb_badge_obs'))  as policies,
+  (select rolbypassrls from pg_roles where rolname = 'service_role')                        as service_role_bypasses_rls,
+  (select not b.public from storage.buckets b where b.id = 'kb-raw')                        as evidence_bucket_private;
