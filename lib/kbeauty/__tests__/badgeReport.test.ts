@@ -1,0 +1,175 @@
+import { describe, expect, it } from "vitest";
+import { badgeFloorText, classifyResponse, evidenceDocument, isoWeek, type BadgeMarket, type FetchedPage } from "../badge";
+import type { AttemptRow, MorningRun } from "../badgeGate";
+import { BESIDE_SCOPE, buildBadgeReport, comparable, jpThin, NO_REVENUE, pairLabel, runLabel, type ObsRecord, type ReportInput, type RunRecord } from "../badgeReport";
+import { obsRow, endRow, startRow } from "../badgeRun";
+import type { MarketEvent } from "../history";
+import { attribute } from "./shelfFixtures";
+import { botCheckFixture, fetched, productPage } from "./badgeFixtures";
+
+/**
+ * The private maintainer report (badgeReport.ts; spec §8 and §10), on a
+ * synthetic pilot: the parts at market-wide turnovers, the safety and reach
+ * facts, the per-listing tables, the parser check — and the framing: floors
+ * with Amazon's text, no US and Japanese figure in one column, no revenue.
+ */
+
+const event = (date: string): MarketEvent => ({ kind: "market_event", date, from: date, markets: ["US", "UK", "ES"], churn: { US: 0.4, UK: 0.4, ES: 0.4 } });
+const OCT8 = [event("2026-10-08")];
+const WITH_BF = [event("2026-10-08"), event("2026-11-27")];
+
+describe("parts at market-wide turnovers (US)", () => {
+  it("compares two runs only when no turnover falls from R₁ − 29 to R₂: W45 | W46–W47 | W49 with a Black Friday turnover, W45 | W46–W49 without", () => {
+    expect(comparable("2026-11-04", "2026-11-11", OCT8, "US")).toBe(false);
+    expect(comparable("2026-11-11", "2026-11-18", OCT8, "US")).toBe(true);
+    expect(comparable("2026-11-18", "2026-12-02", OCT8, "US")).toBe(true);
+    expect(comparable("2026-11-18", "2026-12-02", WITH_BF, "US")).toBe(false);
+    // Japan is never labelled, and its runs are compared as they are.
+    expect(comparable("2026-11-04", "2026-11-11", OCT8, "JP")).toBe(true);
+    expect(runLabel("2026-11-04", OCT8, "JP")).toBeNull();
+  });
+
+  it("labels each run as the board labels a reading of its 30 days, and a change across a turnover over both windows", () => {
+    expect(runLabel("2026-11-04", OCT8, "US")).toBe("the run spans the market-wide turnover of 8 Oct");
+    expect(runLabel("2026-11-11", OCT8, "US")).toBe("the run includes days within 5 weeks after the market-wide turnover of 8 Oct");
+    // 2 Dec's 30 days open on 3 Nov, within 5 weeks of 8 Oct: still labelled. 16 Dec's open on 17 Nov: not.
+    expect(runLabel("2026-12-02", OCT8, "US")).toBe("the run includes days within 5 weeks after the market-wide turnover of 8 Oct");
+    expect(runLabel("2026-12-16", OCT8, "US")).toBeNull();
+    expect(pairLabel("2026-11-04", "2026-11-11", OCT8)).toBe("the change spans the market-wide turnover of 8 Oct");
+  });
+});
+
+/* ── A synthetic pilot ───────────────────────────────────────────────── */
+
+const ASINS = (m: string) => Array.from({ length: 20 }, (_, i) => `B0${m}${String(i + 1).padStart(6, "0")}`);
+const key = (market: BadgeMarket, date: string) => ({ market, date, isoWeek: isoWeek(date), slot: (new Date(`${date}T00:00:00Z`).getUTCDay() === 3 ? "wed" : "sat") as "wed" | "sat" });
+
+function pilot(): ReportInput {
+  const runs: RunRecord[] = [];
+  const attempts: AttemptRow[] = [];
+  const obs: ObsRecord[] = [];
+  const evidence: Record<string, string | null> = {};
+  const add = (market: BadgeMarket, date: string, week: number, cap: number, answer: (asin: string, n: number) => FetchedPage, reads = 30) => {
+    const k = key(market, date);
+    runs.push({ ...startRow(k, "icn1"), written_at: `${date}T10:05:00Z` } as unknown as RunRecord);
+    let requested = 0;
+    let pagesOk = 0;
+    let shown = 0;
+    let stop: string | null = null;
+    for (const [i, asin] of ASINS(market).slice(0, cap).entries()) {
+      const seq = i + 1;
+      attempts.push({ marketplace: market, run_date: date, iso_week: isoWeek(date), seq, asin, attempted_at: `${date}T10:05:${String(seq).padStart(2, "0")}Z` });
+      requested++;
+      const page = answer(asin, seq);
+      const c = classifyResponse(page, market, asin);
+      const okPage = c.page_state === "product" || c.page_state === "other_asin";
+      const p = `badge/${market}/${date}/${String(seq).padStart(2, "0")}-${asin}${okPage ? "" : ".failed"}.html.gz`;
+      obs.push({ ...obsRow(k, seq, { asin, recordRank: seq, latestRank: seq + 2, presence: 0.9, present: 27, reads, top10Days: Math.max(0, 12 - seq), windowTo: date, title: null }, `${date}T10:05:${String(seq).padStart(2, "0")}Z`, c, p) });
+      evidence[p] = evidenceDocument(page, c);
+      if (okPage) pagesOk++;
+      if (c.badge_state === "shown") shown++;
+      if (!okPage) {
+        stop = c.page_state;
+        break;
+      }
+    }
+    runs.push({
+      ...endRow(k, "icn1", { status: stop ? "stopped" : "completed", stop_state: stop as never, reason: stop ? `${stop} on request ${requested}` : null, selected: cap, requested, pages_ok: pagesOk, badges_shown: shown, pilotWeek: week, cap, gate: { mode: "own_7_days", own7: { banked: 14, expected: 14, pass: true }, refusedToday: {} } }),
+      written_at: `${date}T10:07:00Z`,
+    } as unknown as RunRecord);
+  };
+  const badge = (text: string | null) => (asin: string) => fetched(productPage({ asin, badge: text == null ? null : `<span>${text}</span>` }), { asin });
+  // W45: #1 1K+, others 500+. W46: #1 2K+ (across 8 Oct: not counted). W47: #1 3K+ (within a part: counted); request 4 meets a bot check.
+  add("US", "2026-11-04", 1, 5, (asin, n) => badge(n === 1 ? "1K+ bought in past month" : n === 5 ? null : "500+ bought in past month")(asin));
+  add("US", "2026-11-11", 2, 10, (asin, n) => badge(n === 1 ? "2K+ bought in past month" : "500+ bought in past month")(asin));
+  add("US", "2026-11-18", 3, 20, (asin, n) => (n === 4 ? fetched(botCheckFixture("JP-face-2026-10-06-p1"), { status: 503, asin }) : badge(n === 1 ? "3K+ bought in past month" : "500+ bought in past month")(asin)));
+  // Japan, from 13 reads.
+  add("JP", "2026-11-04", 1, 5, (asin) => fetched(productPage({ market: "JP", asin, badge: "<span>過去1か月で2000点以上購入されました</span>" }), { market: "JP", asin }), 13);
+  const kbRuns: MorningRun[] = [];
+  for (const d of ["2026-10-28", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01", "2026-11-02", "2026-11-03", "2026-11-05", "2026-11-12", "2026-11-19"])
+    for (const node of ["beauty", "beauty/face"]) {
+      kbRuns.push({ capture_date: d, node, marketplace: "US", status: "ok", error: null, captured_at: `${d}T00:00:00Z` });
+      kbRuns.push({ capture_date: d, node, marketplace: "JP", status: d === "2026-11-05" ? "error" : "ok", error: d === "2026-11-05" ? "bot_check p1" : null, captured_at: `${d}T00:00:00Z` });
+    }
+  return {
+    generatedAt: new Date("2026-11-20T03:00:00Z"),
+    control: { enabled: true, updated_at: "2026-10-30T00:00:00Z" },
+    runs, attempts, obs, kbRuns,
+    events: OCT8,
+    titles: { "US|B0US000001": "medicube Zero Pore Pad", "US|B0US000002": "Filler product", "JP|B0JP000001": "メディキューブ ゼロ毛穴パッド" },
+    attribute,
+    evidence,
+    evidenceLinks: Object.fromEntries(Object.keys(evidence).map((p) => [p, `report.html.evidence/${p}.txt`])),
+  };
+}
+
+describe("the report's facts", () => {
+  const { facts, html } = buildBadgeReport(pilot());
+
+  it("safety: the stop is a halt not yet resumed; the stopped run is listed with its stored answer; the mornings after against the 7 days before", () => {
+    expect(facts.stops.map((r) => [r.marketplace, r.run_date, r.stop_state])).toEqual([["US", "2026-11-18", "bot_check"]]);
+    expect(facts.halts.length).toBeGreaterThan(0);
+    expect(facts.halts.every((h) => !h.resumed)).toBe(true);
+    expect(facts.attemptsWithoutObs).toEqual([]);
+    const jp = facts.mornings.find((m) => m.day === "2026-11-04" && m.market === "JP")!;
+    expect(jp).toMatchObject({ asked: 2, banked: 0, refused: 2, before: { days: 7, asked: 14, banked: 14, refusedDays: 0 } });
+    expect(facts.mornings.find((m) => m.day === "2026-11-04" && m.market === "US")).toMatchObject({ asked: 2, banked: 2, refused: 0 });
+    expect(html).toContain('href="report.html.evidence/badge/US/2026-11-18/04-B0US000004.failed.html.gz.txt"');
+  });
+
+  it("reach and fill per market; Japan apart", () => {
+    expect(facts.reach.US).toMatchObject({ runDays: 3, weeks: 3, requested: 5 + 10 + 4, stops: { bot_check: 1 } });
+    expect(facts.reach.JP).toMatchObject({ runDays: 1, weeks: 1, requested: 5 });
+    expect(facts.fill.US).toMatchObject({ pages: 18, shown: 17, absent: 1, unparsed: 0, notReached: 16 });
+    expect(facts.fill.JP).toMatchObject({ pages: 5, shown: 5 });
+  });
+
+  it("stability: a change of bucket is counted within a part only — W45 → W46 spans 8 Oct and is shown under its label; W46 → W47 counts", () => {
+    expect(facts.changes.map((c) => [c.asin, c.from, c.to, c.before, c.after, c.withinPart])).toEqual([
+      ["B0US000001", "2026-11-04", "2026-11-11", 1_000, 2_000, false],
+      ["B0US000001", "2026-11-11", "2026-11-18", 2_000, 3_000, true],
+    ]);
+    expect(facts.changes[0].label).toBe("the change spans the market-wide turnover of 8 Oct");
+  });
+
+  it("separation is per run, never pooled: #1–5 against #16–20", () => {
+    const w47 = facts.separation.find((x) => x.market === "US" && x.date === "2026-11-18")!;
+    expect(w47.top).toEqual(["≥3,000", "≥500", "≥500", "bot_check"]);
+    expect(w47.bottom).toEqual([]);
+    expect(facts.separation.find((x) => x.market === "US" && x.date === "2026-11-04")!.label).toBe("the run spans the market-wide turnover of 8 Oct");
+  });
+
+  it("the parser check re-reads every stored product page and agrees; no bucket outside the ladders", () => {
+    expect(facts.parser.length).toBe(18 + 5);
+    expect(facts.parser.every((p) => p.agrees)).toBe(true);
+    expect(facts.unseenBuckets).toEqual([]);
+  });
+
+  it("prints floors with Amazon's text, the scope note, Japan's thin history, the K mark — and no revenue, no units, no external resource", () => {
+    expect(html).toContain(badgeFloorText(1_000, "1K+ bought in past month").replace(/"/g, "&quot;"));
+    expect(html).toContain("≥2,000 (&quot;過去1か月で2000点以上購入&quot;)");
+    expect(html).toContain(BESIDE_SCOPE.replace(/'/g, "&#39;"));
+    expect(html).toContain(jpThin(13));
+    expect(html).toContain("K: medicube");
+    expect(html).toContain(NO_REVENUE.replace(/'/g, "&#39;"));
+    expect(html).not.toMatch(/units? sold|\bunits\b|revenue (?!floor)/i);
+    expect(html).not.toMatch(/<(img|script|link|iframe)\b|src=|https?:\/\//i);
+    // One table per market: no US and Japanese figure in one column.
+    const us = html.indexOf("<h2>US: per listing</h2>");
+    const jp = html.indexOf("<h2>JP: per listing</h2>");
+    expect(us).toBeGreaterThan(0);
+    expect(jp).toBeGreaterThan(us);
+    expect(html.slice(us, jp)).not.toContain("点以上");
+    expect(html.slice(jp, html.indexOf("<h2>", jp + 5))).not.toContain("bought");
+  });
+
+  it("an unfinished slot and a request never recorded are named", () => {
+    const p = pilot();
+    p.runs = [...p.runs, { ...(startRow(key("JP", "2026-11-11"), null) as unknown as RunRecord), written_at: "2026-11-11T10:30:00Z" }];
+    p.attempts = [...p.attempts, { marketplace: "JP", run_date: "2026-11-11", iso_week: "2026-W46", seq: 1, asin: "B0JP000001", attempted_at: "2026-11-11T10:30:01Z" }];
+    const r = buildBadgeReport(p);
+    expect(r.facts.unfinished.map((x) => [x.marketplace, x.run_date])).toEqual([["JP", "2026-11-11"]]);
+    expect(r.facts.attemptsWithoutObs.map((a) => [a.marketplace, a.seq])).toEqual([["JP", 1]]);
+    expect(r.html).toContain("Started and never ended");
+  });
+});

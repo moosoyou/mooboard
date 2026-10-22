@@ -599,6 +599,15 @@ export function bucketSeen(market: BadgeMarket, floor: number): boolean {
   return BADGE_LADDERS[market].includes(floor);
 }
 
+/**
+ * A minimum as the private report prints it: a floor, with Amazon's own text
+ * quoted beside it — `≥1,000 ("1K+ bought in past month")`. Never "units",
+ * never a ceiling, never a sum.
+ */
+export function badgeFloorText(floor: number, text: string | null): string {
+  return `≥${floor.toLocaleString("en-US")}${text ? ` ("${text}")` : ""}`;
+}
+
 /* ── ISO week ────────────────────────────────────────────────────────── */
 
 /**

@@ -62,7 +62,7 @@ describe("B9 — the one request, and what it never carries", () => {
 
   it("covers every badge module", () => {
     expect(BADGE_MODULES.sort()).toEqual(
-      ["lib/kbeauty/badge.ts", "lib/kbeauty/badgeFetch.ts", "lib/kbeauty/badgeGate.ts", "lib/kbeauty/badgeRun.ts", "lib/kbeauty/badgeSelect.ts", "lib/kbeauty/badgeStore.supabase.ts"].sort(),
+      ["lib/kbeauty/badge.ts", "lib/kbeauty/badgeFetch.ts", "lib/kbeauty/badgeGate.ts", "lib/kbeauty/badgeReport.ts", "lib/kbeauty/badgeRun.ts", "lib/kbeauty/badgeSelect.ts", "lib/kbeauty/badgeStore.supabase.ts"].sort(),
     );
   });
 
@@ -187,5 +187,18 @@ describe("B9 — nothing public reaches the pilot", () => {
   it("no public route under app/api/kbeauty reads the pilot's store, and no component names it", () => {
     for (const f of walk("app/api/kbeauty")) expect(read(f), f).not.toMatch(/badge(Store|Gate|Run|Fetch|Select)|lib\/kbeauty\/badge/);
     for (const f of walk("components")) expect(read(f), f).not.toMatch(/lib\/kbeauty\/badge|kb_badge/);
+  });
+
+  it("the private report is read-only: it never requests a product page and never writes", () => {
+    const src = read("scripts/kbeauty-badge-report.mjs");
+    expect(src).not.toMatch(/badgeFetch|fetchProductPage|(?<![\w.$])fetch\s*\(/);
+    expect(src).not.toMatch(/\.(insert|upsert|update|delete|upload|remove)\(|claimRun|insertAttempt|endRun|putBadge/);
+    expect(src).toMatch(/never the repo/i);
+    // The output path is checked before anything is read.
+    const report = src.slice(src.indexOf("async function report("));
+    expect(report.indexOf("outsideRepo(")).toBeGreaterThan(0);
+    expect(report.indexOf("outsideRepo(")).toBeLessThan(report.indexOf("readControl()"));
+    // Stored pages are written as plain text, never as pages a browser would run.
+    expect(src).toMatch(/`\$\{o\.evidence_path\}\.txt`/);
   });
 });

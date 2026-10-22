@@ -1,0 +1,452 @@
+import { badgeFloorText, bucketSeen, continuesRun, parseBadge, type BadgeMarket, type PageState } from "./badge";
+import { haltEvents, seoulDate, type AttemptRow, type GateReading, type HaltEvent, type MorningRun } from "./badgeGate";
+import type { SelectionBasis } from "./badgeSelect";
+import { refusalOf } from "./collector";
+import { spansTurnover, type MarketEvent } from "./history";
+import { turnoverText, type TurnoverSubject } from "./historyText";
+
+/**
+ * "Bought in past month" badge pilot — the PRIVATE maintainer report (build
+ * spec §8 and §10). Pure: the rows go in, an HTML page and its facts come out.
+ * scripts/kbeauty-badge-report.mjs reads the rows (read-only) and writes the
+ * page to a path outside the repo; nothing here is ever served by the board.
+ *
+ * It uses the Track record's words — track record #n, stayer, presence,
+ * top-10 days — and keeps the badge's scope in every table: Amazon's own
+ * rounded figure of purchases of ONE variation on ONE store, which Amazon
+ * calls a broad estimate, over a month it does not define. A figure prints as
+ * a floor with Amazon's text quoted beside it. No ceiling, no sum, no price,
+ * no revenue, and never a US and a Japanese figure in one column. US runs are
+ * read in parts at each market-wide turnover; Japan is never labelled.
+ */
+
+/* ── Rows ────────────────────────────────────────────────────────────── */
+
+export interface RunRecord {
+  marketplace: string;
+  run_date: string;
+  phase: "start" | "end";
+  iso_week: string;
+  slot: string;
+  status: string | null;
+  stop_state: string | null;
+  reason: string | null;
+  selected: number;
+  requested: number;
+  pages_ok: number;
+  badges_shown: number;
+  evidence_missing: number;
+  pilot_week: number | null;
+  week_cap: number | null;
+  gate: GateReading | null;
+  selection: Partial<SelectionBasis> | null;
+  region: string | null;
+  written_at: string;
+}
+
+export interface ObsRecord {
+  marketplace: string;
+  asin: string;
+  run_date: string;
+  seq: number;
+  requested_at: string;
+  http_status: number | null;
+  page_state: string;
+  served_asin: string | null;
+  served_from: string | null;
+  canonical_asin: string | null;
+  redirect_to: string | null;
+  bot_marker: string | null;
+  badge_state: string | null;
+  badge_text: string | null;
+  badge_floor: number | null;
+  region_hits: number | null;
+  page_hits: number | null;
+  record_rank: number;
+  latest_rank: number | null;
+  presence: number | string;
+  reads: number;
+  top10_days: number;
+  window_to: string;
+  evidence_path: string | null;
+}
+
+export interface ReportInput {
+  generatedAt: Date;
+  control: { enabled: boolean; updated_at: string } | null;
+  runs: readonly RunRecord[];
+  attempts: readonly AttemptRow[];
+  obs: readonly ObsRecord[];
+  /** kb_run rows of the US and Japan (any list) from 7 days before each pilot day to the morning after. */
+  kbRuns: readonly MorningRun[];
+  /** The Beauty list's market-wide turnovers. */
+  events: readonly MarketEvent[];
+  /** `${market}|${asin}` → the board's title, for the K mark. */
+  titles: Readonly<Record<string, string | null>>;
+  attribute: (title: string, market: string) => string | null;
+  /** Evidence path → the stored page (null when it could not be read). */
+  evidence: Readonly<Record<string, string | null>>;
+  /** Evidence path → where the report links it (a local text file). */
+  evidenceLinks?: Readonly<Record<string, string>>;
+}
+
+/* ── Words ───────────────────────────────────────────────────────────── */
+
+/** The scope note under "Track record and latest rank beside the badge" (spec §8), verbatim. */
+export const BESIDE_SCOPE =
+  "The badge is Amazon's own rounded figure of purchases of one variation (child ASIN), all sellers, on one Amazon store, which Amazon calls a broad estimate, over a month Amazon does not define. Track record #n is the board's order of 30 days of daily reads of Amazon's Best Sellers rank, not a sales order; Amazon does not publish whether the rank covers one variation or the family. The two are set side by side, never combined.";
+/** Japan's rows rest on fewer reads than the board shows a lane with. */
+export const BOARD_MIN_READS = 14;
+export const jpThin = (reads: number) => `from ${reads} reads (the board shows ${BOARD_MIN_READS} or more)`;
+export const NO_REVENUE = "No revenue floor: the badge is per variation, Amazon's broad estimate over an undefined month, and prices are not read.";
+
+const RUN_SUBJECT: TurnoverSubject = ["the run", "the runs"];
+const plus = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/* ── Parts at market-wide turnovers (US) ─────────────────────────────── */
+
+/** A run's label, as the board labels a reading of its 30 days (US only); null when none applies. */
+export function runLabel(date: string, events: readonly MarketEvent[], market: string): string | null {
+  if (market !== "US") return null;
+  const l = spansTurnover([{ from: plus(date, -29), to: date }], events, "US");
+  return turnoverText([{ who: `the run of ${date}`, ...l }], 1, RUN_SUBJECT);
+}
+
+/** Two runs are compared only when no market-wide turnover falls from the earlier run's first day (R₁ − 29) to the later run (R₂). Japan: always (never labelled). */
+export function comparable(r1: string, r2: string, events: readonly MarketEvent[], market: string): boolean {
+  if (market !== "US") return true;
+  const from = plus(r1, -29);
+  return !events.some((e) => e.date >= from && e.date <= r2);
+}
+
+/** The label a change across a turnover is shown under (both windows). */
+export function pairLabel(r1: string, r2: string, events: readonly MarketEvent[]): string | null {
+  const l = spansTurnover([{ from: plus(r1, -29), to: r1 }, { from: plus(r2, -29), to: r2 }], events, "US");
+  return turnoverText([{ who: `the change from ${r1} to ${r2}`, ...l }], 1, ["the change", "the changes"]);
+}
+
+/* ── Facts ───────────────────────────────────────────────────────────── */
+
+export interface BucketChange {
+  market: string;
+  asin: string;
+  from: string;
+  to: string;
+  before: number;
+  after: number;
+  /** Within a part: counted. Across a turnover: shown under its label, never counted. */
+  withinPart: boolean;
+  label: string | null;
+}
+
+export interface ReportFacts {
+  halts: (HaltEvent & { resumed: boolean })[];
+  stops: RunRecord[];
+  unfinished: RunRecord[];
+  attemptsWithoutObs: AttemptRow[];
+  reach: Record<string, { runDays: number; weeks: number; requested: number; stops: Record<string, number> }>;
+  fill: Record<string, { pages: number; shown: number; absent: number; unparsed: number; otherAsin: number; canonicalDiffers: number; notReached: number }>;
+  changes: BucketChange[];
+  parser: { path: string; asin: string; market: string; date: string; atRun: string; now: string; agrees: boolean }[];
+  unseenBuckets: { market: string; asin: string; date: string; floor: number }[];
+  separation: { market: string; date: string; label: string | null; top: (string | null)[]; bottom: (string | null)[] }[];
+  mornings: { day: string; market: string; asked: number; banked: number; refused: number; before: { days: number; asked: number; banked: number; refusedDays: number } }[];
+}
+
+const ok = (s: string) => continuesRun(s as PageState);
+const cellOf = (o: ObsRecord): string => {
+  if (!ok(o.page_state)) return o.page_state + (o.http_status != null ? ` (HTTP ${o.http_status})` : "");
+  const prefix = o.page_state === "other_asin" ? `another variation (${o.served_asin}): ` : "";
+  if (o.badge_state === "shown" && o.badge_floor != null) return prefix + badgeFloorText(o.badge_floor, o.badge_text);
+  return prefix + (o.badge_state === "absent" ? "absent (no badge)" : "unparsed");
+};
+
+export function reportFacts(input: ReportInput): ReportFacts {
+  const now = input.generatedAt;
+  const today = seoulDate(now);
+  const ends = input.runs.filter((r) => r.phase === "end");
+  const endKey = new Set(ends.map((r) => `${r.marketplace}|${r.run_date}`));
+  const switchedAt = input.control ? Date.parse(input.control.updated_at) : NaN;
+
+  // Safety: every halt event (as the gate reads them, from no slot of its own), and whether the owner switched on after it.
+  const halts = haltEvents(
+    {
+      attempts: input.attempts,
+      runs: input.runs.map((r) => ({ ...r, phase: r.phase, status: r.status, stop_state: r.stop_state, reason: r.reason })),
+      obs: input.obs.map((o) => ({ marketplace: o.marketplace, run_date: o.run_date, seq: o.seq, asin: o.asin, page_state: o.page_state, requested_at: o.requested_at })),
+      mornings: input.kbRuns.filter((r) => r.marketplace === "US"),
+      own: { marketplace: "", run_date: "" },
+      today: plus(today, 1),
+    },
+    now,
+  ).map((e) => ({ ...e, resumed: Number.isFinite(switchedAt) && switchedAt > Date.parse(e.at) }));
+  const stops = ends.filter((r) => r.status === "stopped");
+  const unfinished = input.runs.filter((r) => r.phase === "start" && !endKey.has(`${r.marketplace}|${r.run_date}`));
+  const obsKey = new Set(input.obs.map((o) => `${o.marketplace}|${o.run_date}|${o.seq}`));
+  const attemptsWithoutObs = input.attempts.filter((a) => !obsKey.has(`${a.marketplace}|${a.run_date}|${a.seq}`));
+
+  // The mornings after each pilot day, against the 7 days before it (US and Japan).
+  const pilotDays = [...new Set(input.attempts.map((a) => a.run_date))].sort();
+  const dayRead = (market: string, d: string) => {
+    const rows = input.kbRuns.filter((r) => r.marketplace === market && r.capture_date === d);
+    const nodes = [...new Set(rows.map((r) => r.node))];
+    return {
+      asked: nodes.length,
+      banked: nodes.filter((n) => rows.some((r) => r.node === n && r.status === "ok")).length,
+      refused: rows.filter((r) => refusalOf(r.error)).length,
+    };
+  };
+  const mornings = pilotDays.flatMap((day) =>
+    ["US", "JP"].map((market) => {
+      const m = dayRead(market, plus(day, 1));
+      const before = Array.from({ length: 7 }, (_, i) => dayRead(market, plus(day, -7 + i))).filter((x) => x.asked > 0);
+      return {
+        day,
+        market,
+        ...m,
+        before: {
+          days: before.length,
+          asked: before.reduce((a, x) => a + x.asked, 0),
+          banked: before.reduce((a, x) => a + x.banked, 0),
+          refusedDays: before.filter((x) => x.refused > 0).length,
+        },
+      };
+    }),
+  );
+
+  // Reach and fill, per market.
+  const reach: ReportFacts["reach"] = {};
+  const fill: ReportFacts["fill"] = {};
+  for (const market of ["US", "JP"]) {
+    const mine = ends.filter((r) => r.marketplace === market);
+    const stopsBy: Record<string, number> = {};
+    for (const r of mine.filter((x) => x.status === "stopped")) stopsBy[r.stop_state ?? "?"] = (stopsBy[r.stop_state ?? "?"] ?? 0) + 1;
+    reach[market] = {
+      runDays: mine.filter((r) => r.requested > 0).length,
+      weeks: new Set(input.attempts.filter((a) => a.marketplace === market).map((a) => a.iso_week)).size,
+      requested: input.attempts.filter((a) => a.marketplace === market).length,
+      stops: stopsBy,
+    };
+    const pages = input.obs.filter((o) => o.marketplace === market && ok(o.page_state));
+    fill[market] = {
+      pages: pages.length,
+      shown: pages.filter((o) => o.badge_state === "shown").length,
+      absent: pages.filter((o) => o.badge_state === "absent").length,
+      unparsed: pages.filter((o) => o.badge_state === "unparsed").length,
+      otherAsin: pages.filter((o) => o.page_state === "other_asin").length,
+      canonicalDiffers: pages.filter((o) => o.served_from === "canonical" || (o.canonical_asin != null && o.canonical_asin !== o.served_asin)).length,
+      notReached: mine.reduce((a, r) => a + Math.max(0, r.selected - r.requested), 0),
+    };
+  }
+
+  // Bucket changes, run to run, per ASIN — counted within a part only.
+  const changes: BucketChange[] = [];
+  const byAsin = new Map<string, ObsRecord[]>();
+  for (const o of input.obs) byAsin.set(`${o.marketplace}|${o.asin}`, [...(byAsin.get(`${o.marketplace}|${o.asin}`) ?? []), o]);
+  for (const [, rows] of byAsin) {
+    const shown = rows.filter((o) => o.badge_state === "shown" && o.badge_floor != null).sort((a, b) => a.run_date.localeCompare(b.run_date));
+    for (let i = 1; i < shown.length; i++) {
+      const [a, b] = [shown[i - 1], shown[i]];
+      if (a.badge_floor === b.badge_floor) continue;
+      const within = comparable(a.run_date, b.run_date, input.events, a.marketplace);
+      changes.push({
+        market: a.marketplace, asin: a.asin, from: a.run_date, to: b.run_date, before: a.badge_floor!, after: b.badge_floor!,
+        withinPart: within, label: within ? null : pairLabel(a.run_date, b.run_date, input.events),
+      });
+    }
+  }
+
+  // The parser check: each stored product page re-parsed by today's parser.
+  const parser: ReportFacts["parser"] = [];
+  for (const o of input.obs) {
+    if (!o.evidence_path || !ok(o.page_state)) continue;
+    const page = input.evidence[o.evidence_path];
+    if (page == null) continue;
+    const p = parseBadge(page, o.marketplace as BadgeMarket, o.asin);
+    const atRun = `${o.badge_state} ${o.badge_floor ?? "–"} · ${o.region_hits ?? "–"} in the block / ${o.page_hits ?? "–"} on the page`;
+    const nowRead = `${p.badge_state} ${p.badge_floor ?? "–"} · ${p.region_hits ?? "–"} in the block / ${p.page_hits ?? "–"} in the kept page`;
+    parser.push({
+      path: o.evidence_path, asin: o.asin, market: o.marketplace, date: o.run_date, atRun, now: nowRead,
+      agrees: p.page_state === o.page_state && p.badge_state === o.badge_state && p.badge_floor === o.badge_floor && p.region_hits === o.region_hits,
+    });
+  }
+  const unseenBuckets = input.obs
+    .filter((o) => o.badge_floor != null && !bucketSeen(o.marketplace as BadgeMarket, o.badge_floor))
+    .map((o) => ({ market: o.marketplace, asin: o.asin, date: o.run_date, floor: o.badge_floor! }));
+
+  // Separation: within each run (one part), track record #1–5 against #16–20.
+  const separation: ReportFacts["separation"] = [];
+  for (const r of ends.filter((x) => x.requested > 0).sort((a, b) => a.marketplace.localeCompare(b.marketplace) || a.run_date.localeCompare(b.run_date))) {
+    const rows = input.obs.filter((o) => o.marketplace === r.marketplace && o.run_date === r.run_date);
+    const at = (lo: number, hi: number) =>
+      rows.filter((o) => o.record_rank >= lo && o.record_rank <= hi).sort((a, b) => a.record_rank - b.record_rank).map((o) => (o.badge_state === "shown" && o.badge_floor != null ? badgeFloorText(o.badge_floor, null) : o.badge_state ?? o.page_state));
+    separation.push({ market: r.marketplace, date: r.run_date, label: runLabel(r.run_date, input.events, r.marketplace), top: at(1, 5), bottom: at(16, 20) });
+  }
+
+  return { halts, stops, unfinished, attemptsWithoutObs, reach, fill, changes, parser, unseenBuckets, separation, mornings };
+}
+
+/* ── The page ────────────────────────────────────────────────────────── */
+
+const esc = (s: unknown) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const table = (head: string[], rows: string[][]) =>
+  `<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "–");
+
+export function buildBadgeReport(input: ReportInput): { html: string; facts: ReportFacts } {
+  const f = reportFacts(input);
+  const link = (p: string | null) => (p && input.evidenceLinks?.[p] ? `<a href="${esc(input.evidenceLinks[p])}">stored page</a>` : p ? esc(p) : "–");
+  const kOf = (market: string, asin: string) => {
+    const t = input.titles[`${market}|${asin}`];
+    const b = t ? input.attribute(t, market) : null;
+    return b ? `K: ${esc(b)}` : t ? "" : "untitled";
+  };
+  const ends = input.runs.filter((r) => r.phase === "end").sort((a, b) => a.run_date.localeCompare(b.run_date) || a.marketplace.localeCompare(b.marketplace));
+  const s: string[] = [];
+
+  s.push(`<h1>Badge pilot — private report</h1>
+<p class="lede">Generated ${esc(input.generatedAt.toISOString())}. Nothing here is public, and nothing in it is shown on the board. The switch is <b>${input.control ? (input.control.enabled ? "on" : "off") : "unreadable"}</b>${input.control ? `, last flipped ${esc(input.control.updated_at)}` : ""}.</p>
+<p class="scope">${esc(BESIDE_SCOPE)} A US figure and a Japanese figure are never compared: the US text says "bought", Japan's counts 点 (items). ${esc(NO_REVENUE)}</p>`);
+
+  // Run log.
+  s.push(`<h2>Run log</h2>`);
+  s.push(
+    table(
+      ["Date", "Market", "Slot", "Status", "What stopped it", "Reason", "Pilot week · cap", "Selected", "Requested", "Product pages", "Evidence missing", "Health (as read)", "Refused today", "Region"],
+      ends.map((r) => {
+        const g = r.gate;
+        const health = g
+          ? [g.own7 ? `own 7 days ${g.own7.banked}/${g.own7.expected}${g.own7.pass ? "" : " (fails)"}` : "", g.western90 ? `Western 90% ${g.western90.banked}/${g.western90.expected}${g.western90.pass ? "" : " (fails)"}` : "", `mode ${g.mode}`].filter(Boolean).join("; ")
+          : "–";
+        return [
+          esc(r.run_date), esc(r.marketplace), esc(r.slot), esc(r.status), esc(r.stop_state ?? ""), esc(r.reason ?? ""),
+          r.pilot_week != null ? `${r.pilot_week} · ${r.week_cap}` : "–", String(r.selected), String(r.requested), String(r.pages_ok), String(r.evidence_missing),
+          esc(health), esc(g?.refusedToday ? Object.entries(g.refusedToday).map(([m, k]) => `${m}: ${k}`).join(", ") || "none" : "–"), esc(r.region ?? ""),
+        ];
+      }),
+    ),
+  );
+  if (f.unfinished.length) s.push(`<p class="warn">Started and never ended (each halts the pilot): ${f.unfinished.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)}`).join(", ")}.</p>`);
+
+  // Safety.
+  s.push(`<h2>Safety</h2><h3>The mornings after each pilot day, against the 7 days before</h3>`);
+  s.push(
+    table(
+      ["Pilot day", "Market", "Next morning: lists asked", "banked", "refusals", "7 days before: days", "lists asked", "banked", "days with a refusal"],
+      f.mornings.map((m) => [esc(m.day), esc(m.market), String(m.asked), String(m.banked), String(m.refused), String(m.before.days), String(m.before.asked), String(m.before.banked), String(m.before.refusedDays)]),
+    ),
+  );
+  s.push(`<h3>Halts</h3>`);
+  s.push(
+    f.halts.length
+      ? table(["When", "Kind", "What", "Resumed after it"], f.halts.map((h) => [esc(h.at), esc(h.kind), esc(h.text), h.resumed ? "yes (the switch was flipped on after it)" : "<b>no</b>"]))
+      : "<p>No halt event.</p>",
+  );
+  s.push(`<p class="note">Only the switch's latest stamp is stored, so a halt's own resume time is known only for the latest one.</p>`);
+  s.push(`<h3>Stops</h3>`);
+  s.push(
+    f.stops.length
+      ? table(
+          ["Date", "Market", "What stopped it", "Reason", "The answer"],
+          f.stops.map((r) => {
+            const o = input.obs.filter((x) => x.marketplace === r.marketplace && x.run_date === r.run_date).sort((a, b) => b.seq - a.seq)[0];
+            return [esc(r.run_date), esc(r.marketplace), esc(r.stop_state), esc(r.reason), o ? link(o.evidence_path) : "–"];
+          }),
+        )
+      : "<p>No run stopped.</p>",
+  );
+  if (f.attemptsWithoutObs.length) s.push(`<p class="warn">Requests allowed and never recorded (each halts the pilot): ${f.attemptsWithoutObs.map((a) => `${esc(a.marketplace)} ${esc(a.run_date)} #${a.seq} (${esc(a.asin)})`).join(", ")}.</p>`);
+
+  // Coverage.
+  s.push(`<h2>Coverage</h2>`);
+  s.push(
+    table(
+      ["Market", "Run days", "ISO weeks", "Requested", "Product pages", "Shown", "Absent", "Unparsed", "Another variation", "Canonical ≠ buy-box", "Selected, not reached"],
+      ["US", "JP"].map((m) => {
+        const r = f.reach[m];
+        const x = f.fill[m];
+        return [m, String(r.runDays), String(r.weeks), String(r.requested), String(x.pages), String(x.shown), String(x.absent), String(x.unparsed), String(x.otherAsin), String(x.canonicalDiffers), String(x.notReached)];
+      }),
+    ),
+  );
+
+  // Per ASIN, one table per market.
+  for (const market of ["US", "JP"]) {
+    const rows = input.obs.filter((o) => o.marketplace === market);
+    if (!rows.length) {
+      s.push(`<h2>${market}: per listing</h2><p>No request in this market.</p>`);
+      continue;
+    }
+    const dates = [...new Set(rows.map((o) => o.run_date))].sort();
+    const asins = [...new Set(rows.map((o) => o.asin))];
+    const latest = (asin: string) => rows.filter((o) => o.asin === asin).sort((a, b) => b.run_date.localeCompare(a.run_date))[0];
+    asins.sort((a, b) => latest(a).record_rank - latest(b).record_rank || a.localeCompare(b));
+    s.push(`<h2>${market}: per listing</h2><p class="note">Amazon's text and its minimum, printed as a floor; at selection, the board's own figures. ${market === "US" ? "Runs are read in parts at each market-wide turnover." : "Japan is never labelled by a turnover."}</p>`);
+    s.push(
+      table(
+        ["Listing", "K by the board's matcher", "Track record #n", "Latest rank", "Presence", "Top-10 days", ...dates.map((d) => `${d}${runLabel(d, input.events, market) ? " †" : ""}`)],
+        asins.map((asin) => {
+          const l = latest(asin);
+          const reads = Number(l.reads);
+          return [
+            esc(asin), kOf(market, asin), `#${l.record_rank}`, String(l.latest_rank ?? "–"),
+            `${Math.round(Number(l.presence) * 100)}% of ${reads} reads${market === "JP" && reads < BOARD_MIN_READS ? ` — ${esc(jpThin(reads))}` : ""}`,
+            String(l.top10_days),
+            ...dates.map((d) => {
+              const o = rows.find((x) => x.asin === asin && x.run_date === d);
+              return o ? esc(cellOf(o)) : "";
+            }),
+          ];
+        }),
+      ),
+    );
+    const labelled = dates.map((d) => [d, runLabel(d, input.events, market)] as const).filter(([, t]) => t);
+    if (labelled.length) s.push(`<p class="note">† ${labelled.map(([d, t]) => `${esc(d)}: ${esc(t)}.`).join(" ")}</p>`);
+    const ch = f.changes.filter((c) => c.market === market);
+    s.push(`<h3>${market}: bucket changes</h3>`);
+    s.push(
+      ch.length
+        ? table(
+            ["Listing", "From", "To", "Change", "Counted"],
+            ch.map((c) => [esc(c.asin), esc(c.from), esc(c.to), `${badgeFloorText(c.before, null)} → ${badgeFloorText(c.after, null)}`, c.withinPart ? "yes, within a part" : `no — ${esc(c.label ?? "across a market-wide turnover")}`]),
+          )
+        : "<p>No change of bucket.</p>",
+    );
+  }
+
+  // Beside the badge.
+  s.push(`<h2>Track record and latest rank beside the badge</h2><p class="scope">${esc(BESIDE_SCOPE)}</p>`);
+  for (const r of ends.filter((x) => x.requested > 0)) {
+    const rows = input.obs.filter((o) => o.marketplace === r.marketplace && o.run_date === r.run_date).sort((a, b) => a.record_rank - b.record_rank);
+    const label = runLabel(r.run_date, input.events, r.marketplace);
+    s.push(`<h3>${esc(r.marketplace)} ${esc(r.run_date)}${label ? ` — ${esc(label)}` : ""}</h3>`);
+    s.push(table(["Track record #n", "Latest rank", "Listing", "Badge"], rows.map((o) => [`#${o.record_rank}`, String(o.latest_rank ?? "–"), esc(o.asin), esc(cellOf(o))])));
+  }
+
+  // Parser check.
+  s.push(`<h2>Parser check</h2><p class="note">Each kept product page re-read by today's parser, against what was read at the run.</p>`);
+  s.push(f.parser.length ? table(["Date", "Market", "Listing", "At the run", "Now", "Agrees", "Page"], f.parser.map((p) => [esc(p.date), esc(p.market), esc(p.asin), esc(p.atRun), esc(p.now), p.agrees ? "yes" : "<b>no</b>", link(p.path)])) : "<p>No kept product page.</p>");
+  if (f.unseenBuckets.length) s.push(`<p class="warn">Minimums in a bucket not seen before (stored as read): ${f.unseenBuckets.map((u) => `${esc(u.market)} ${esc(u.asin)} ${esc(u.date)} ${badgeFloorText(u.floor, null)}`).join("; ")}.</p>`);
+
+  // The answers (§10).
+  s.push(`<h2>What the pilot found</h2><ol class="answers">`);
+  s.push(`<li><b>Safety.</b> ${f.halts.length ? `${f.halts.length} halt event${f.halts.length === 1 ? "" : "s"} (${f.halts.map((h) => h.kind).join(", ")}).` : "No halt fired."} ${f.stops.length ? `${f.stops.length} run${f.stops.length === 1 ? "" : "s"} stopped: ${f.stops.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)} (${esc(r.stop_state)})`).join(", ")}.` : "No run stopped."} The mornings after pilot days are in the Safety table, beside the 7 days before each.</li>`);
+  s.push(`<li><b>Reach.</b> ${["US", "JP"].map((m) => `${m}: ${f.reach[m].weeks} week${f.reach[m].weeks === 1 ? "" : "s"} with requests, ${f.reach[m].requested} requests${Object.keys(f.reach[m].stops).length ? `, stops: ${Object.entries(f.reach[m].stops).map(([k, n]) => `${esc(k)} ${n}`).join(", ")}` : ""}`).join("; ")}.</li>`);
+  s.push(`<li><b>Fill.</b> ${["US", "JP"].map((m) => { const x = f.fill[m]; return `${m}: of ${x.pages} product pages, shown ${x.shown} (${pct(x.shown, x.pages)}), absent ${x.absent} (${pct(x.absent, x.pages)}), unparsed ${x.unparsed} (${pct(x.unparsed, x.pages)})`; }).join("; ")}.</li>`);
+  const within = f.changes.filter((c) => c.withinPart);
+  s.push(`<li><b>Stability.</b> ${within.length} change${within.length === 1 ? "" : "s"} of bucket within a part; ${f.changes.length - within.length} across a turnover, shown under its label and not counted.</li>`);
+  s.push(`<li><b>Separation</b> (per run, never pooled; a table, not a statistic):</li></ol>`);
+  s.push(table(["Market", "Run", "Label", "Track record #1–5", "#16–20"], f.separation.map((x) => [esc(x.market), esc(x.date), esc(x.label ?? ""), esc(x.top.join(", ") || "–"), esc(x.bottom.join(", ") || "–")])));
+  s.push(`<p class="scope">${esc(NO_REVENUE)}</p>`);
+
+  const css = `:root{--bg:#fbfaf7;--fg:#1d1d1b;--muted:#6b6a65;--line:#dedbd2;--warn:#8a5a00}
+@media (prefers-color-scheme: dark){:root{--bg:#161614;--fg:#ecebe6;--muted:#a3a29b;--line:#3a3934;--warn:#e0b25a}}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;margin:0 auto;padding:24px 16px;max-width:1200px}
+h1{font-size:22px;margin:0 0 8px}h2{font-size:17px;margin:32px 0 8px;border-top:1px solid var(--line);padding-top:16px}h3{font-size:14px;margin:16px 0 6px}
+table{border-collapse:collapse;width:100%;margin:6px 0 12px;font-size:12.5px;display:block;overflow-x:auto}
+th,td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top;white-space:nowrap}th{color:var(--muted);font-weight:600}
+.scope,.note{color:var(--muted)}.warn{color:var(--warn)}.lede{margin-top:0}a{color:inherit}`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Badge pilot report</title><style>${css}</style></head><body>${s.join("\n")}</body></html>`;
+  return { html, facts: f };
+}

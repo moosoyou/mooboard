@@ -1,0 +1,202 @@
+/**
+ * "Bought in past month" badge pilot — the PRIVATE maintainer report, and the
+ * read-only gate check. READ-ONLY: it never writes a row, never uploads,
+ * never requests a page from Amazon, and prints no key.
+ *
+ *   node --env-file=.env.local scripts/kbeauty-badge-report.mjs [--out /path/report.html]
+ *       Reads the pilot's four tables, its evidence pages (kb-raw badge/…), the
+ *       kb_run rows around each pilot day and the Beauty list's history (for
+ *       the market-wide turnovers and the K mark), and writes an HTML report
+ *       (lib/kbeauty/badgeReport.ts) to --out — by default a file in the
+ *       system's temporary folder, and NEVER the repo: a path inside it is
+ *       refused. The stored pages are written beside it as plain text (so no
+ *       page of Amazon's can run, or load anything, when opened) and linked.
+ *       The owner sees it as that file, or as a PRIVATE claude.ai artifact.
+ *
+ *   node --env-file=.env.local scripts/kbeauty-badge-report.mjs --gates [--date YYYY-MM-DD]
+ *       What the slot's gates read for that Seoul date (default today), for
+ *       the US and Japan: the switch and the halt (once the SQL has been run),
+ *       both health modes, today's refusals, and the selection fold with the
+ *       lane gate — printed with no key. Nothing is claimed or written.
+ *
+ * The TypeScript modules are loaded through jiti (installed with Tailwind v4's
+ * toolchain), so this reads through the same store, gates, fold and parser as
+ * the cron — nothing here re-implements a rule.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+async function loadModules() {
+  let createJiti;
+  try {
+    ({ createJiti } = await import("jiti"));
+  } catch {
+    console.error("jiti is not installed (it ships with Tailwind v4's toolchain) — run `npm install` first.");
+    process.exit(1);
+  }
+  const jiti = createJiti(import.meta.url, {
+    alias: { "@": ROOT, "server-only": path.join(ROOT, "test/stubs/server-only.ts") },
+  });
+  const load = (p) => jiti.import(path.join(ROOT, p));
+  return {
+    store: await load("lib/kbeauty/badgeStore.supabase.ts"),
+    gate: await load("lib/kbeauty/badgeGate.ts"),
+    select: await load("lib/kbeauty/badgeSelect.ts"),
+    report: await load("lib/kbeauty/badgeReport.ts"),
+    badge: await load("lib/kbeauty/badge.ts"),
+    history: await load("lib/kbeauty/history.ts"),
+    resolvers: await load("lib/kbeauty/shelfResolve.ts"),
+    track: await load("lib/kbeauty/trackRecord.ts"),
+    nodes: await load("lib/kbeauty/nodes.ts"),
+  };
+}
+
+function parseArgs(argv) {
+  const out = { gates: false };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--gates") out.gates = true;
+    else if (a === "--out") out.out = argv[++i];
+    else if (a === "--date") out.date = argv[++i];
+    else {
+      console.error(`unknown argument: ${a}`);
+      process.exit(2);
+    }
+  }
+  return out;
+}
+
+const plus = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const message = (e) => (e instanceof Error ? e.message : String(e));
+const settle = (p) => p.then((value) => ({ ok: true, value }), (e) => ({ ok: false, error: message(e) }));
+
+/** A path inside the repo is refused: the report and its stored pages never land in it. */
+function outsideRepo(p) {
+  const abs = path.resolve(p);
+  const rel = path.relative(ROOT, abs);
+  if (!rel.startsWith("..") && !path.isAbsolute(rel)) {
+    console.error(`refusing to write inside the repo (${abs}): pass --out with a path outside ${ROOT}`);
+    process.exit(2);
+  }
+  return abs;
+}
+
+/** The Beauty list's read: its turnovers, and the board's titles for the K mark. */
+async function boardRead(m, days) {
+  const read = await m.store.getHistory("beauty", days);
+  const { attribute, resolve } = m.resolvers.makeShelfResolvers();
+  const ledger = m.history.buildHistory({ node: "beauty", captures: read.captures, runs: read.runs, attribute, resolve });
+  const titles = {};
+  for (const [market, byDate] of Object.entries(read.captures))
+    for (const date of Object.keys(byDate).sort()) for (const s of byDate[date].slots) if (s.title) titles[`${market}|${s.asin}`] = s.title;
+  return { read, ledger, titles, attribute, resolve };
+}
+
+async function gatesCheck(m, date) {
+  const today = date ?? m.gate.seoulDate(new Date());
+  const clock = { date: today, slot: new Date(`${today}T00:00:00Z`).getUTCDay() === 6 ? "sat" : "wed", isoWeek: m.badge.isoWeek(today) };
+  console.log(`Badge pilot gate check for ${today} (${clock.isoWeek}), read-only. Health mode in force: ${m.gate.BADGE_HEALTH_GATE}.`);
+  const H = m.gate.HEALTH_READS;
+  const [control, attempts, runs] = await Promise.all([settle(m.store.readControl()), settle(m.store.readAttempts()), settle(m.store.readPilotRuns())]);
+  const halt = attempts.ok ? await settle(m.store.readHaltInputs(m.gate.pilotDays(attempts.value, today))) : { ok: false, error: "the attempts could not be read" };
+  const western = await settle(m.store.laneRunsSince(H.westernNodes(), H.westernMarkets(), H.from(today)));
+  const board = await settle(boardRead(m, m.track.TRACK_READ_DAYS));
+  const laneDays = await settle(m.store.readLaneDays(m.nodes.NODES.map((n) => n.key)));
+  console.log(`  switch: ${control.ok ? `${control.value.enabled ? "on" : "off"}, flipped ${control.value.updated_at}` : `not readable (${control.error})`}`);
+  console.log(`  attempts: ${attempts.ok ? attempts.value.length : `not readable (${attempts.error})`}; run rows: ${runs.ok ? runs.value.length : `not readable (${runs.error})`}`);
+  if (western.ok) {
+    const a = m.gate.western90(western.value, today);
+    console.log(`  health (A) western_90: ${a.banked}/${a.expected} Western lane-days — ${a.pass ? "passes" : a.reason}`);
+  } else console.log(`  health (A) western_90: not readable (${western.error})`);
+  for (const market of ["US", "JP"]) {
+    console.log(`\n  ${market}`);
+    const marketRuns = await settle(m.store.laneRunsSince(H.marketNodes(), [market], H.from(today)));
+    const refused = await settle(m.store.refusedMarkets(today, H.boardNodes(market)));
+    if (marketRuns.ok) {
+      const b = m.gate.ownRecord(market, marketRuns.value, today);
+      console.log(`    health (B) own_7_days: ${b.banked}/${b.expected} board list-days banked — ${b.pass ? "passes" : b.reason}`);
+      const todays = marketRuns.value.filter((r) => r.captureDate === today).map((r) => `${r.node} ${r.status}${r.error ? ` (${r.error.slice(0, 60)})` : ""}`);
+      console.log(`    today's kb_run rows: ${todays.join("; ") || "none"}`);
+    } else console.log(`    run rows: not readable (${marketRuns.error})`);
+    console.log(`    refused today: ${refused.ok ? refused.value.get(market) ?? "no" : `not readable (${refused.error})`}`);
+    const verdict = m.gate.badgeGate({
+      market,
+      now: new Date(),
+      clock,
+      control,
+      attempts,
+      runs,
+      obs: halt.ok ? { ok: true, value: halt.value.obs } : halt,
+      mornings: halt.ok ? { ok: true, value: halt.value.mornings } : halt,
+      westernRuns: western,
+      marketRuns,
+      refusedToday: refused,
+    });
+    console.log(`    gates 6–11: ${verdict.run ? `would run, pilot week ${verdict.pilotWeek}, cap ${verdict.cap}` : `stand down at gate ${verdict.gate}: ${verdict.reason}`}`);
+    if (board.ok && laneDays.ok) {
+      const cap = verdict.cap ?? m.gate.BADGE_RAMP[0];
+      const sel = m.select.badgeSelection({ market, cap, today, captures: board.value.read.captures, runs: board.value.read.runs, laneDays: laneDays.value, attribute: board.value.attribute, resolve: board.value.resolve });
+      if (sel.ok)
+        console.log(`    selection (cap ${cap}): ${sel.selected.length} of ${sel.basis.available} stayers on today's read; window ${sel.basis.window.from}–${sel.basis.window.to}, ${sel.basis.reads} reads (at least ${sel.basis.minReads}); track record #${sel.selected.map((x) => x.recordRank).join(", #")}`);
+      else console.log(`    selection: stands down — ${sel.reason}${sel.basis?.reads != null ? ` (${sel.basis.reads} reads, at least ${sel.basis.minReads})` : ""}`);
+    } else console.log(`    selection: not readable (${board.ok ? laneDays.error : board.error})`);
+  }
+}
+
+async function report(m, outArg) {
+  const generatedAt = new Date();
+  const out = outsideRepo(outArg ?? path.join(os.tmpdir(), `kbeauty-badge-report-${generatedAt.toISOString().slice(0, 10)}.html`));
+  const [control, runs, attempts, obs] = await Promise.all([settle(m.store.readControl()), settle(m.store.readAllRuns()), settle(m.store.readAttempts()), settle(m.store.readAllObs())]);
+  for (const [what, r] of [["the switch", control], ["run rows", runs], ["attempts", attempts], ["observations", obs]])
+    if (!r.ok) {
+      console.error(`could not read ${what}: ${r.error}`);
+      console.error("(Until the owner has run scripts/kbeauty-badge-pilot.sql, the tables do not exist and every slot stands down \"not provisioned\".)");
+      process.exit(1);
+    }
+  const pilotDays = [...new Set(attempts.value.map((a) => a.run_date))].sort();
+  const around = [...new Set(pilotDays.flatMap((d) => Array.from({ length: 9 }, (_, i) => plus(d, i - 7))))];
+  const kbRuns = around.length ? await m.store.readRunsOn(["US", "JP"], around) : [];
+  const board = await boardRead(m, 150);
+
+  // The stored pages, as plain text beside the report.
+  const evidence = {};
+  const evidenceLinks = {};
+  const dir = `${out}.evidence`;
+  for (const o of obs.value) {
+    if (!o.evidence_path) continue;
+    const page = await m.store.readBadgeEvidence(o.evidence_path);
+    evidence[o.evidence_path] = page;
+    if (page == null) continue;
+    const file = path.join(dir, `${o.evidence_path}.txt`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, page);
+    evidenceLinks[o.evidence_path] = path.relative(path.dirname(out), file);
+  }
+
+  const { html, facts } = m.report.buildBadgeReport({
+    generatedAt,
+    control: control.value,
+    runs: runs.value,
+    attempts: attempts.value,
+    obs: obs.value,
+    kbRuns,
+    events: board.ledger.marketEvents ?? [],
+    titles: board.titles,
+    attribute: board.attribute,
+    evidence,
+    evidenceLinks,
+  });
+  fs.writeFileSync(out, html);
+  console.log(`Wrote ${out}`);
+  console.log(`  runs ${runs.value.filter((r) => r.phase === "end").length}, requests ${attempts.value.length}, observations ${obs.value.length}, stored pages ${Object.values(evidence).filter((x) => x != null).length}`);
+  console.log(`  halts ${facts.halts.length}, stops ${facts.stops.length}, attempts without an observation ${facts.attemptsWithoutObs.length}, parser disagreements ${facts.parser.filter((p) => !p.agrees).length}`);
+}
+
+const args = parseArgs(process.argv.slice(2));
+const m = await loadModules();
+if (args.gates) await gatesCheck(m, args.date);
+else await report(m, args.out);
