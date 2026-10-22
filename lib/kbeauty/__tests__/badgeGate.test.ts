@@ -11,7 +11,11 @@ import {
   ownRecord,
   pilotDays,
   pilotWeek,
+  SLOT_START_UNTIL_MIN,
+  SLOT_UNTIL_MIN,
   slotClock,
+  slotsInProgress,
+  unresumed,
   weekCap,
   type AttemptRow,
   type GateInputs,
@@ -115,17 +119,20 @@ function scenario(s: Scenario = {}): GateInputs {
 const gate = (s: Scenario = {}) => badgeGate(scenario(s));
 
 describe("B6 — gate 4, the slot clock (no I/O)", () => {
-  it("runs at 10:00–11:29 UTC on a Seoul Wednesday or Saturday", () => {
+  it("starts at 10:00–11:19 UTC on a Seoul Wednesday or Saturday", () => {
     expect(slotClock(new Date("2026-11-04T10:00:00Z"))).toEqual({ ok: true, date: "2026-11-04", slot: "wed", isoWeek: "2026-W45" });
-    expect(slotClock(new Date("2026-11-07T11:29:59Z"))).toEqual({ ok: true, date: "2026-11-07", slot: "sat", isoWeek: "2026-W45" });
+    expect(slotClock(new Date("2026-11-07T11:19:59Z"))).toEqual({ ok: true, date: "2026-11-07", slot: "sat", isoWeek: "2026-W45" });
+    expect([SLOT_START_UNTIL_MIN, SLOT_UNTIL_MIN]).toEqual([11 * 60 + 20, 11 * 60 + 30]);
   });
 
-  it("stands down on any other day, and outside the hour — 07:30 KST on a Wednesday (22:30 UTC Tuesday), 11:30 UTC, 09:59 UTC", () => {
+  it("stands down on any other day, and outside the hour — 07:30 KST on a Wednesday (22:30 UTC Tuesday), 09:59 UTC, and a late start from 11:20 UTC (the database's 11:30 would refuse its requests mid-run and halt the pilot)", () => {
     expect(slotClock(new Date("2026-11-05T10:05:00Z"))).toEqual({ ok: false, reason: "not a slot day" });
     expect(slotClock(new Date("2026-11-08T10:05:00Z"))).toEqual({ ok: false, reason: "not a slot day" });
     expect(slotClock(new Date("2026-11-03T22:30:00Z"))).toEqual({ ok: false, reason: "not a slot hour" });
-    expect(slotClock(new Date("2026-11-04T11:30:00Z"))).toEqual({ ok: false, reason: "not a slot hour" });
     expect(slotClock(new Date("2026-11-04T09:59:59Z"))).toEqual({ ok: false, reason: "not a slot hour" });
+    expect(slotClock(new Date("2026-11-04T11:20:00Z"))).toEqual({ ok: false, reason: "not a slot hour" });
+    expect(slotClock(new Date("2026-11-04T11:29:50Z"))).toEqual({ ok: false, reason: "not a slot hour" });
+    expect(slotClock(new Date("2026-11-04T11:30:00Z"))).toEqual({ ok: false, reason: "not a slot hour" });
   });
 
   it("stands down in the Black Friday blackout (25 Nov, 1 Dec), passes 2 Dec, and is over after 31 Dec", () => {
@@ -143,6 +150,14 @@ describe("B6 — gate 6, the owner's switch", () => {
     expect(gate()).toMatchObject({ run: true, pilotWeek: 1, cap: 5 });
     expect(gate({ enabled: false })).toMatchObject({ run: false, gate: 6, reason: "switched off" });
     expect(badgeGate({ ...scenario(), control: bad("relation does not exist") })).toMatchObject({ run: false, gate: 6, reason: "could not read the switch: relation does not exist" });
+  });
+
+  it("a switch time that cannot be read stands the market down — never a halt lifted by it (fails closed)", () => {
+    for (const t of ["", "not a time"]) expect(gate({ switchedAt: t })).toMatchObject({ run: false, gate: 6, reason: expect.stringMatching(/^could not read the switch time: /) });
+    // The same rule in the pure helper: a non-finite switch time means halted.
+    const ev = { kind: "h2" as const, at: "2026-11-04T10:05:00.000Z", date: "2026-11-04", text: "x" };
+    expect(unresumed([ev], "")).toBe(ev);
+    expect(unresumed([ev], "2026-11-05T00:00:00Z")).toBeNull();
   });
 });
 
@@ -212,14 +227,49 @@ describe("B6 — gate 7, halted until reviewed", () => {
     expect((seen as { reason: string }).reason).toContain("bot_check on US request 1");
   });
 
-  it("h2 (iii) — a start row with no end row from last Wednesday halts (not merely 'stopped this week'); one under 360 s old does not", () => {
+  it("h2 (iii) — a start row with no end row from last Wednesday halts (not merely 'stopped this week'); one under 360 s old is no halt, but another slot still running", () => {
     const v = gate({ now: NEXT_WED, runs: [run("US", "2026-11-04", "start")] });
     expect(v).toMatchObject({ run: false, gate: 7 });
     expect((v as { reason: string }).reason).toContain("the US slot of 2026-11-04 started and never finished");
     const fresh = gate({ market: "JP", now: "2026-11-04T10:30:00Z", runs: [run("US", "2026-11-04", "start", null, null, "2026-11-04T10:25:00Z")] });
-    expect(fresh).toMatchObject({ run: true });
+    expect(fresh).toMatchObject({ run: false, gate: 7, reason: "another slot is still running (the US slot of 2026-11-04, started 2026-11-04T10:25:00Z)" });
+    expect(fresh.reading.halt).toBeNull();
     const stale = gate({ market: "JP", now: "2026-11-04T10:30:00Z", runs: [run("US", "2026-11-04", "start", null, null, "2026-11-04T10:23:59Z")] });
-    expect(stale).toMatchObject({ run: false, gate: 7 });
+    expect(stale).toMatchObject({ run: false, gate: 7, reason: expect.stringMatching(/^halted: the US slot of 2026-11-04 started and never finished/) });
+  });
+
+  it("another slot still running stands the market down, whatever its age short of the halt — a stop it meets later would not reach this run otherwise", () => {
+    // Probe P1: a JP slot at 10:30:00 sees a US start row of 10:28:00 with no end row, its 2 requests both answered (the US run is in its pause).
+    const us = completed("US", "2026-11-04", 2);
+    us.attempts.forEach((a, i) => (a.attempted_at = `2026-11-04T10:28:${String(10 + 6 * i).padStart(2, "0")}Z`));
+    const inFlight = { attempts: us.attempts, obs: us.attempts.map((a) => obsOf(a)), runs: [run("US", "2026-11-04", "start", null, null, "2026-11-04T10:28:00Z")] };
+    const jp = gate({ market: "JP", now: "2026-11-04T10:30:00Z", ...inFlight });
+    expect(jp).toMatchObject({ run: false, gate: 7, reason: "another slot is still running (the US slot of 2026-11-04, started 2026-11-04T10:28:00Z)" });
+    expect(jp.reading.halt).toBeNull();
+    // Once the US run has written its end row, Japan runs.
+    expect(gate({ market: "JP", now: "2026-11-04T10:31:00Z", ...inFlight, runs: [...inFlight.runs, run("US", "2026-11-04", "end", "completed", null, "2026-11-04T10:30:20Z")] })).toMatchObject({ run: true });
+    // Its own claim is never another slot; a resumed old one (halt lifted by the owner) no longer blocks.
+    expect(slotsInProgress([run("US", "2026-11-04", "start", null, null, "2026-11-04T10:05:00Z")], new Date("2026-11-04T10:06:00Z"), { marketplace: "US", run_date: "2026-11-04" })).toEqual([]);
+    expect(gate({ now: NEXT_WED, runs: [run("US", "2026-11-04", "start")], switchedAt: "2026-11-10T00:00:00Z" })).toMatchObject({ run: true });
+  });
+
+  it("an event whose time cannot be read is dated now and halts; a start row whose time cannot be read is unfinished (never fails open)", () => {
+    const stop = gate({ now: NEXT_WED, ...last, runs: [run("US", "2026-11-04", "start"), run("US", "2026-11-04", "end", "stopped", "bot_check", "garbage")], mornings: morning("2026-11-05") });
+    expect(stop).toMatchObject({ run: false, gate: 7, reason: expect.stringContaining("stopped (bot_check) (its time could not be read)") });
+    // Even with the switch changed after every readable event.
+    const resumedLater = gate({ now: NEXT_WED, ...last, runs: [run("US", "2026-11-04", "start"), run("US", "2026-11-04", "end", "stopped", "bot_check", "garbage")], mornings: morning("2026-11-05"), switchedAt: "2026-11-10T00:00:00Z" });
+    expect(resumedLater).toMatchObject({ run: false, gate: 7 });
+    const start = gate({ market: "JP", now: "2026-11-04T10:30:00Z", runs: [run("US", "2026-11-04", "start", null, null, "")] });
+    expect(start).toMatchObject({ run: false, gate: 7, reason: expect.stringMatching(/^halted: the US slot of 2026-11-04 started and never finished \(its time could not be read\)/) });
+  });
+
+  it("h2 (v) — a run that could not store an evidence page halts the next slot (the run itself went on)", () => {
+    const lost = { ...last, runs: [run("US", "2026-11-04", "start"), { ...run("US", "2026-11-04", "end", "completed"), evidence_missing: 2 }] };
+    const v = gate({ now: NEXT_WED, ...lost, mornings: morning("2026-11-05") });
+    expect(v).toMatchObject({ run: false, gate: 7, reason: "halted: the US run of 2026-11-04 could not store 2 evidence pages on 2026-11-04; review, then switch on again" });
+    expect(gate({ now: NEXT_WED, ...lost, mornings: morning("2026-11-05"), switchedAt: "2026-11-10T00:00:00Z" })).toMatchObject({ run: true });
+    // None lost: no event.
+    expect(gate({ now: NEXT_WED, ...last, runs: [run("US", "2026-11-04", "start"), { ...run("US", "2026-11-04", "end", "completed"), evidence_missing: 0 }], mornings: morning("2026-11-05") })).toMatchObject({ run: true });
   });
 
   it("h2 (iv) — an attempt with no observation halts", () => {
@@ -237,6 +287,7 @@ describe("B6 — gate 7, halted until reviewed", () => {
       { ...last, runs: [run("US", "2026-11-04", "start"), run("US", "2026-11-04", "end", "stopped", "store_write")], mornings: morning("2026-11-05") },
       { runs: [run("US", "2026-11-04", "start")] },
       { attempts: [attempt("US", "2026-11-04", 1)], runs: [run("US", "2026-11-04", "start"), run("US", "2026-11-04", "end", "completed")], mornings: morning("2026-11-05") },
+      { ...last, runs: [run("US", "2026-11-04", "start"), { ...run("US", "2026-11-04", "end", "completed"), evidence_missing: 1 }], mornings: morning("2026-11-05") },
     ];
     for (const c of cases) {
       expect(gate({ now: NEXT_WED, ...c })).toMatchObject({ run: false, gate: 7 });

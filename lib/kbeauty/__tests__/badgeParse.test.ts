@@ -220,6 +220,43 @@ describe("B5 — the trimmed evidence re-parses to the same answer", () => {
     expect(evidenceDocument(leaky, classifyResponse(leaky, "US", ASIN))).not.toMatch(/set-cookie|session-id/i);
   });
 
+  it("never keeps a review or a reviewer's name from a non-product answer either: a page with a product title is trimmed, any other is cut before review markup", () => {
+    const PRIVATE = /customerReviews|cm-cr|a-profile-name|data-hook="review|Jane Q\. Reviewer/;
+    // Probe P5: a product page with no ASIN input and no canonical link — a short page ("no served ASIN").
+    const short = fetched(productPage({ buyBox: null, canonical: null, reviews: true }));
+    const cs = classifyResponse(short, "US", ASIN);
+    expect(cs).toMatchObject({ page_state: "short_page", detail: "short page (no served ASIN, HTTP 200)" });
+    expect(short.body).toMatch(PRIVATE);
+    const ds = evidenceDocument(short, cs);
+    expect(ds).not.toMatch(PRIVATE);
+    expect(ds).toContain(TRIMMED_MARK);
+    expect(ds).toContain("what came back: short page (no served ASIN, HTTP 200)");
+    expect(ds).toContain("Snail Mucin");
+    // The same page with a script mentioning validateCaptcha: a bot check, trimmed, its marker kept in context (as text).
+    const bot = fetched(productPage({ buyBox: null, canonical: null, reviews: true, scriptMarker: true }));
+    const cb = classifyResponse(bot, "US", ASIN);
+    expect(cb).toMatchObject({ page_state: "bot_check", bot_marker: "validateCaptcha" });
+    const db = evidenceDocument(bot, cb);
+    expect(db).not.toMatch(PRIVATE);
+    expect(db).toContain(TRIMMED_MARK);
+    expect(db).toContain("bot-check marker: validateCaptcha");
+    expect(db).toMatch(/the bot-check marker in context, characters \d+–\d+:\n[^]*\/errors\/validateCaptcha/);
+    expect(db).not.toMatch(/<script/i);
+    // Each holds one product title only (the kept block's), so nothing in the context can stand in for it.
+    expect([...db.matchAll(/id="productTitle"/g)]).toHaveLength(1);
+    // A page with no product title at all (a layout the parser does not know) is kept up to its first review markup.
+    const untitled = fetched(productPage({ title: false, reviews: true }), { status: 200 });
+    const cu = classifyResponse(untitled, "US", ASIN);
+    expect(cu.page_state).toBe("short_page");
+    const du = evidenceDocument(untitled, cu);
+    expect(du).not.toMatch(PRIVATE);
+    expect(du).toMatch(/<!-- mooboard: cut before review markup \(\d+ characters left out\) -->$/);
+    expect(du).toContain('<form id="addToCart"');
+    // The same on a non-2xx (a 500 page that carried reviews).
+    const err = fetched(productPage({ title: false, reviews: true }), { status: 500 });
+    expect(evidenceDocument(err, classifyResponse(err, "US", ASIN))).not.toMatch(PRIVATE);
+  });
+
   it("keeps every other non-product answer whole, under a comment naming the request and the status", () => {
     for (const name of BOT_CHECK_FIXTURES) {
       const body = botCheckFixture(name);

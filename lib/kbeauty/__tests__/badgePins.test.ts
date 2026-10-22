@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { SLOT_FROM_MIN, SLOT_UNTIL_MIN } from "../badgeGate";
+import { SLOT_FROM_MIN, SLOT_START_UNTIL_MIN, SLOT_UNTIL_MIN } from "../badgeGate";
 import { BADGE_PAUSE_MS, BADGE_TIME_BUDGET_MS } from "../badgeRun";
 import { FETCH_TIMEOUT_MS } from "../collector";
 
@@ -48,12 +48,17 @@ describe("B9 — the schedule", () => {
       const at = Number(hour) * 60 + Number(min);
       expect([dom, mon, dow]).toEqual(["*", "*", "3,6"]);
       expect(at).toBeGreaterThanOrEqual(SLOT_FROM_MIN);
-      expect(at).toBeLessThan(SLOT_UNTIL_MIN);
+      expect(at).toBeLessThan(SLOT_START_UNTIL_MIN);
       expect(Number(hour) >= 21 && Number(hour) <= 23).toBe(false);
     }
     // Twenty requests at the fixed pause fit the time budget, with each request's timeout.
     expect(19 * BADGE_PAUSE_MS + 20 * 2_000).toBeLessThan(BADGE_TIME_BUDGET_MS);
     expect(BADGE_TIME_BUDGET_MS + FETCH_TIMEOUT_MS + 30_000).toBeLessThan(300_000);
+    // The latest start, plus the time budget (no request starts after it), is inside the database's slot hours:
+    // a late start stands down at gate 4 instead of meeting the database's 11:30 refusal mid-run (a stop, and a halt).
+    expect(SLOT_START_UNTIL_MIN * 60_000 + BADGE_TIME_BUDGET_MS).toBeLessThan(SLOT_UNTIL_MIN * 60_000);
+    expect(read("scripts/kbeauty-badge-pilot.sql")).toContain("if v_time < time '10:00' or v_time >= time '11:30' then");
+    expect(SLOT_UNTIL_MIN).toBe(11 * 60 + 30);
   });
 });
 
@@ -110,6 +115,10 @@ describe("B9 — the route: its gates in order, and the env it reads", () => {
     expect(prod).toBeGreaterThan(auth);
     expect(pilot).toBeGreaterThan(prod);
     expect(src).toContain('process.env.VERCEL !== "1"');
+    // A runtime-only variable: a production env pulled to a local file does not carry it.
+    const region = src.indexOf("!process.env.VERCEL_REGION");
+    expect(region).toBeGreaterThan(auth);
+    expect(region).toBeLessThan(pilot);
     // Gate 4 before the claim, and the claim before any other store call.
     expect(src.indexOf("slotClock(")).toBeGreaterThan(pilot);
     expect(src.indexOf("await claimRun(")).toBeGreaterThan(src.indexOf("slotClock("));

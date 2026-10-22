@@ -11,13 +11,15 @@ import { MARKETS } from "./marketplaces";
  * never multiplied by a price, and a US figure is never set beside a Japanese
  * one (the US text says "bought"; Japan's counts 点, items). Every value is the
  * MINIMUM Amazon's text gives ("1K+" → 1,000), printed as a floor (≥1,000)
- * with Amazon's text quoted. An ASIN with no badge is "absent", never "under 50".
+ * with the badge text as matched quoted beside it. An ASIN with no badge is
+ * "absent", never "under 50".
  *
  * Nothing here is public: the pilot's results go to a private maintainer
  * report only (scripts/kbeauty-badge-report.mjs). No component and no public
  * route imports this module (pinned by badgePins.test.ts).
  *
- * The rules are the build spec's (badge-pilot-spec.md v3, §4):
+ * The rules are the pilot's build spec's (v3, kept with the owner, not in the
+ * repo; §4 is its parse rules, §4.1 the classification table):
  *  · `classifyResponse` — the 15 rows of §4.1, in order, first match wins.
  *    Every answer but a product page (or another variation's) STOPS the run
  *    and halts the pilot until the owner reviews it.
@@ -28,6 +30,9 @@ import { MARKETS } from "./marketplaces";
  *    title, the canonical link, the ASIN input, the product block and a little
  *    context around each badge-like text. No reviews, nothing personal. A
  *    re-parse of the trimmed page agrees with the parse of the whole page.
+ *  · `evidenceDocument` — what is kept for any answer: a product page trimmed;
+ *    any other page that carries a product title trimmed the same way; any
+ *    other body whole, but never past the first review markup.
  */
 
 /* ── Vocabulary ──────────────────────────────────────────────────────── */
@@ -494,11 +499,12 @@ export const TRIM_SNIPPETS = 10;
 /** Where a snippet's context starts, for either store's badge text. */
 const SNIPPET_ANCHOR_RE = /bought|点以上/gi;
 /**
- * A window touching any of these is left out whole: reviews, and the names on
- * them, are never kept. Case-sensitive on purpose — the star summary
- * (averageCustomerReviews, acrCustomerReviewText) is not a review.
+ * Review markup, and the names on reviews: never kept in any evidence. A trim
+ * window touching it is left out whole; any other body is cut before it.
+ * Case-sensitive on purpose — the star summary (averageCustomerReviews,
+ * acrCustomerReviewText) is not a review.
  */
-const SNIPPET_PRIVATE_RE = /cm-cr|customerReviews|customer_review|data-hook\s*=\s*["']review|a-profile-name|review-text/;
+const PRIVATE_MARKUP_RE = /cm-cr|customerReviews|customer_review|data-hook\s*=\s*["']review|a-profile-name|review-text/;
 
 /**
  * A product page as it is kept (§4.5): the `<title>`, the canonical link and
@@ -541,7 +547,7 @@ export function trimProductPage(html: string): string {
   windows.forEach(([from, to], i) => {
     const snippet = stripScripts(html.slice(from, to));
     parts.push(
-      SNIPPET_PRIVATE_RE.test(snippet)
+      PRIVATE_MARKUP_RE.test(snippet)
         ? `<!-- mooboard: context ${i + 1} left out (review markup) -->`
         : `<!-- mooboard: context ${i + 1}, characters ${from}–${to} -->\n${snippet
             .replace(/<!--|-->/g, " ")
@@ -559,10 +565,16 @@ export function evidencePath(market: BadgeMarket, runDate: string, seq: number, 
 }
 
 /**
- * What is kept for one answer: a product page (or another variation's)
- * trimmed; anything else WHOLE, under a comment naming the request, the
- * status and the headers (Set-Cookie never kept); a 3xx is that comment
- * alone, its body never having been read.
+ * What is kept for one answer, under a comment naming the request, the status,
+ * what came back and the headers (Set-Cookie never kept):
+ *  · a product page (or another variation's): trimmed (`trimProductPage`);
+ *  · a 3xx: the comment alone, its body never having been read;
+ *  · any other body (`keptBody`): a page carrying a product title — a short
+ *    page with no served ASIN, a bot check on a product page — trimmed the
+ *    same way, with the bot-check marker's own context; any other WHOLE (a bot
+ *    check is about 3.7 KB), but cut before the first review markup, so no
+ *    review and no reviewer's name is ever kept, whatever the page turned out
+ *    to be.
  */
 export function evidenceDocument(page: FetchedPage, c: Classified): string {
   if (continuesRun(c.page_state) && page.body != null) return trimProductPage(page.body);
@@ -571,12 +583,45 @@ export function evidenceDocument(page: FetchedPage, c: Classified): string {
     `request: GET ${page.requestUrl}`,
     page.status != null ? `status: ${page.status}` : `no response: ${page.failed ?? "error"}${page.failedDetail ? ` (${page.failedDetail})` : ""}`,
     ...(page.bodyFailed ? [`body not read: ${page.bodyFailed}`] : []),
+    `what came back: ${c.detail}`,
+    ...(c.bot_marker ? [`bot-check marker: ${c.bot_marker}`] : []),
     ...Object.entries(page.headers ?? {})
       .filter(([k]) => k.toLowerCase() !== "set-cookie")
       .map(([k, v]) => `${k}: ${v}`),
   ];
   const comment = `<!--\n${head.join("\n").replace(/--/g, "- -")}\n-->`;
-  return page.body != null && !(page.status != null && page.status >= 300 && page.status < 400) ? `${comment}\n${page.body}` : comment;
+  return page.body != null && !(page.status != null && page.status >= 300 && page.status < 400) ? `${comment}\n${keptBody(page.body)}` : comment;
+}
+
+/** Context kept around a bot-check marker on a trimmed page (its script is not kept). */
+export const MARKER_CONTEXT = 200;
+
+/**
+ * A non-product answer's body as kept. A page with a product title is a
+ * product page however it was classified, so it is trimmed as one — plus, as
+ * a comment, the text around its bot-check marker when that is not near
+ * review markup. Any other body is kept whole up to the first review markup.
+ */
+export function keptBody(body: string): string {
+  if (PRODUCT_TITLE_RE.test(body)) {
+    const parts = [trimProductPage(body)];
+    const m = BOT_CHECK_RE.exec(body);
+    if (m) {
+      const from = Math.max(0, m.index - MARKER_CONTEXT);
+      const to = Math.min(body.length, m.index + m[0].length + MARKER_CONTEXT);
+      const around = body.slice(from, to);
+      parts.push(
+        PRIVATE_MARKUP_RE.test(around)
+          ? `<!-- mooboard: the bot-check marker's context left out (review markup) -->`
+          : `<!-- mooboard: the bot-check marker in context, characters ${from}–${to}:\n${around.replace(/--/g, "- -").replace(/</g, "&lt;").replace(/productTitle/g, "x-productTitle")}\n-->`,
+      );
+    }
+    return parts.join("\n");
+  }
+  const m = PRIVATE_MARKUP_RE.exec(body);
+  if (!m) return body;
+  const at = tagStart(body, m.index);
+  return `${body.slice(0, at)}\n<!-- mooboard: cut before review markup (${body.length - at} characters left out) -->`;
 }
 
 /* ── Buckets ─────────────────────────────────────────────────────────── */
@@ -600,9 +645,11 @@ export function bucketSeen(market: BadgeMarket, floor: number): boolean {
 }
 
 /**
- * A minimum as the private report prints it: a floor, with Amazon's own text
- * quoted beside it — `≥1,000 ("1K+ bought in past month")`. Never "units",
- * never a ceiling, never a sum.
+ * A minimum as the private report prints it: a floor, with the badge text the
+ * parser matched quoted beside it — `≥1,000 ("1K+ bought in past month")`.
+ * That text is normalised (NFKC: full-width digits read as plain ones) and is
+ * the strict pattern's match — the whole US badge, Japan's up to 購入 (its
+ * されました is not matched). Never "units", never a ceiling, never a sum.
  */
 export function badgeFloorText(floor: number, text: string | null): string {
   return `≥${floor.toLocaleString("en-US")}${text ? ` ("${text}")` : ""}`;

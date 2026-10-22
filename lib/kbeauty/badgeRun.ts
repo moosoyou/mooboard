@@ -12,7 +12,8 @@ import type { GateReading } from "./badgeGate";
 import type { SelectedAsin, SelectionBasis } from "./badgeSelect";
 
 /**
- * "Bought in past month" badge pilot (PRIVATE) — the run loop (build spec §6)
+ * "Bought in past month" badge pilot (PRIVATE) — the run loop (build spec §6,
+ * the run loop and the safety stop)
  * and the rows it writes. Every effect comes in through `RunDeps`, so the loop
  * is tested with the store, the request and the clock all mocked
  * (badgeRoute.test.ts, B8); the cron route wires the real ones.
@@ -23,6 +24,7 @@ import type { SelectedAsin, SelectionBasis } from "./badgeSelect";
  *     fetch the page                  — exactly one HTTP request
  *     classify it; insert the observation → refused: end "stopped" (store_write), no further request
  *     upload the evidence (never overwriting) — a failure is counted, never a stop
+ *                                       (the count halts the next slot until reviewed)
  *     not a product page (nor another variation's) → end "stopped" (its state), no further request
  *     wait BADGE_PAUSE_MS
  *   end "completed"
@@ -233,39 +235,46 @@ export async function runSlot(k: SlotKey, selected: readonly SelectedAsin[], sta
   const out: RunOutcome = { status: "completed", stop_state: null, reason: null, requested: 0, pages_ok: 0, badges_shown: 0, evidence_missing: 0, states: {} };
   const stop = (state: StopState, reason: string): RunOutcome => ({ ...out, status: "stopped", stop_state: state, reason });
 
-  for (const [i, a] of selected.entries()) {
-    const seq = i + 1;
-    if (i > 0) await deps.sleep(BADGE_PAUSE_MS);
-    if (deps.now() - startedAt >= BADGE_TIME_BUDGET_MS) {
-      return { ...out, status: "partial", reason: `time budget: ${seq - 1} of ${selected.length} requested` };
-    }
-    // The attempt row first: no row, no request.
-    const attempt = await deps.insertAttempt(attemptRow(k, seq, a.asin)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
-    if (!attempt.ok) return stop("attempt_refused", `attempt ${seq} (${a.asin}) refused: ${attempt.message ?? "no message"}`);
-    out.requested++;
+  try {
+    for (const [i, a] of selected.entries()) {
+      const seq = i + 1;
+      if (i > 0) await deps.sleep(BADGE_PAUSE_MS);
+      if (deps.now() - startedAt >= BADGE_TIME_BUDGET_MS) {
+        return { ...out, status: "partial", reason: `time budget: ${seq - 1} of ${selected.length} requested` };
+      }
+      // The attempt row first: no row, no request.
+      const attempt = await deps.insertAttempt(attemptRow(k, seq, a.asin)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
+      if (!attempt.ok) return stop("attempt_refused", `attempt ${seq} (${a.asin}) refused: ${attempt.message ?? "no message"}`);
+      out.requested++;
 
-    let c: Classified;
-    let page: FetchedPage;
-    const requestedAt = new Date(deps.now()).toISOString();
-    try {
-      page = await deps.fetchPage(k.market, a.asin);
-      c = classifyResponse(page, k.market, a.asin);
-    } catch (e) {
-      // Never expected (the request hands back failures as values): stop, with no observation — the attempt without one halts the pilot.
-      return stop("error", `unexpected failure on request ${seq} (${a.asin}): ${e instanceof Error ? e.name : "error"}`);
-    }
-    out.states[c.page_state] = (out.states[c.page_state] ?? 0) + 1;
-    const ok = continuesRun(c.page_state);
-    if (ok) out.pages_ok++;
-    if (ok && c.badge_state === "shown") out.badges_shown++;
+      let c: Classified;
+      let page: FetchedPage;
+      const requestedAt = new Date(deps.now()).toISOString();
+      try {
+        page = await deps.fetchPage(k.market, a.asin);
+        c = classifyResponse(page, k.market, a.asin);
+      } catch (e) {
+        // Never expected (the request hands back failures as values): stop, with no observation — the attempt without one halts the pilot.
+        return stop("error", `unexpected failure on request ${seq} (${a.asin}): ${e instanceof Error ? e.name : "error"}`);
+      }
+      out.states[c.page_state] = (out.states[c.page_state] ?? 0) + 1;
+      const ok = continuesRun(c.page_state);
+      if (ok) out.pages_ok++;
+      if (ok && c.badge_state === "shown") out.badges_shown++;
 
-    const path = evidencePath(k.market, k.date, seq, a.asin, ok);
-    const obs = await deps.putObs(obsRow(k, seq, a, requestedAt, c, path)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
-    // The evidence is kept whatever happened to the observation: it is the record of what came back.
-    const ev = await deps.putEvidence(path, evidenceDocument(page, c)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
-    if (!ev.ok) out.evidence_missing++;
-    if (!obs.ok) return stop("store_write", `the observation of request ${seq} (${a.asin}, ${c.page_state}) could not be written: ${obs.message ?? "no message"}`);
-    if (!ok) return stop(c.page_state as StopState, `${c.detail} on request ${seq} (${a.asin})`);
+      const path = evidencePath(k.market, k.date, seq, a.asin, ok);
+      const obs = await deps.putObs(obsRow(k, seq, a, requestedAt, c, path)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
+      // The evidence is kept whatever happened to the observation: it is the record of what came back.
+      const ev = await deps.putEvidence(path, evidenceDocument(page, c)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
+      // A lost page does not stop this run (no request is retried for it), but the end row's count halts the next slot (badgeGate.ts, h2 v).
+      if (!ev.ok) out.evidence_missing++;
+      if (!obs.ok) return stop("store_write", `the observation of request ${seq} (${a.asin}, ${c.page_state}) could not be written: ${obs.message ?? "no message"}`);
+      if (!ok) return stop(c.page_state as StopState, `${c.detail} on request ${seq} (${a.asin})`);
+    }
+  } catch (e) {
+    // Never expected: every write and the request hand back failures as values. Stop with the counts so far — the
+    // end row must say how many requests were made — and make no further request.
+    return stop("error", `the run loop failed unexpectedly after ${out.requested} request${out.requested === 1 ? "" : "s"}: ${e instanceof Error ? e.name : "error"}`);
   }
   return out;
 }

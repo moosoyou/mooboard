@@ -42,6 +42,8 @@ async function clock(db: Db, at: string) {
 async function switchOn(db: Db, on = true) {
   await db.exec(`update public.kb_badge_control set enabled = ${on} where id = 1`);
 }
+/** PGlite's now() moves in milliseconds: wait one out, so a row written next is stamped after the switch's last change. */
+const tick = () => new Promise((r) => setTimeout(r, 3));
 
 type Result = { ok: true } | { ok: false; code: string; message: string };
 /** One statement as a role, back as the owner after. */
@@ -213,6 +215,8 @@ describe("B10 — every row the app writes is accepted", () => {
           seen.add(`${c.page_state}|${c.http_status ?? "null"}|${c.badge_state ?? "-"}|${c.bot_marker ?? "-"}|${c.served_from ?? "-"}`);
           const row = obsRow(k, seq, { ...a, windowTo: date }, `${date}T10:05:0${seq % 10}Z`, c, `badge/${market}/${date}/${String(seq).padStart(2, "0")}-${a.asin}${c.page_state === "product" || c.page_state === "other_asin" ? "" : ".failed"}.html.gz`);
           accepted(await insert(db, T.obs, { ...row }), `obs ${s.name}`);
+          // A stop halts every later attempt (v3.2) until the switch row changes: the owner reviews it and switches on again.
+          if (c.page_state !== "product" && c.page_state !== "other_asin") await switchOn(db);
         }
         const end = endRow(k, "icn1", { status: "completed", selected: cap, requested: cap, pages_ok: cap, badges_shown: 0, pilotWeek: w + 1, cap, gate: { mode: "own_7_days" }, selection: { node: "beauty", window: { from: "2026-10-06", to: date }, reads: 30, minReads: 14, available: 20, availableAsins: [], cap } });
         accepted(await insert(db, T.run, { ...end }), `end ${market} ${date}`);
@@ -295,6 +299,7 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
   beforeAll(async () => {
     ({ db } = await load());
     await switchOn(db);
+    await tick();
   }, 60_000);
 
   function deps(date: string, answer: (asin: string, n: number) => FetchedPage, opts: { failObs?: number } = {}) {
@@ -329,7 +334,7 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
   }
   const page = (market: BadgeMarket, asin: string, o: Parameters<typeof productPage>[0] = {}) => fetched(productPage({ market, asin, ...o }), { market, asin });
 
-  it("a completed week, a stop on a bot check, a refused observation, the switch off mid-run, and a second day refused", async () => {
+  it("a completed week, a stop on a bot check, the next week halted until the switch-on, a refused observation, a second day refused, and the switch off mid-run", async () => {
     const jp = await slot("JP", "2026-11-04", 5, 1, (asin) => page("JP", asin));
     expect(jp.out).toMatchObject({ status: "completed", requested: 5, pages_ok: 5, badges_shown: 5 });
     const us = await slot("US", "2026-11-04", 5, 1, (asin, n) =>
@@ -337,28 +342,90 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     );
     expect(us.out).toMatchObject({ status: "stopped", stop_state: "bot_check", requested: 4, pages_ok: 3, badges_shown: 2 });
     expect(us.requests).toHaveLength(4);
-    const w46 = await slot("US", "2026-11-11", 10, 2, (asin) => page("US", asin), { failObs: 2 });
+    // Until the owner reviews the stop, the database refuses the next week's first attempt (v3.2); then switches on again.
+    const halted = await slot("US", "2026-11-11", 10, 2, (asin) => page("US", asin));
+    expect(halted.out).toMatchObject({ status: "stopped", stop_state: "attempt_refused", requested: 0 });
+    expect(halted.out.reason).toContain("kb_badge: halted");
+    expect(halted.requests).toHaveLength(0);
+    await switchOn(db);
+    const w46 = await slot("JP", "2026-11-11", 10, 2, (asin) => page("JP", asin), { failObs: 2 });
     expect(w46.out).toMatchObject({ status: "stopped", stop_state: "store_write", requested: 2 });
     expect(w46.requests).toHaveLength(2);
-    // The switch off after the JP slot's third request: the fourth attempt is refused by the database itself.
-    const off = await slot("JP", "2026-11-11", 10, 2, (asin, n) => {
-      if (n === 3) void switchOn(db, false);
-      return page("JP", asin);
-    });
-    expect(off.out).toMatchObject({ status: "stopped", stop_state: "attempt_refused", requested: 3 });
-    expect(off.out.reason).toContain("kb_badge: switched off");
     await switchOn(db);
-    // A second run day in a week is refused before any request.
-    const sat = await slot("US", "2026-11-14", 10, 2, (asin) => page("US", asin));
+    // A second run day in a week is refused before any request: Japan ran on Wednesday.
+    const sat = await slot("JP", "2026-11-14", 10, 2, (asin) => page("JP", asin));
     expect(sat.out).toMatchObject({ status: "stopped", stop_state: "attempt_refused", requested: 0 });
+    expect(sat.out.reason).toContain("kb_badge: JP already ran on another day of 2026-W46");
     expect(sat.requests).toHaveLength(0);
+    await switchOn(db);
+    // The switch off after the US slot's third request (week 3): the fourth attempt is refused by the database itself.
+    const mid = await slot("US", "2026-11-18", 20, 3, (asin, n) => {
+      if (n === 3) void switchOn(db, false);
+      return page("US", asin);
+    });
+    expect(mid.out).toMatchObject({ status: "stopped", stop_state: "attempt_refused", requested: 3 });
+    expect(mid.out.reason).toContain("kb_badge: switched off");
     const rows = await db.query<{ status: string; stop_state: string | null; n: number }>(`select status, stop_state, count(*)::int as n from ${T.run} where phase = 'end' group by 1, 2 order by 1, 2`);
     expect(rows.rows).toEqual([
       { status: "completed", stop_state: null, n: 1 },
-      { status: "stopped", stop_state: "attempt_refused", n: 2 },
+      { status: "stopped", stop_state: "attempt_refused", n: 3 },
       { status: "stopped", stop_state: "bot_check", n: 1 },
       { status: "stopped", stop_state: "store_write", n: 1 },
     ]);
+  });
+
+  it("v3.2: a stop in one market refuses the other market's next attempt, and a run already in progress, until the switch row changes (any change)", async () => {
+    // A fresh database: week 1, both markets on Wed 4 Nov.
+    const { db: d2 } = await load();
+    await switchOn(d2);
+    const ins = (table: string, row: Record<string, unknown>) => insert(d2, table, row);
+    const usKey = key("US", "2026-11-04");
+    const jpKey = key("JP", "2026-11-04");
+    const a = (k: SlotKey, seq: number) => ({ ...attemptRow(k, seq, `B0HALT${k.market}${String(seq).padStart(2, "0")}`) });
+    await clock(d2, "2026-11-04 10:05:00+00");
+    accepted(await ins(T.attempt, a(usKey, 1)), "US #1");
+    // The JP run is in progress (its first request made) when the US meets a bot check.
+    await clock(d2, "2026-11-04 10:05:30+00");
+    accepted(await ins(T.attempt, a(jpKey, 1)), "JP #1, in progress");
+    const asin = `B0HALTUS01`;
+    const bot = classifyResponse(fetched(botCheckFixture("JP-face-2026-10-06-p1"), { status: 503, asin }), "US", asin);
+    await tick();
+    accepted(await ins(T.obs, { ...obsRow(usKey, 1, { ...pick("US", 1), asin, windowTo: "2026-11-04" }, "2026-11-04T10:05:01Z", bot, null) }), "the US bot check");
+    // The JP run's next request is refused at once — and the US run's own next one.
+    refused(await ins(T.attempt, a(jpKey, 2)), "JP #2 after the US stop", /kb_badge: halted/);
+    refused(await ins(T.attempt, a(usKey, 2)), "US #2 after its own stop", /kb_badge: halted/);
+    // Any update of the switch's row lifts it — a note edit included (the SQL header says so; change the row only to resume).
+    await d2.exec(`update public.kb_badge_control set note = 'reviewed' where id = 1`);
+    accepted(await ins(T.attempt, a(jpKey, 2)), "JP #2 after the note edit");
+    // A stopped end row halts too; the switch-on statement resumes.
+    await tick();
+    accepted(await ins(T.run, { ...startRow(usKey, null) }), "US start");
+    accepted(await ins(T.run, { ...endRow(usKey, null, { status: "stopped", stop_state: "bot_check", reason: "bot check on request 1", selected: 5, requested: 1, pilotWeek: 1, cap: 5 }) }), "US end, stopped");
+    refused(await ins(T.attempt, a(jpKey, 3)), "JP #3 after the stopped end row", /kb_badge: halted/);
+    await switchOn(d2);
+    accepted(await ins(T.attempt, a(jpKey, 3)), "JP #3 after the switch-on");
+    // A run that lost an evidence page halts the next attempt as well.
+    await tick();
+    accepted(await ins(T.run, { ...startRow(jpKey, null) }), "JP start");
+    accepted(await ins(T.run, { ...endRow(jpKey, null, { status: "completed", selected: 3, requested: 3, pages_ok: 3, evidence_missing: 1, pilotWeek: 1, cap: 5 }) }), "JP end, an evidence page lost");
+    refused(await ins(T.attempt, a(jpKey, 4)), "after a lost evidence page", /kb_badge: halted/);
+    await switchOn(d2);
+    accepted(await ins(T.attempt, a(jpKey, 4)), "after the switch-on");
+  });
+
+  it("v3.2 run over v3.1 (no halt in the attempt gate) upgrades in place and returns the same row", async () => {
+    const start = SQL.indexOf("  -- v3.2: halted until the owner reviews.");
+    const end = SQL.indexOf("  new.attempted_at := v_now;");
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    const v31 = SQL.slice(0, start) + SQL.slice(end);
+    const old = new PGlite();
+    await old.exec(STUBS);
+    const before = await old.exec(v31);
+    const up = await old.exec(SQL);
+    expect(up.at(-1)!.rows[0]).toEqual(before.at(-1)!.rows[0]);
+    const src = (await old.query<{ src: string }>("select prosrc as src from pg_proc where proname = 'kb_badge_attempt_gate'")).rows[0].src;
+    expect(src).toContain("kb_badge: halted");
   });
 }, 120_000);
 

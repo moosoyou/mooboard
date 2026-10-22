@@ -7,15 +7,19 @@ import type { LaneRunRow } from "./shelfStore.supabase";
 
 /**
  * "Bought in past month" badge pilot (PRIVATE) — when a slot does NOT run.
- * Pure: every rule of the build spec's §5 is a branch here, read off rows the
+ * Pure: every rule of the pilot's build spec (§5, its gates; the spec is
+ * kept with the owner, not in the repo) is a branch here, read off rows the
  * route has already fetched, and each has a test (badgeGate.test.ts, B6).
  *
  * No Amazon request is made before every gate passes, and the first gate that
  * fails stands the market down for that slot:
  *   4  the slot clock (`slotClock`, no I/O): the Black Friday blackout, the
- *      pilot's last day, Wednesday or Saturday in Seoul, 10:00–11:29 UTC;
- *   6  the owner's switch (the control row) is on;
- *   7  no halt since the owner last switched it on (`haltEvents`);
+ *      pilot's last day, Wednesday or Saturday in Seoul, a start at
+ *      10:00–11:19 UTC (the database's own limit is 11:29, so a run that
+ *      starts late still ends its requests inside it);
+ *   6  the owner's switch (the control row) is on, and its time readable;
+ *   7  no halt since the owner last changed the switch (`haltEvents`), and no
+ *      other slot still running (a start row with no end row yet);
  *   8  the pilot's 4 weeks are not over, and the week's cap (`weekCap`);
  *   9  the week: this market not read this ISO week, no stop this week in
  *      either market, and on Saturday only after this market's Wednesday
@@ -43,9 +47,16 @@ export const BADGE_MIN_READS: Record<BadgeMarket, number> = { US: MIN_HISTORY_DA
 export const BLACKOUT = { from: "2026-11-23", to: "2026-12-01" } as const;
 /** The pilot's last possible day (Seoul). */
 export const PILOT_LAST_DAY = "2026-12-31";
-/** The slot hours, UTC minutes from midnight: 10:00 up to (not including) 11:30 — 19:00–20:29 KST. */
+/** The slot hours, UTC minutes from midnight: 10:00 up to (not including) 11:30 — 19:00–20:29 KST. The database refuses an attempt outside them. */
 export const SLOT_FROM_MIN = 10 * 60;
 export const SLOT_UNTIL_MIN = 11 * 60 + 30;
+/**
+ * A slot STARTS only before 11:20 UTC: its last request comes within the run's
+ * time budget (220 s), so it always falls inside the database's 11:29 — a late
+ * start stands down "not a slot hour" instead of meeting the database's refusal
+ * mid-run (which would stop and halt the pilot). Pinned in badgePins.test.ts.
+ */
+export const SLOT_START_UNTIL_MIN = 11 * 60 + 20;
 /** A start row with no end row counts as unfinished this long after it was written: maxDuration (300 s) and a minute. */
 export const UNFINISHED_AFTER_MS = 360_000;
 /** The board lists whose 07:00 rows the today gate looks for. */
@@ -71,6 +82,8 @@ export interface RunRow {
   status: string | null;
   stop_state: string | null;
   reason: string | null;
+  /** Evidence pages the run could not store (end rows): any is a halt (h2 v). */
+  evidence_missing?: number | null;
   written_at: string;
 }
 
@@ -115,9 +128,11 @@ export type SlotClock = { ok: true; date: string; slot: "wed" | "sat"; isoWeek: 
  * Gate 4, from the request time alone: the Seoul date is outside the Black
  * Friday blackout ("Black Friday blackout") and on or before 31 Dec 2026
  * ("pilot over"); it is a Wednesday or Saturday in Seoul ("not a slot day");
- * the UTC time is 10:00–11:29 ("not a slot hour"). The calendar is read first
- * so a day in the blackout says so whatever its weekday (1 Dec is a Tuesday).
- * The database refuses an attempt outside the same rules.
+ * the UTC time is 10:00–11:19 ("not a slot hour": a start no later than
+ * that ends its requests before the database's 11:30). The calendar is read
+ * first so a day in the blackout says so whatever its weekday (1 Dec is a
+ * Tuesday). The database refuses an attempt outside the same calendar and
+ * 10:00–11:29 UTC.
  */
 export function slotClock(now: Date): SlotClock {
   const date = seoulDate(now);
@@ -126,7 +141,7 @@ export function slotClock(now: Date): SlotClock {
   const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
   if (dow !== 3 && dow !== 6) return { ok: false, reason: "not a slot day" };
   const minute = now.getUTCHours() * 60 + now.getUTCMinutes();
-  if (minute < SLOT_FROM_MIN || minute >= SLOT_UNTIL_MIN) return { ok: false, reason: "not a slot hour" };
+  if (minute < SLOT_FROM_MIN || minute >= SLOT_START_UNTIL_MIN) return { ok: false, reason: "not a slot hour" };
   return { ok: true, date, slot: dow === 3 ? "wed" : "sat", isoWeek: isoWeek(date) };
 }
 
@@ -147,6 +162,11 @@ export interface HaltEvent {
   text: string;
 }
 
+export interface SlotRef {
+  marketplace: string;
+  run_date: string;
+}
+
 export interface HaltInputs {
   attempts: readonly AttemptRow[];
   runs: readonly RunRow[];
@@ -154,7 +174,14 @@ export interface HaltInputs {
   /** kb_run rows of the US, any list, dated the morning after each pilot day. */
   mornings: readonly MorningRun[];
   /** This invocation's own claim, which never counts against it. */
-  own: { marketplace: string; run_date: string };
+  own: SlotRef;
+  /**
+   * The report only: slots still in progress when it was made (a start row with
+   * no end row, under 360 s old). Like `own`, their unfinished start row (iii)
+   * and their attempts not yet answered (iv) are not events yet. The gate never
+   * passes this: there, another slot in progress stands the market down.
+   */
+  inProgress?: readonly SlotRef[];
   /** The Seoul date of this slot. */
   today: string;
 }
@@ -162,8 +189,9 @@ export interface HaltInputs {
 const key = (...xs: (string | number)[]) => xs.join("|");
 
 /**
- * Every halt event dated at or before `now` (gate 7). A later event, or one
- * whose time cannot be read as an instant, is not one.
+ * Every halt event dated at or before `now` (gate 7). A later event is not
+ * one; an event whose time cannot be read as an instant is dated `now` (it
+ * halts: the gate never fails open on a time it cannot read).
  *  h1  a US kb_run row on the morning after a pilot day, on any US list, that
  *      reads as Amazon refusing the collector (`refusalOf`: its bot check, or
  *      HTTP 403 / 429 / 503) — a "skipped:" row is not one; at its captured_at.
@@ -172,7 +200,9 @@ const key = (...xs: (string | number)[]) => xs.join("|");
  *      variation's), at its requested_at; (iii) a start row with no end row
  *      written more than 360 s ago, at its written_at; (iv) an attempt with
  *      no observation, at its attempted_at — (iii) and (iv) never this
- *      invocation's own.
+ *      invocation's own; (v) an end row that lost an evidence page
+ *      (`evidence_missing` > 0: a failed write), at its written_at — the run
+ *      itself went on, but the next slot waits for the owner's review.
  *  h3  a pilot day whose next-morning 07:00 US rows (Beauty, Facial skin
  *      care) are not in kb_run once 09:00 KST that morning has passed; at
  *      09:00 KST that morning.
@@ -181,12 +211,14 @@ export function haltEvents(input: HaltInputs, now: Date): HaltEvent[] {
   const t = now.getTime();
   const out: HaltEvent[] = [];
   const push = (kind: HaltEvent["kind"], at: string, text: string) => {
-    const m = ms(at);
-    if (!Number.isFinite(m) || m > t) return;
-    out.push({ kind, at: new Date(m).toISOString(), date: seoulDate(m), text });
+    const read = ms(at);
+    const m = Number.isFinite(read) ? read : t;
+    if (m > t) return;
+    out.push({ kind, at: new Date(m).toISOString(), date: seoulDate(m), text: Number.isFinite(read) ? text : `${text} (its time could not be read)` });
   };
   const days = pilotDays(input.attempts, input.today);
-  const isOwn = (r: { marketplace: string; run_date: string }) => r.marketplace === input.own.marketplace && r.run_date === input.own.run_date;
+  const mine = [input.own, ...(input.inProgress ?? [])];
+  const isOwn = (r: SlotRef) => mine.some((o) => r.marketplace === o.marketplace && r.run_date === o.run_date);
 
   // h1, h3 — the mornings after each pilot day.
   for (const day of days) {
@@ -205,13 +237,18 @@ export function haltEvents(input: HaltInputs, now: Date): HaltEvent[] {
 
   // h2 (i) — a stopped run.
   for (const r of input.runs) if (r.phase === "end" && r.status === "stopped") push("h2", r.written_at, `the ${r.marketplace} run of ${r.run_date} stopped (${r.stop_state ?? "no stop state"})`);
+  // h2 (v) — a run that lost an evidence page (the upload failed).
+  for (const r of input.runs)
+    if (r.phase === "end" && (r.evidence_missing ?? 0) > 0) push("h2", r.written_at, `the ${r.marketplace} run of ${r.run_date} could not store ${r.evidence_missing} evidence page${r.evidence_missing === 1 ? "" : "s"}`);
   // h2 (ii) — an answer that was not a product page.
   for (const o of input.obs) if (!continuesRun(o.page_state as PageState)) push("h2", o.requested_at, `${o.page_state} on ${o.marketplace} request ${o.seq} (${o.asin}) of ${o.run_date}`);
   // h2 (iii) — a slot that started and never ended.
   const ended = new Set(input.runs.filter((r) => r.phase === "end").map((r) => key(r.marketplace, r.run_date)));
   for (const r of input.runs) {
     if (r.phase !== "start" || ended.has(key(r.marketplace, r.run_date)) || isOwn(r)) continue;
-    if (ms(r.written_at) + UNFINISHED_AFTER_MS < t) push("h2", r.written_at, `the ${r.marketplace} slot of ${r.run_date} started and never finished`);
+    // A start time that cannot be read counts as unfinished (dated now by `push`).
+    const w = ms(r.written_at);
+    if (!Number.isFinite(w) || w + UNFINISHED_AFTER_MS < t) push("h2", r.written_at, `the ${r.marketplace} slot of ${r.run_date} started and never finished`);
   }
   // h2 (iv) — a request allowed and never recorded.
   const seen = new Set(input.obs.map((o) => key(o.marketplace, o.run_date, o.seq)));
@@ -222,12 +259,37 @@ export function haltEvents(input: HaltInputs, now: Date): HaltEvent[] {
   return out.sort((a, b) => ms(a.at) - ms(b.at) || a.text.localeCompare(b.text));
 }
 
-/** The newest halt event, when it is later than the owner's last switch-on; else null. */
-export function haltEvent(input: HaltInputs, now: Date, switchedAt: string): HaltEvent | null {
-  const latest = haltEvents(input, now).at(-1);
+/**
+ * The newest of `events` when it is later than the switch's last change
+ * (`switchedAt`, the control row's updated_at); else null. A switch time that
+ * cannot be read means halted.
+ */
+export function unresumed(events: readonly HaltEvent[], switchedAt: string): HaltEvent | null {
+  const latest = events.at(-1);
   if (!latest) return null;
   const on = ms(switchedAt);
   return !Number.isFinite(on) || ms(latest.at) > on ? latest : null;
+}
+
+/** The newest halt event, when it is later than the switch's last change; else null. */
+export function haltEvent(input: HaltInputs, now: Date, switchedAt: string): HaltEvent | null {
+  return unresumed(haltEvents(input, now), switchedAt);
+}
+
+/**
+ * Slots still in progress at `now`: a start row with no end row, other than
+ * `own`, written no more than 360 s ago (older, it is a halt: h2 iii). One whose
+ * time cannot be read is not here — it is a halt.
+ */
+export function slotsInProgress(runs: readonly RunRow[], now: Date, own?: SlotRef): RunRow[] {
+  const t = now.getTime();
+  const ended = new Set(runs.filter((r) => r.phase === "end").map((r) => key(r.marketplace, r.run_date)));
+  return runs.filter((r) => {
+    if (r.phase !== "start" || ended.has(key(r.marketplace, r.run_date))) return false;
+    if (own && r.marketplace === own.marketplace && r.run_date === own.run_date) return false;
+    const w = ms(r.written_at);
+    return Number.isFinite(w) && w + UNFINISHED_AFTER_MS >= t;
+  });
 }
 
 /* ── Gate 8: the pilot's weeks and the ramp ──────────────────────────── */
@@ -362,10 +424,11 @@ export function badgeGate(input: GateInputs): GateVerdict {
   const { market, now, clock } = input;
   const today = clock.date;
 
-  // 6 — the owner's switch.
+  // 6 — the owner's switch, and its time (a halt is measured against it).
   if (!input.control.ok) return no(6, `could not read the switch: ${input.control.error}`);
   reading.control = input.control.value;
   if (!input.control.value.enabled) return no(6, "switched off");
+  if (!Number.isFinite(ms(input.control.value.updated_at))) return no(6, `could not read the switch time: ${input.control.value.updated_at || "empty"}`);
 
   // 7 — halted until reviewed.
   for (const [what, r] of [["attempts", input.attempts], ["run rows", input.runs], ["observations", input.obs], ["the mornings after pilot days", input.mornings]] as const)
@@ -382,10 +445,14 @@ export function badgeGate(input: GateInputs): GateVerdict {
   };
   const events = haltEvents(halt, now);
   reading.haltEvents = events.length;
-  const latest = events.at(-1) ?? null;
-  const halted = latest && ms(latest.at) > ms(input.control.value.updated_at) ? latest : null;
+  const halted = unresumed(events, input.control.value.updated_at);
   reading.halt = halted;
   if (halted) return no(7, `halted: ${halted.text} on ${halted.date}; review, then switch on again`);
+  // Another slot still running (its start row has no end row yet, and is under
+  // 360 s old — older, it is the halt above): stand down, never overlap it. A
+  // stop it meets after this gate is read could not otherwise reach this run.
+  const running = slotsInProgress(runs, now, halt.own)[0];
+  if (running) return no(7, `another slot is still running (the ${running.marketplace} slot of ${running.run_date}, started ${running.written_at})`);
 
   // 8 — the pilot's weeks, and the week's cap.
   const k = pilotWeek(attempts, clock.isoWeek);

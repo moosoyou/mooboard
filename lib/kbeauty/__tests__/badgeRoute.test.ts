@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { isoWeek } from "../badge";
 import type { MorningRun } from "../badgeGate";
-import { BADGE_PAUSE_MS } from "../badgeRun";
+import { BADGE_PAUSE_MS, runSlot, type RunDeps } from "../badgeRun";
 import type { LaneRunRow } from "../shelfStore.supabase";
 import { productPage } from "./badgeFixtures";
 import { K, laneDaysOf, readOf, type Read, type Slot } from "./trackFixtures";
@@ -219,8 +219,8 @@ describe("B6 — the route's own gates: auth, production only, the env switch, t
     expect(db.calls).toEqual([]);
   });
 
-  it("auth but not Vercel production (VERCEL_ENV preview or unset, or VERCEL unset) → 'not production', no store call, the switch not even read", async () => {
-    for (const env of [{ VERCEL_ENV: "preview" }, { VERCEL_ENV: undefined }, { VERCEL: undefined }, { VERCEL: "0" }]) {
+  it("auth but not Vercel production (VERCEL_ENV preview or unset, VERCEL unset, or no runtime VERCEL_REGION — a production env pulled to a local file) → 'not production', no store call, the switch not even read", async () => {
+    for (const env of [{ VERCEL_ENV: "preview" }, { VERCEL_ENV: undefined }, { VERCEL: undefined }, { VERCEL: "0" }, { VERCEL_REGION: undefined }, { VERCEL_REGION: "" }]) {
       process.env = { ...ENV, ...PROD };
       for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k];
       else process.env[k] = v;
@@ -245,6 +245,7 @@ describe("B6 — the route's own gates: auth, production only, the env switch, t
     const cases: [string, string][] = [
       ["2026-11-05T10:05:00Z", "not a slot day"],
       ["2026-11-03T22:30:00Z", "not a slot hour"],
+      ["2026-11-04T11:20:00Z", "not a slot hour"],
       ["2026-11-04T11:30:00Z", "not a slot hour"],
       ["2026-11-25T10:05:00Z", "Black Friday blackout"],
       ["2026-12-01T10:05:00Z", "Black Friday blackout"],
@@ -287,6 +288,20 @@ describe("B6 — the route's own gates: auth, production only, the env switch, t
     db.failRead = "history";
     expect((await cron()).body).toMatchObject({ pilot: "stood down", reason: "could not read the Beauty list: kb_slot history read (US) failed: timeout" });
     expect(calls).toHaveLength(0);
+  });
+
+  it("a JP slot while the US slot is still running (its start row has no end row yet) stands down before any request — no halt, and Saturday is its second chance", async () => {
+    // The US run of 10:28 (a late cron, or one run by hand): two requests made and answered, now in its pause.
+    db.runs.push({ marketplace: "US", run_date: "2026-11-04", phase: "start", iso_week: "2026-W45", slot: "wed", status: null, stop_state: null, reason: null, written_at: "2026-11-04T10:28:00.000Z" });
+    for (const seq of [1, 2]) {
+      db.attempts.push({ marketplace: "US", run_date: "2026-11-04", iso_week: "2026-W45", seq, asin: asinOf("US", seq), attempted_at: `2026-11-04T10:28:0${seq}.000Z` });
+      db.obs.push({ marketplace: "US", run_date: "2026-11-04", seq, asin: asinOf("US", seq), page_state: "product", requested_at: `2026-11-04T10:28:0${seq}.000Z` });
+    }
+    const jp = await cron({ market: "JP", at: "2026-11-04T10:30:00Z" });
+    expect(jp.body).toMatchObject({ pilot: "stood down", reason: "another slot is still running (the US slot of 2026-11-04, started 2026-11-04T10:28:00.000Z)", requested: 0 });
+    expect(endOf("JP")).toMatchObject({ status: "stood_down", requested: 0 });
+    expect(calls).toHaveLength(0);
+    expect(store.insertAttempt).not.toHaveBeenCalled();
   });
 
   it("a JP slot at 10:30 UTC after a completed US run the same day is not halted and runs", async () => {
@@ -408,11 +423,37 @@ describe("B8 — the run loop (store, request and clock mocked)", () => {
     expect(db.evidence.size).toBe(1);
   });
 
-  it("an evidence upload refused → the run goes on, counted as evidence missing; never overwritten", async () => {
+  it("an evidence upload refused → the run goes on, counted as evidence missing; never overwritten — and the next slot is halted until the owner reviews (a failed write)", async () => {
     db.refuseEvidence = true;
     const r = await cron();
     expect(r.body).toMatchObject({ pilot: "completed", requested: 5, evidenceMissing: 5 });
     expect(endOf()).toMatchObject({ evidence_missing: 5 });
+    db.refuseEvidence = false;
+    const jp = await cron({ market: "JP", at: "2026-11-04T10:30:00Z" });
+    expect(jp.body).toMatchObject({ pilot: "stood down", reason: "halted: the US run of 2026-11-04 could not store 5 evidence pages on 2026-11-04; review, then switch on again" });
+    expect(calls).toHaveLength(5);
+  });
+
+  it("an unexpected failure inside the loop ends 'stopped' / error with the counts so far — the end row says how many requests were made", async () => {
+    const asked: string[] = [];
+    const deps: RunDeps = {
+      insertAttempt: async () => ({ ok: true }),
+      fetchPage: async (_m, asin) => {
+        asked.push(asin);
+        return { requestUrl: `https://www.amazon.com/dp/${asin}`, url: `https://www.amazon.com/dp/${asin}`, status: 200, headers: {}, body: productPage({ asin }) };
+      },
+      putObs: async () => ({ ok: true }),
+      putEvidence: (path) => {
+        if (path.includes("/02-")) throw new Error("storage client crashed");
+        return Promise.resolve({ ok: true });
+      },
+      now: () => Date.parse("2026-11-04T10:05:00Z"),
+      sleep: async () => undefined,
+    };
+    const sel = [1, 2, 3].map((n) => ({ asin: asinOf("US", n), recordRank: n, latestRank: n, presence: 1, present: 30, reads: 30, top10Days: 30, windowTo: "2026-11-04", title: null }));
+    const out = await runSlot({ market: "US", date: "2026-11-04", isoWeek: "2026-W45", slot: "wed" }, sel, Date.parse("2026-11-04T10:05:00Z"), deps);
+    expect(out).toMatchObject({ status: "stopped", stop_state: "error", requested: 2, pages_ok: 2, badges_shown: 2, reason: "the run loop failed unexpectedly after 2 requests: Error" });
+    expect(asked).toHaveLength(2);
   });
 
   it("the time budget: no new request once 220 s have gone — the run ends 'partial', not stopped", async () => {

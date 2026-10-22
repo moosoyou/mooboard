@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { badgeFloorText, classifyResponse, evidenceDocument, isoWeek, type BadgeMarket, type FetchedPage } from "../badge";
 import type { AttemptRow, MorningRun } from "../badgeGate";
-import { BESIDE_SCOPE, buildBadgeReport, comparable, jpThin, NO_REVENUE, pairLabel, runLabel, type ObsRecord, type ReportInput, type RunRecord } from "../badgeReport";
+import { BESIDE_SCOPE, buildBadgeReport, comparable, jpThin, MATCHED_TEXT_NOTE, NO_REVENUE, pairLabel, runLabel, type ObsRecord, type ReportInput, type RunRecord } from "../badgeReport";
 import { obsRow, endRow, startRow } from "../badgeRun";
 import type { MarketEvent } from "../history";
 import { attribute } from "./shelfFixtures";
 import { botCheckFixture, fetched, productPage } from "./badgeFixtures";
 
 /**
- * The private maintainer report (badgeReport.ts; spec §8 and §10), on a
- * synthetic pilot: the parts at market-wide turnovers, the safety and reach
- * facts, the per-listing tables, the parser check — and the framing: floors
- * with Amazon's text, no US and Japanese figure in one column, no revenue.
+ * The private maintainer report (badgeReport.ts; the build spec's §8 and
+ * §10), on a synthetic pilot: the parts at market-wide turnovers, the safety
+ * and reach facts, the per-listing tables, the parser check — and the
+ * framing: floors with the matched badge text, no US and Japanese figure in
+ * one column or one count, no revenue.
  */
 
 const event = (date: string): MarketEvent => ({ kind: "market_event", date, from: date, markets: ["US", "UK", "ES"], churn: { US: 0.4, UK: 0.4, ES: 0.4 } });
@@ -132,11 +133,14 @@ describe("the report's facts", () => {
     expect(facts.changes[0].label).toBe("the change spans the market-wide turnover of 8 Oct");
   });
 
-  it("separation is per run, never pooled: #1–5 against #16–20", () => {
+  it("separation is per run, never pooled: #1–5 against #16–20, each cell a floor with its matched text (Japan's with 点)", () => {
     const w47 = facts.separation.find((x) => x.market === "US" && x.date === "2026-11-18")!;
-    expect(w47.top).toEqual(["≥3,000", "≥500", "≥500", "bot_check"]);
+    expect(w47.top).toEqual(['≥3,000 ("3K+ bought in past month")', '≥500 ("500+ bought in past month")', '≥500 ("500+ bought in past month")', "bot_check"]);
     expect(w47.bottom).toEqual([]);
     expect(facts.separation.find((x) => x.market === "US" && x.date === "2026-11-04")!.label).toBe("the run spans the market-wide turnover of 8 Oct");
+    const jp = facts.separation.find((x) => x.market === "JP")!;
+    expect(jp).toMatchObject({ label: null, reads: 13 });
+    expect(jp.top[0]).toBe('≥2,000 ("過去1か月で2000点以上購入")');
   });
 
   it("the parser check re-reads every stored product page and agrees; no bucket outside the ladders", () => {
@@ -152,15 +156,52 @@ describe("the report's facts", () => {
     expect(html).toContain(jpThin(13));
     expect(html).toContain("K: medicube");
     expect(html).toContain(NO_REVENUE.replace(/'/g, "&#39;"));
+    expect(html).toContain(MATCHED_TEXT_NOTE.replace(/'/g, "&#39;"));
     expect(html).not.toMatch(/units? sold|\bunits\b|revenue (?!floor)/i);
     expect(html).not.toMatch(/<(img|script|link|iframe)\b|src=|https?:\/\//i);
-    // One table per market: no US and Japanese figure in one column.
-    const us = html.indexOf("<h2>US: per listing</h2>");
-    const jp = html.indexOf("<h2>JP: per listing</h2>");
-    expect(us).toBeGreaterThan(0);
-    expect(jp).toBeGreaterThan(us);
-    expect(html.slice(us, jp)).not.toContain("点以上");
-    expect(html.slice(jp, html.indexOf("<h2>", jp + 5))).not.toContain("bought");
+  });
+
+  it("never sets a US and a Japanese figure in one table or one count: per listing, beside the badge, separation, and what the pilot found", () => {
+    const section = (h2: string) => {
+      const from = html.indexOf(h2);
+      expect(from, h2).toBeGreaterThan(0);
+      const to = html.indexOf("<h2>", from + 5);
+      return html.slice(from, to < 0 ? undefined : to);
+    };
+    /** Each table, with the market its own heading names. */
+    const tablesOf = (part: string) =>
+      [...part.matchAll(/<h[23]>(US|JP)\b[^<]*<\/h[23]>(?:<p[^>]*>[^]*?<\/p>)?\s*(<table>[^]*?<\/table>)/g)].map((m) => ({ market: m[1], table: m[2] }));
+    const pure = (part: string, want: number) => {
+      const tables = tablesOf(part);
+      expect(tables.length).toBeGreaterThanOrEqual(want);
+      // Every table in the section sits under one market's heading.
+      expect(tables.length).toBe((part.match(/<table>/g) ?? []).length);
+      for (const t of tables) {
+        if (t.market === "US") expect(t.table).not.toMatch(/点|過去/);
+        else expect(t.table).not.toMatch(/bought/);
+      }
+      return tables;
+    };
+    pure(section("<h2>US: per listing</h2>"), 2);
+    pure(section("<h2>JP: per listing</h2>"), 1);
+    const beside = pure(section("<h2>Track record and latest rank beside the badge</h2>"), 4);
+    expect(beside.map((t) => t.market)).toEqual(["US", "US", "US", "JP"]);
+    const found = section("<h2>What the pilot found</h2>");
+    const sep = pure(found, 2);
+    expect(sep.map((t) => t.market)).toEqual(["US", "JP"]);
+    expect(found).toContain("<h3>US: separation</h3>");
+    expect(found).toContain("<h3>JP: separation</h3>");
+    // Japan's thin history is named wherever its rows are: per listing, beside the badge, separation.
+    expect(section("<h2>JP: per listing</h2>")).toContain(jpThin(13));
+    expect(section("<h2>Track record and latest rank beside the badge</h2>")).toContain(`<h3>JP 2026-11-04 — ${jpThin(13)}</h3>`);
+    expect(found.slice(found.indexOf("<h3>JP: separation</h3>"))).toContain(jpThin(13));
+    // Stability counts each market on its own.
+    expect(found).toContain("US: 1 change of bucket within a part; 1 across a turnover, shown under its label and not counted; JP: 0 changes of bucket");
+  });
+
+  it("explains the parser check's page counts, which the kept page doubles", () => {
+    expect(html).toContain("The page counts are not comparable");
+    expect(facts.parser[0]).toMatchObject({ atRun: "shown 1000 · 1 in the block / 1 on the page", now: "shown 1000 · 1 in the block / 2 in the kept page", agrees: true });
   });
 
   it("an unfinished slot and a request never recorded are named", () => {
@@ -171,5 +212,58 @@ describe("the report's facts", () => {
     expect(r.facts.unfinished.map((x) => [x.marketplace, x.run_date])).toEqual([["JP", "2026-11-11"]]);
     expect(r.facts.attemptsWithoutObs.map((a) => [a.marketplace, a.seq])).toEqual([["JP", 1]]);
     expect(r.html).toContain("Started and never ended");
+    expect(r.facts.inProgress).toEqual([]);
+  });
+
+  it("a report made while a slot is running lists it as in progress — not as a halt, not as a request never recorded", () => {
+    const p = pilot();
+    p.generatedAt = new Date("2026-11-18T10:05:40Z");
+    // The W47 US run, as it stood 40 s in: its start row, 3 requests, 2 answered, no end row yet.
+    p.runs = p.runs.filter((r) => !(r.marketplace === "US" && r.run_date === "2026-11-18" && r.phase === "end"));
+    p.attempts = p.attempts.filter((a) => !(a.marketplace === "US" && a.run_date === "2026-11-18" && a.seq > 3));
+    p.obs = p.obs.filter((o) => !(o.marketplace === "US" && o.run_date === "2026-11-18" && o.seq > 2));
+    const r = buildBadgeReport(p);
+    expect(r.facts.inProgress).toEqual([{ marketplace: "US", run_date: "2026-11-18", written_at: "2026-11-18T10:05:00Z", attempts: 3, answered: 2 }]);
+    expect(r.facts.unfinished).toEqual([]);
+    expect(r.facts.attemptsWithoutObs).toEqual([]);
+    expect(r.facts.halts.filter((h) => h.date === "2026-11-18")).toEqual([]);
+    expect(r.html).toContain("In progress as this report was made");
+    expect(r.html).not.toContain("Requests allowed and never recorded");
+    // Seven minutes later the same rows are a halt: the slot started and never finished.
+    const late = buildBadgeReport({ ...p, generatedAt: new Date("2026-11-18T10:12:00Z") });
+    expect(late.facts.inProgress).toEqual([]);
+    expect(late.facts.unfinished.map((x) => [x.marketplace, x.run_date])).toEqual([["US", "2026-11-18"]]);
+    expect(late.facts.attemptsWithoutObs.map((a) => a.seq)).toEqual([3]);
+  });
+
+  it("resume times come from the switch as each slot recorded it; a switch-off after a halt is never read as a resume", () => {
+    // The stop of 18 Nov, then the switch turned OFF on 19 Nov (the report's own read).
+    const off = pilot();
+    off.control = { enabled: false, updated_at: "2026-11-19T01:00:00Z" };
+    const r1 = buildBadgeReport(off);
+    const stop = r1.facts.halts.find((h) => h.text.startsWith("the US run of 2026-11-18 stopped"))!;
+    expect(stop).toMatchObject({ resumed: false, resumedAt: null, offSince: "2026-11-19T01:00:00.000Z" });
+    expect(r1.html).toContain("the switch was changed after it and is off (2026-11-19T01:00:00.000Z)");
+    expect(r1.html).not.toMatch(/yes — switched on/);
+    expect(r1.html).toContain("The switch is <b>off</b>, last changed 2026-11-19T01:00:00Z");
+    // Switched on again on 20 Nov, as a later slot's end row recorded it: that is the resume, though the switch is off now.
+    const on = pilot();
+    on.control = { enabled: false, updated_at: "2026-11-22T00:00:00Z" };
+    on.runs = [
+      ...on.runs,
+      { ...(startRow(key("JP", "2026-11-21"), null) as unknown as RunRecord), written_at: "2026-11-21T10:30:00Z" },
+      {
+        ...(endRow(key("JP", "2026-11-21"), null, { status: "stood_down", reason: "stopped this week", gate: { mode: "own_7_days", control: { enabled: true, updated_at: "2026-11-20T02:00:00Z" } } }) as unknown as RunRecord),
+        written_at: "2026-11-21T10:30:05Z",
+      },
+    ];
+    const r2 = buildBadgeReport(on);
+    expect(r2.facts.switchStamps).toEqual([
+      { at: "2026-11-20T02:00:00.000Z", enabled: true },
+      { at: "2026-11-22T00:00:00.000Z", enabled: false },
+    ]);
+    expect(r2.facts.halts.find((h) => h.text.startsWith("the US run of 2026-11-18 stopped"))).toMatchObject({ resumed: true, resumedAt: "2026-11-20T02:00:00.000Z", offSince: null });
+    expect(r2.html).toContain("yes — switched on 2026-11-20T02:00:00.000Z");
+    expect(r2.html).not.toContain("Only the switch's latest stamp is stored");
   });
 });

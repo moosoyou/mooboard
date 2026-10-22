@@ -106,7 +106,7 @@ async function gatesCheck(m, date) {
   const western = await settle(m.store.laneRunsSince(H.westernNodes(), H.westernMarkets(), H.from(today)));
   const board = await settle(boardRead(m, m.track.TRACK_READ_DAYS));
   const laneDays = await settle(m.store.readLaneDays(m.nodes.NODES.map((n) => n.key)));
-  console.log(`  switch: ${control.ok ? `${control.value.enabled ? "on" : "off"}, flipped ${control.value.updated_at}` : `not readable (${control.error})`}`);
+  console.log(`  switch: ${control.ok ? `${control.value.enabled ? "on" : "off"}, last changed ${control.value.updated_at}` : `not readable (${control.error})`}`);
   console.log(`  attempts: ${attempts.ok ? attempts.value.length : `not readable (${attempts.error})`}; run rows: ${runs.ok ? runs.value.length : `not readable (${runs.error})`}`);
   if (western.ok) {
     const a = m.gate.western90(western.value, today);

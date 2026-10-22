@@ -16,8 +16,8 @@ import { PAGE_SIZE, pageAll } from "./storePaging";
  * (kb_badge_control) and INSERT and SELECT the other three — no UPDATE,
  * DELETE or TRUNCATE anywhere. An attempt row is inserted BEFORE each request
  * and a trigger refuses it unless the switch is on, it is the Seoul date and
- * the slot hour, and the week's cap holds; a request is made only once that
- * insert has succeeded. Evidence is uploaded with `upsert: false`, so the
+ * the slot hour, the week's cap holds, and no stop is newer than the switch's
+ * last change; a request is made only once that insert has succeeded. Evidence is uploaded with `upsert: false`, so the
  * record of a stop can never be overwritten.
  *
  * Writes report their failure as a value (the run loop decides: a refused
@@ -52,7 +52,7 @@ type PgError = { code?: string; message: string } | null;
 const result = (error: PgError): WriteResult => (error ? { ok: false, code: error.code ?? "", message: error.message } : { ok: true });
 const fail = (e: unknown): WriteResult => ({ ok: false, code: "", message: e instanceof Error ? e.message : String(e) });
 
-/** The switch: on or off, and when the owner last flipped it (the trigger's stamp). */
+/** The switch: on or off, and when its row last changed (the trigger's stamp, on every update). */
 export async function readControl(): Promise<{ enabled: boolean; updated_at: string }> {
   const { data, error } = await db().from(T.control).select("enabled,updated_at").eq("id", 1).limit(1);
   if (error) throw new Error(`${T.control} read failed: ${error.message}`);
@@ -66,7 +66,7 @@ export async function readPilotRuns(): Promise<RunRow[]> {
   return pageAll<RunRow>(`${T.run} read`, (from, to) =>
     db()
       .from(T.run)
-      .select("marketplace,run_date,phase,iso_week,slot,status,stop_state,reason,written_at", { count: "exact" })
+      .select("marketplace,run_date,phase,iso_week,slot,status,stop_state,reason,evidence_missing,written_at", { count: "exact" })
       .order("marketplace", { ascending: true })
       .order("run_date", { ascending: true })
       .order("phase", { ascending: true })

@@ -31,10 +31,11 @@ export const maxDuration = 300;
 /**
  * "Bought in past month" badge pilot (PRIVATE) — the weekly slot, one market
  * per invocation: `?market=US` at 10:00 UTC (19:00 KST) and `?market=JP` at
- * 10:30 UTC (19:30 KST), Wednesdays and Saturdays (vercel.json). Build spec:
- * badge-pilot-spec.md v3; owner answers of 23 Oct: health gate (B), Japan
- * from 10 reads, the Saturday slot only after a stood-down Wednesday, the
- * ramp 5 / 10 / 20 / 20.
+ * 10:30 UTC (19:30 KST), Wednesdays and Saturdays (vercel.json). Built to the
+ * pilot's build spec v3 (kept with the owner, not in the repo; its § numbers
+ * are cited in lib/kbeauty/badge*.ts); owner answers of 23 Oct: health gate
+ * (B, each market on its own 7-day record), Japan from 10 reads, the Saturday
+ * slot only after a stood-down Wednesday, the ramp 5 / 10 / 20 / 20.
  *
  * NOTHING HERE IS PUBLIC. The tables it writes (owner SQL
  * scripts/kbeauty-badge-pilot.sql) are read by no public route and no
@@ -45,16 +46,19 @@ export const maxDuration = 300;
  * THE GATES, in order; the first that fails stands the market down, and no
  * Amazon request is made before every one has passed:
  *   1 auth (CRON_SECRET), else 401 and nothing else read;
- *   2 production only: VERCEL = "1" and VERCEL_ENV = "production" — a local
- *     server, a test or a preview deployment never gets past this, whatever
- *     keys it holds;
+ *   2 production only: VERCEL = "1", VERCEL_ENV = "production" and a
+ *     VERCEL_REGION (set by Vercel at runtime only — `vercel env pull` cannot
+ *     copy it to a local file) — a local server, a test or a preview
+ *     deployment never gets past this, whatever keys it holds;
  *   3 the master switch: KB_BADGE_PILOT = "on" (Production only);
  *   4 the slot clock (no I/O): not the Black Friday blackout, not after the
- *     pilot's last day, a Wednesday or Saturday in Seoul, 10:00–11:29 UTC;
+ *     pilot's last day, a Wednesday or Saturday in Seoul, a start at
+ *     10:00–11:19 UTC (the database refuses a request from 11:30);
  *   5 the claim: the slot's start row — a second invocation the same day
  *     meets its key and asks nothing;
- *   6–12 the switch, the halt, the pilot's weeks and cap, the week, health,
- *     today, and any read that failed (badgeGate.ts);
+ *   6–12 the switch, the halt (and another slot still running), the pilot's
+ *     weeks and cap, the week, health, today, and any read that failed
+ *     (badgeGate.ts);
  *  13 the selection: stayers on today's read (badgeSelect.ts).
  * Past the claim every outcome writes the slot's end row. Then the run loop
  * (badgeRun.ts): an attempt row before each request, one request per ASIN,
@@ -75,8 +79,8 @@ export async function GET(req: NextRequest) {
   const market = req.nextUrl.searchParams.get("market");
   if (!isBadgeMarket(market)) return NextResponse.json({ error: `unknown market: ${market}` }, { status: 400 });
 
-  // 2 — production only.
-  if (process.env.VERCEL !== "1" || process.env.VERCEL_ENV !== "production") return reply({ pilot: "not production" });
+  // 2 — production only. VERCEL_REGION is set at runtime only, so a production env pulled to a local file does not pass.
+  if (process.env.VERCEL !== "1" || process.env.VERCEL_ENV !== "production" || !process.env.VERCEL_REGION) return reply({ pilot: "not production" });
   // 3 — the master switch.
   if (process.env.KB_BADGE_PILOT !== "on") return reply({ pilot: "disabled" });
 
@@ -175,10 +179,11 @@ export async function GET(req: NextRequest) {
     now: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   };
+  // runSlot answers every failure as a value, with its counts; this catch is a backstop only.
   const out = await runSlot(key, selection.selected, startedAt, deps).catch(() => null);
   if (!out) {
     return finish({
-      status: "stopped", stop_state: "error", reason: "the run loop failed unexpectedly", selected: selection.selected.length,
+      status: "stopped", stop_state: "error", reason: "the run loop failed unexpectedly (its counts are not known: the attempt rows hold every request made)", selected: selection.selected.length,
       gate: reading, pilotWeek: verdict.pilotWeek, cap: verdict.cap, selection: selection.basis,
     });
   }

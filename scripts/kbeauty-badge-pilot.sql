@@ -1,16 +1,23 @@
--- K-beauty · "bought in past month" badge pilot (PRIVATE), v3.1 — run ONCE in
+-- K-beauty · "bought in past month" badge pilot (PRIVATE), v3.2 — run ONCE in
 -- the Supabase SQL editor as `postgres`, then send the one row it shows. Safe
 -- to re-run: every statement is idempotent, and if v1 or v2 of this file was
 -- ever run, this one upgrades it in place (the pilot has never run, so there
 -- are no rows for the new rules to reject). (Repo convention: tables are
 -- created out-of-band; the repo copy is scripts/kbeauty-badge-pilot.sql. The
--- spec is badge-pilot-spec.md.)
+-- pilot's build spec, v3, is kept with the owner, not in the repo.)
 --
 -- v3.1 (23 Oct, the build): two rules let a NULL through and now say `is
 -- true` — kb_badge_run_ramp (an end row with requests but no pilot week) and
 -- kb_badge_obs_floor (a minimum on a page with no verdict). The build's
--- in-process Postgres test found both. Nothing else changed; re-running over
--- v1–v3 upgrades in place, as before.
+-- in-process Postgres test found both.
+-- v3.2 (23 Oct, the build's review): the attempt gate also refuses while a
+-- stop — a run that ended 'stopped', or an answer that was not a product
+-- page — or a run that lost an evidence page is newer than the switch's last
+-- change. So a stop in one market stops the other market's run too, even one
+-- already in progress, before its next request. The RESUME notes below are
+-- corrected (any update lifts a halt; what a stop and a halt cost). No table,
+-- column or rule changed; re-running over v1–v3.1 upgrades in place, as
+-- before.
 --
 -- IF THE EDITOR SHOWS AN ERROR instead of the row, nothing was created: the
 -- editor runs the whole file as one transaction, so an error anywhere — the
@@ -27,8 +34,9 @@
 --                     makes no Amazon request until you switch it on (below).
 --                     The app can only READ it — it is your switch, flipped
 --                     here in the SQL editor, with no deploy. A trigger stamps
---                     `updated_at` on every update: that time is what lifts a
---                     halt (see RESUME below).
+--                     `updated_at` on EVERY update of the row (a note edit
+--                     too): a halt holds only while its event is newer than
+--                     that stamp (see RESUME below).
 --   kb_badge_run      two rows per pilot slot that gets past the app's clock
 --                     checks: `start` (written first: a second invocation the
 --                     same day finds it and asks Amazon nothing) and `end`
@@ -58,6 +66,9 @@
 --     31 Dec 2026, only one run day per market per ISO week, never in a fifth
 --     pilot week, and only within that pilot week's cap: 5 requests per market
 --     in the first pilot week, 10 in the second, 20 in the third and fourth;
+--   * no attempt, in either market, while a stop (a run that ended
+--     'stopped', or an answer that was not a product page) or a run that lost
+--     an evidence page is newer than the switch's last change;
 --   * at most 20 attempts per market per ISO week, whatever the day;
 --   * observations only for stayers on that day's read, a "shown" badge only
 --     from a page whose displayed variation is confirmed, a status that fits
@@ -88,11 +99,23 @@
 --   update public.kb_badge_control set enabled = false where id = 1;
 -- RESUME AFTER A HALT. The app halts the pilot (both markets) after ANY stop
 -- (a redirect, a bot check, a refusal, a 404, a short page, a timeout, an
--- error, a failed write), a slot that started and never finished, a US
--- refusal the morning after a pilot day, or missing US rows that morning; the
--- private report says which. After you have reviewed it, run the start
--- statement above again: the trigger moves updated_at past the event, and
--- that is the only thing that lifts a halt.
+-- error, a failed write), a run that could not store an evidence page, a
+-- slot that started and never finished, a request with no recorded answer, a
+-- US refusal the morning after a pilot day, or missing US rows that morning;
+-- the private report says which. The database refuses every attempt after a
+-- stop or a lost evidence page too. After you have reviewed it, run the
+-- start statement above again. Know three things first:
+--   * ANY update of kb_badge_control lifts a halt — switching off, or editing
+--     its note, included: the trigger moves updated_at past the event on every
+--     update. So change the row only with the two statements above, and
+--     switch it on only after you have reviewed the halt. (Switched off, the
+--     pilot still asks nothing.)
+--   * after a stop, nothing runs again until the NEXT ISO week's Wednesday,
+--     in either market: the rest of that week stands down, its Saturday
+--     included, even once you have switched on again;
+--   * after any halt, resumed or not, the weekly cap never rises above the
+--     cap of the pilot week the first halt fell in (5, 10 or 20), for the rest
+--     of the pilot — whatever caused it, a collector outage included.
 
 -- ─── Tables (columns and keys; every rule is added below, by name) ──────────
 
@@ -154,13 +177,13 @@ create table if not exists public.kb_badge_obs (
   page_state    text         not null,
   served_asin   text,                                 -- the displayed variation's ASIN
   badge_state   text,                                 -- product / other_asin pages only
-  badge_text    text,                                 -- the matched text, as shown
+  badge_text    text,                                 -- the matched text, normalised (NFKC): the whole US badge; Japan's up to 購入
   badge_floor   int,                                  -- '1K+' → 1000, '2万点以上' → 20000: the minimum Amazon's text gives, never a count
   region_hits   int,                                  -- matches inside the product block
   page_hits     int,                                  -- matches anywhere on the page (diagnostic only)
   record_rank   int          not null,                -- track record #n at selection
   latest_rank   int,                                  -- rank on that day's read (required, below)
-  presence      numeric(4,3) not null,                -- presence over the 30 days of reads at selection
+  presence      numeric(4,3) not null,                -- presence over the 30 days of reads at selection (3 decimals: the stayer rule below holds to them)
   reads         int          not null,                -- reads in the 30 days
   top10_days    int          not null,
   window_to     date         not null,                -- the window's last read
@@ -346,7 +369,8 @@ alter table public.kb_badge_obs
   add constraint kb_badge_obs_text    check (badge_text is null or length(badge_text) <= 200),
   add constraint kb_badge_obs_hits    check ((region_hits is null or region_hits >= 0) and (page_hits is null or page_hits >= 0)),
   -- Stayers only, from the track-record top 20, and on that day's read — the
-  -- selection rule, held here too.
+  -- selection rule, held here too. (presence is numeric(4,3), rounded before
+  -- this check: the 0.8 rule holds to 3 decimals; the app floors to them.)
   add constraint kb_badge_obs_select  check (
     record_rank between 1 and 20
     and latest_rank is not null and latest_rank between 1 and 100
@@ -407,10 +431,11 @@ declare
   v_day   date        := (v_now at time zone 'Asia/Seoul')::date;
   v_time  time        := (v_now at time zone 'UTC')::time;
   v_on    boolean;
+  v_since timestamptz;
   v_weeks integer;
   v_cap   integer;
 begin
-  select c.enabled into v_on from public.kb_badge_control c where c.id = 1;
+  select c.enabled, c.updated_at into v_on, v_since from public.kb_badge_control c where c.id = 1;
   if v_on is distinct from true then
     raise exception 'kb_badge: switched off';
   end if;
@@ -433,6 +458,19 @@ begin
   v_cap := (array[5, 10, 20, 20])[v_weeks + 1];
   if new.seq > v_cap then
     raise exception 'kb_badge: request % is over pilot week %''s cap of %', new.seq, v_weeks + 1, v_cap;
+  end if;
+  -- v3.2: halted until the owner reviews. A stop (a run that ended 'stopped',
+  -- or an answer that was not a product page) or a run that lost an evidence
+  -- page, written after the switch's last change, refuses every attempt in
+  -- both markets — a run already in progress included, before its next
+  -- request. Any update of the switch's row moves updated_at past it.
+  if exists (select 1 from public.kb_badge_run r
+             where r.phase = 'end' and (r.status = 'stopped' or r.evidence_missing > 0)
+               and r.written_at > coalesce(v_since, '-infinity'::timestamptz))
+     or exists (select 1 from public.kb_badge_obs o
+                where o.page_state not in ('product', 'other_asin')
+                  and o.written_at > coalesce(v_since, '-infinity'::timestamptz)) then
+    raise exception 'kb_badge: halted (a stop since the switch was last changed); review, then switch on again';
   end if;
   new.attempted_at := v_now;
   return new;
@@ -483,9 +521,12 @@ alter table public.kb_badge_obs     enable row level security;
 --   where s.phase = 'start' and not exists (
 --     select 1 from public.kb_badge_run e
 --     where e.marketplace = s.marketplace and e.run_date = s.run_date and e.phase = 'end');
--- d. Anything that stopped a run (each one halts the pilot until you resume):
+-- d. Every answer that was not a product page (each one stopped its run and halts the pilot until you resume):
 --   select run_date, marketplace, seq, asin, page_state, http_status, bot_marker, requested_at
 --   from public.kb_badge_obs where page_state not in ('product', 'other_asin') order by requested_at desc;
+-- d2. Every stopped run, whatever stopped it — a refused attempt or a failed write included (each halts the pilot;
+--     an attempt refused for "outside the slot hours" is a late start, not Amazon):
+--   select run_date, marketplace, stop_state, reason from public.kb_badge_run where status = 'stopped' order by run_date desc;
 -- e. Requests per market per ISO week (the cap is 5, 10, 20, 20):
 --   select iso_week, marketplace, count(*) from public.kb_badge_attempt group by 1, 2 order by 1, 2;
 -- f. A request allowed but never recorded (it halts the pilot):

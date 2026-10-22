@@ -1,13 +1,15 @@
 import { badgeFloorText, bucketSeen, continuesRun, parseBadge, type BadgeMarket, type PageState } from "./badge";
-import { haltEvents, seoulDate, type AttemptRow, type GateReading, type HaltEvent, type MorningRun } from "./badgeGate";
+import { haltEvents, seoulDate, slotsInProgress, type AttemptRow, type GateReading, type HaltEvent, type MorningRun } from "./badgeGate";
 import type { SelectionBasis } from "./badgeSelect";
 import { refusalOf } from "./collector";
 import { spansTurnover, type MarketEvent } from "./history";
 import { turnoverText, type TurnoverSubject } from "./historyText";
 
 /**
- * "Bought in past month" badge pilot — the PRIVATE maintainer report (build
- * spec §8 and §10). Pure: the rows go in, an HTML page and its facts come out.
+ * "Bought in past month" badge pilot — the PRIVATE maintainer report (the
+ * build spec's §8, display policy, and §10, the five answers; the spec is kept
+ * with the owner, not in the repo). Pure: the rows go in, an HTML page and its
+ * facts come out.
  * scripts/kbeauty-badge-report.mjs reads the rows (read-only) and writes the
  * page to a path outside the repo; nothing here is ever served by the board.
  *
@@ -15,9 +17,11 @@ import { turnoverText, type TurnoverSubject } from "./historyText";
  * top-10 days — and keeps the badge's scope in every table: Amazon's own
  * rounded figure of purchases of ONE variation on ONE store, which Amazon
  * calls a broad estimate, over a month it does not define. A figure prints as
- * a floor with Amazon's text quoted beside it. No ceiling, no sum, no price,
- * no revenue, and never a US and a Japanese figure in one column. US runs are
- * read in parts at each market-wide turnover; Japan is never labelled.
+ * a floor with the badge text the parser matched quoted beside it. No
+ * ceiling, no sum, no price, no revenue, and never a US and a Japanese figure
+ * in one column or one count: every table and every count of figures is per
+ * market. US runs are read in parts at each market-wide turnover; Japan is
+ * never labelled.
  */
 
 /* ── Rows ────────────────────────────────────────────────────────────── */
@@ -92,13 +96,18 @@ export interface ReportInput {
 
 /* ── Words ───────────────────────────────────────────────────────────── */
 
-/** The scope note under "Track record and latest rank beside the badge" (spec §8), verbatim. */
+/** The scope note under "Track record and latest rank beside the badge" (the build spec's §8), verbatim. */
 export const BESIDE_SCOPE =
   "The badge is Amazon's own rounded figure of purchases of one variation (child ASIN), all sellers, on one Amazon store, which Amazon calls a broad estimate, over a month Amazon does not define. Track record #n is the board's order of 30 days of daily reads of Amazon's Best Sellers rank, not a sales order; Amazon does not publish whether the rank covers one variation or the family. The two are set side by side, never combined.";
 /** Japan's rows rest on fewer reads than the board shows a lane with. */
 export const BOARD_MIN_READS = 14;
 export const jpThin = (reads: number) => `from ${reads} reads (the board shows ${BOARD_MIN_READS} or more)`;
 export const NO_REVENUE = "No revenue floor: the badge is per variation, Amazon's broad estimate over an undefined month, and prices are not read.";
+/** What the quoted text is: the parser's match, not a copy of the page. */
+export const MATCHED_TEXT_NOTE =
+  "The quoted text is the badge text as the parser matched it, normalised (full-width digits read as plain ones): the whole US badge, and Japan's up to 購入 (Amazon's されました is not part of the match).";
+/** The two markets, each in its own table and its own count. */
+const MARKETS = ["US", "JP"] as const;
 
 const RUN_SUBJECT: TurnoverSubject = ["the run", "the runs"];
 const plus = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -134,22 +143,43 @@ export interface BucketChange {
   to: string;
   before: number;
   after: number;
+  /** The matched badge texts of the two runs. */
+  beforeText: string | null;
+  afterText: string | null;
   /** Within a part: counted. Across a turnover: shown under its label, never counted. */
   withinPart: boolean;
   label: string | null;
 }
 
+/** A switch stamp on record: the control row as a slot's end row recorded it, or as read for the report. */
+export interface SwitchStamp {
+  at: string;
+  enabled: boolean;
+}
+
 export interface ReportFacts {
-  halts: (HaltEvent & { resumed: boolean })[];
+  /**
+   * Every halt event, with its resume: the earliest switch stamp on record
+   * after it with the switch on (`resumedAt`), or, when every later stamp on
+   * record is a switch-off, the latest of those (`offSince`: that change lifts
+   * the halt, but the pilot asks nothing while off).
+   */
+  halts: (HaltEvent & { resumed: boolean; resumedAt: string | null; offSince: string | null })[];
+  switchStamps: SwitchStamp[];
   stops: RunRecord[];
+  /** Started and never ended, older than 360 s: each halts the pilot. */
   unfinished: RunRecord[];
+  /** Slots still running when the report was made (start row under 360 s old, no end row): not a halt yet. */
+  inProgress: { marketplace: string; run_date: string; written_at: string; attempts: number; answered: number }[];
+  /** Attempts with no observation, outside a slot still in progress: each halts the pilot. */
   attemptsWithoutObs: AttemptRow[];
   reach: Record<string, { runDays: number; weeks: number; requested: number; stops: Record<string, number> }>;
   fill: Record<string, { pages: number; shown: number; absent: number; unparsed: number; otherAsin: number; canonicalDiffers: number; notReached: number }>;
   changes: BucketChange[];
   parser: { path: string; asin: string; market: string; date: string; atRun: string; now: string; agrees: boolean }[];
-  unseenBuckets: { market: string; asin: string; date: string; floor: number }[];
-  separation: { market: string; date: string; label: string | null; top: (string | null)[]; bottom: (string | null)[] }[];
+  unseenBuckets: { market: string; asin: string; date: string; floor: number; text: string | null }[];
+  /** Per run (one market each): track record #1–5 against #16–20, each cell a floor with its matched text. */
+  separation: { market: string; date: string; label: string | null; reads: number | null; top: (string | null)[]; bottom: (string | null)[] }[];
   mornings: { day: string; market: string; asked: number; banked: number; refused: number; before: { days: number; asked: number; banked: number; refusedDays: number } }[];
 }
 
@@ -166,24 +196,39 @@ export function reportFacts(input: ReportInput): ReportFacts {
   const today = seoulDate(now);
   const ends = input.runs.filter((r) => r.phase === "end");
   const endKey = new Set(ends.map((r) => `${r.marketplace}|${r.run_date}`));
-  const switchedAt = input.control ? Date.parse(input.control.updated_at) : NaN;
+  const slotKey = (r: { marketplace: string; run_date: string }) => `${r.marketplace}|${r.run_date}`;
 
-  // Safety: every halt event (as the gate reads them, from no slot of its own), and whether the owner switched on after it.
+  // A slot running as the report is made (its start row under 360 s old, no end row) is not a halt yet.
+  const running = slotsInProgress(input.runs, now);
+  const runningKey = new Set(running.map(slotKey));
+  const obsKey = new Set(input.obs.map((o) => `${o.marketplace}|${o.run_date}|${o.seq}`));
+  const answered = (a: AttemptRow) => obsKey.has(`${a.marketplace}|${a.run_date}|${a.seq}`);
+  const inProgress = running.map((r) => {
+    const mine = input.attempts.filter((a) => slotKey(a) === slotKey(r));
+    return { marketplace: r.marketplace, run_date: r.run_date, written_at: r.written_at, attempts: mine.length, answered: mine.filter(answered).length };
+  });
+
+  // Safety: every halt event (as the gate reads them, from no slot of its own), and when the switch was turned on after it.
+  const stamps = switchStamps(input.runs, input.control);
   const halts = haltEvents(
     {
       attempts: input.attempts,
-      runs: input.runs.map((r) => ({ ...r, phase: r.phase, status: r.status, stop_state: r.stop_state, reason: r.reason })),
+      runs: input.runs,
       obs: input.obs.map((o) => ({ marketplace: o.marketplace, run_date: o.run_date, seq: o.seq, asin: o.asin, page_state: o.page_state, requested_at: o.requested_at })),
       mornings: input.kbRuns.filter((r) => r.marketplace === "US"),
       own: { marketplace: "", run_date: "" },
+      inProgress: running.map((r) => ({ marketplace: r.marketplace, run_date: r.run_date })),
       today: plus(today, 1),
     },
     now,
-  ).map((e) => ({ ...e, resumed: Number.isFinite(switchedAt) && switchedAt > Date.parse(e.at) }));
+  ).map((e) => {
+    const after = stamps.filter((x) => Date.parse(x.at) > Date.parse(e.at));
+    const on = after.find((x) => x.enabled);
+    return { ...e, resumed: on != null, resumedAt: on?.at ?? null, offSince: !on && after.length ? after.at(-1)!.at : null };
+  });
   const stops = ends.filter((r) => r.status === "stopped");
-  const unfinished = input.runs.filter((r) => r.phase === "start" && !endKey.has(`${r.marketplace}|${r.run_date}`));
-  const obsKey = new Set(input.obs.map((o) => `${o.marketplace}|${o.run_date}|${o.seq}`));
-  const attemptsWithoutObs = input.attempts.filter((a) => !obsKey.has(`${a.marketplace}|${a.run_date}|${a.seq}`));
+  const unfinished = input.runs.filter((r) => r.phase === "start" && !endKey.has(slotKey(r)) && !runningKey.has(slotKey(r)));
+  const attemptsWithoutObs = input.attempts.filter((a) => !answered(a) && !runningKey.has(slotKey(a)));
 
   // The mornings after each pilot day, against the 7 days before it (US and Japan).
   const pilotDays = [...new Set(input.attempts.map((a) => a.run_date))].sort();
@@ -251,6 +296,7 @@ export function reportFacts(input: ReportInput): ReportFacts {
       const within = comparable(a.run_date, b.run_date, input.events, a.marketplace);
       changes.push({
         market: a.marketplace, asin: a.asin, from: a.run_date, to: b.run_date, before: a.badge_floor!, after: b.badge_floor!,
+        beforeText: a.badge_text, afterText: b.badge_text,
         withinPart: within, label: within ? null : pairLabel(a.run_date, b.run_date, input.events),
       });
     }
@@ -272,18 +318,43 @@ export function reportFacts(input: ReportInput): ReportFacts {
   }
   const unseenBuckets = input.obs
     .filter((o) => o.badge_floor != null && !bucketSeen(o.marketplace as BadgeMarket, o.badge_floor))
-    .map((o) => ({ market: o.marketplace, asin: o.asin, date: o.run_date, floor: o.badge_floor! }));
+    .map((o) => ({ market: o.marketplace, asin: o.asin, date: o.run_date, floor: o.badge_floor!, text: o.badge_text }));
 
-  // Separation: within each run (one part), track record #1–5 against #16–20.
+  // Separation: within each run (one part, one market), track record #1–5 against #16–20.
   const separation: ReportFacts["separation"] = [];
   for (const r of ends.filter((x) => x.requested > 0).sort((a, b) => a.marketplace.localeCompare(b.marketplace) || a.run_date.localeCompare(b.run_date))) {
     const rows = input.obs.filter((o) => o.marketplace === r.marketplace && o.run_date === r.run_date);
     const at = (lo: number, hi: number) =>
-      rows.filter((o) => o.record_rank >= lo && o.record_rank <= hi).sort((a, b) => a.record_rank - b.record_rank).map((o) => (o.badge_state === "shown" && o.badge_floor != null ? badgeFloorText(o.badge_floor, null) : o.badge_state ?? o.page_state));
-    separation.push({ market: r.marketplace, date: r.run_date, label: runLabel(r.run_date, input.events, r.marketplace), top: at(1, 5), bottom: at(16, 20) });
+      rows.filter((o) => o.record_rank >= lo && o.record_rank <= hi).sort((a, b) => a.record_rank - b.record_rank).map((o) => (o.badge_state === "shown" && o.badge_floor != null ? badgeFloorText(o.badge_floor, o.badge_text) : o.badge_state ?? o.page_state));
+    separation.push({ market: r.marketplace, date: r.run_date, label: runLabel(r.run_date, input.events, r.marketplace), reads: runReads(rows), top: at(1, 5), bottom: at(16, 20) });
   }
 
-  return { halts, stops, unfinished, attemptsWithoutObs, reach, fill, changes, parser, unseenBuckets, separation, mornings };
+  return { halts, switchStamps: stamps, stops, unfinished, inProgress, attemptsWithoutObs, reach, fill, changes, parser, unseenBuckets, separation, mornings };
+}
+
+/** The reads a run's lane rested on (the same for every listing of the run); null with no observation. */
+function runReads(rows: readonly ObsRecord[]): number | null {
+  const reads = rows.map((o) => Number(o.reads)).filter(Number.isFinite);
+  return reads.length ? Math.min(...reads) : null;
+}
+
+/**
+ * Every switch stamp on record, oldest first: each slot's end row keeps the
+ * control row as that slot read it (gate.control: on or off, and its
+ * updated_at), and the report reads it once more. A change no slot read is
+ * not on record.
+ */
+export function switchStamps(runs: readonly RunRecord[], control: ReportInput["control"]): SwitchStamp[] {
+  const seen = new Map<number, SwitchStamp>();
+  const add = (c: { enabled: boolean; updated_at: string } | null | undefined) => {
+    if (!c) return;
+    const t = Date.parse(c.updated_at);
+    if (!Number.isFinite(t) || seen.has(t)) return;
+    seen.set(t, { at: new Date(t).toISOString(), enabled: c.enabled === true });
+  };
+  for (const r of runs) if (r.phase === "end") add(r.gate?.control);
+  add(control);
+  return [...seen.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
 }
 
 /* ── The page ────────────────────────────────────────────────────────── */
@@ -306,8 +377,8 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
   const s: string[] = [];
 
   s.push(`<h1>Badge pilot — private report</h1>
-<p class="lede">Generated ${esc(input.generatedAt.toISOString())}. Nothing here is public, and nothing in it is shown on the board. The switch is <b>${input.control ? (input.control.enabled ? "on" : "off") : "unreadable"}</b>${input.control ? `, last flipped ${esc(input.control.updated_at)}` : ""}.</p>
-<p class="scope">${esc(BESIDE_SCOPE)} A US figure and a Japanese figure are never compared: the US text says "bought", Japan's counts 点 (items). ${esc(NO_REVENUE)}</p>`);
+<p class="lede">Generated ${esc(input.generatedAt.toISOString())}. Nothing here is public, and nothing in it is shown on the board. The switch is <b>${input.control ? (input.control.enabled ? "on" : "off") : "unreadable"}</b>${input.control ? `, last changed ${esc(input.control.updated_at)}` : ""}.</p>
+<p class="scope">${esc(BESIDE_SCOPE)} A US figure and a Japanese figure are never compared: the US text says "bought", Japan's counts 点 (items); every table and every count of figures below is per market. ${esc(MATCHED_TEXT_NOTE)} ${esc(NO_REVENUE)}</p>`);
 
   // Run log.
   s.push(`<h2>Run log</h2>`);
@@ -328,6 +399,12 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     ),
   );
   if (f.unfinished.length) s.push(`<p class="warn">Started and never ended (each halts the pilot): ${f.unfinished.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)}`).join(", ")}.</p>`);
+  if (f.inProgress.length)
+    s.push(
+      `<p class="note">In progress as this report was made (a start row under 360 s old, no end row yet — not a halt; make the report again once it has ended): ${f.inProgress
+        .map((r) => `${esc(r.marketplace)} ${esc(r.run_date)}, started ${esc(r.written_at)}, ${r.attempts} request${r.attempts === 1 ? "" : "s"} so far, ${r.answered} recorded`)
+        .join("; ")}.</p>`,
+    );
 
   // Safety.
   s.push(`<h2>Safety</h2><h3>The mornings after each pilot day, against the 7 days before</h3>`);
@@ -340,10 +417,22 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
   s.push(`<h3>Halts</h3>`);
   s.push(
     f.halts.length
-      ? table(["When", "Kind", "What", "Resumed after it"], f.halts.map((h) => [esc(h.at), esc(h.kind), esc(h.text), h.resumed ? "yes (the switch was flipped on after it)" : "<b>no</b>"]))
+      ? table(
+          ["When", "Kind", "What", "Resumed"],
+          f.halts.map((h) => [
+            esc(h.at), esc(h.kind), esc(h.text),
+            h.resumedAt
+              ? `yes — switched on ${esc(h.resumedAt)}`
+              : h.offSince
+                ? `<b>no</b> — the switch was changed after it and is off (${esc(h.offSince)}); the next switch-on resumes the pilot`
+                : "<b>no</b>",
+          ]),
+        )
       : "<p>No halt event.</p>",
   );
-  s.push(`<p class="note">Only the switch's latest stamp is stored, so a halt's own resume time is known only for the latest one.</p>`);
+  s.push(
+    `<p class="note">A halt holds while its event is newer than the switch's last change, and ANY change lifts it — switching off or editing the note included; switched off, the pilot asks nothing. Resume times come from the switch as each slot's end row recorded it, and as read for this report (${f.switchStamps.length} stamp${f.switchStamps.length === 1 ? "" : "s"} on record): the time shown is the earliest switch-on on record after the event, and a change that no slot read is not on record.</p>`,
+  );
   s.push(`<h3>Stops</h3>`);
   s.push(
     f.stops.length
@@ -357,6 +446,8 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
       : "<p>No run stopped.</p>",
   );
   if (f.attemptsWithoutObs.length) s.push(`<p class="warn">Requests allowed and never recorded (each halts the pilot): ${f.attemptsWithoutObs.map((a) => `${esc(a.marketplace)} ${esc(a.run_date)} #${a.seq} (${esc(a.asin)})`).join(", ")}.</p>`);
+  const lost = ends.filter((r) => r.evidence_missing > 0);
+  if (lost.length) s.push(`<p class="warn">Evidence pages that could not be stored (each halts the pilot until reviewed): ${lost.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)}: ${r.evidence_missing}`).join(", ")}.</p>`);
 
   // Coverage.
   s.push(`<h2>Coverage</h2>`);
@@ -372,7 +463,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
   );
 
   // Per ASIN, one table per market.
-  for (const market of ["US", "JP"]) {
+  for (const market of MARKETS) {
     const rows = input.obs.filter((o) => o.marketplace === market);
     if (!rows.length) {
       s.push(`<h2>${market}: per listing</h2><p>No request in this market.</p>`);
@@ -382,7 +473,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     const asins = [...new Set(rows.map((o) => o.asin))];
     const latest = (asin: string) => rows.filter((o) => o.asin === asin).sort((a, b) => b.run_date.localeCompare(a.run_date))[0];
     asins.sort((a, b) => latest(a).record_rank - latest(b).record_rank || a.localeCompare(b));
-    s.push(`<h2>${market}: per listing</h2><p class="note">Amazon's text and its minimum, printed as a floor; at selection, the board's own figures. ${market === "US" ? "Runs are read in parts at each market-wide turnover." : "Japan is never labelled by a turnover."}</p>`);
+    s.push(`<h2>${market}: per listing</h2><p class="note">The badge's minimum, printed as a floor, with the badge text as matched; at selection, the board's own figures. ${market === "US" ? "Runs are read in parts at each market-wide turnover." : "Japan is never labelled by a turnover."}</p>`);
     s.push(
       table(
         ["Listing", "K by the board's matcher", "Track record #n", "Latest rank", "Presence", "Top-10 days", ...dates.map((d) => `${d}${runLabel(d, input.events, market) ? " †" : ""}`)],
@@ -409,7 +500,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
       ch.length
         ? table(
             ["Listing", "From", "To", "Change", "Counted"],
-            ch.map((c) => [esc(c.asin), esc(c.from), esc(c.to), `${badgeFloorText(c.before, null)} → ${badgeFloorText(c.after, null)}`, c.withinPart ? "yes, within a part" : `no — ${esc(c.label ?? "across a market-wide turnover")}`]),
+            ch.map((c) => [esc(c.asin), esc(c.from), esc(c.to), `${esc(badgeFloorText(c.before, c.beforeText))} → ${esc(badgeFloorText(c.after, c.afterText))}`, c.withinPart ? "yes, within a part" : `no — ${esc(c.label ?? "across a market-wide turnover")}`]),
           )
         : "<p>No change of bucket.</p>",
     );
@@ -417,27 +508,58 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
 
   // Beside the badge.
   s.push(`<h2>Track record and latest rank beside the badge</h2><p class="scope">${esc(BESIDE_SCOPE)}</p>`);
-  for (const r of ends.filter((x) => x.requested > 0)) {
+  const marketOrder = (m: string) => MARKETS.indexOf(m as (typeof MARKETS)[number]);
+  for (const r of [...ends].filter((x) => x.requested > 0).sort((a, b) => marketOrder(a.marketplace) - marketOrder(b.marketplace) || a.run_date.localeCompare(b.run_date))) {
     const rows = input.obs.filter((o) => o.marketplace === r.marketplace && o.run_date === r.run_date).sort((a, b) => a.record_rank - b.record_rank);
     const label = runLabel(r.run_date, input.events, r.marketplace);
-    s.push(`<h3>${esc(r.marketplace)} ${esc(r.run_date)}${label ? ` — ${esc(label)}` : ""}</h3>`);
+    const reads = runReads(rows);
+    const thin = r.marketplace === "JP" && reads != null && reads < BOARD_MIN_READS ? jpThin(reads) : null;
+    s.push(`<h3>${esc(r.marketplace)} ${esc(r.run_date)}${label ? ` — ${esc(label)}` : ""}${thin ? ` — ${esc(thin)}` : ""}</h3>`);
     s.push(table(["Track record #n", "Latest rank", "Listing", "Badge"], rows.map((o) => [`#${o.record_rank}`, String(o.latest_rank ?? "–"), esc(o.asin), esc(cellOf(o))])));
   }
 
   // Parser check.
-  s.push(`<h2>Parser check</h2><p class="note">Each kept product page re-read by today's parser, against what was read at the run.</p>`);
+  s.push(
+    `<h2>Parser check</h2><p class="note">Each kept product page re-read by today's parser, against what was read at the run. Only the verdict, the minimum and the hits in the product block are compared. The page counts are not comparable: at the run they count the whole page; the kept page holds the block and a context window around each hit, so it repeats each hit (twice the run's count is expected).</p>`,
+  );
   s.push(f.parser.length ? table(["Date", "Market", "Listing", "At the run", "Now", "Agrees", "Page"], f.parser.map((p) => [esc(p.date), esc(p.market), esc(p.asin), esc(p.atRun), esc(p.now), p.agrees ? "yes" : "<b>no</b>", link(p.path)])) : "<p>No kept product page.</p>");
-  if (f.unseenBuckets.length) s.push(`<p class="warn">Minimums in a bucket not seen before (stored as read): ${f.unseenBuckets.map((u) => `${esc(u.market)} ${esc(u.asin)} ${esc(u.date)} ${badgeFloorText(u.floor, null)}`).join("; ")}.</p>`);
+  for (const market of MARKETS) {
+    const unseen = f.unseenBuckets.filter((u) => u.market === market);
+    if (unseen.length) s.push(`<p class="warn">${market}: minimums in a bucket not seen before (stored as read): ${unseen.map((u) => `${esc(u.asin)} ${esc(u.date)} ${esc(badgeFloorText(u.floor, u.text))}`).join("; ")}.</p>`);
+  }
 
   // The answers (§10).
   s.push(`<h2>What the pilot found</h2><ol class="answers">`);
   s.push(`<li><b>Safety.</b> ${f.halts.length ? `${f.halts.length} halt event${f.halts.length === 1 ? "" : "s"} (${f.halts.map((h) => h.kind).join(", ")}).` : "No halt fired."} ${f.stops.length ? `${f.stops.length} run${f.stops.length === 1 ? "" : "s"} stopped: ${f.stops.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)} (${esc(r.stop_state)})`).join(", ")}.` : "No run stopped."} The mornings after pilot days are in the Safety table, beside the 7 days before each.</li>`);
-  s.push(`<li><b>Reach.</b> ${["US", "JP"].map((m) => `${m}: ${f.reach[m].weeks} week${f.reach[m].weeks === 1 ? "" : "s"} with requests, ${f.reach[m].requested} requests${Object.keys(f.reach[m].stops).length ? `, stops: ${Object.entries(f.reach[m].stops).map(([k, n]) => `${esc(k)} ${n}`).join(", ")}` : ""}`).join("; ")}.</li>`);
-  s.push(`<li><b>Fill.</b> ${["US", "JP"].map((m) => { const x = f.fill[m]; return `${m}: of ${x.pages} product pages, shown ${x.shown} (${pct(x.shown, x.pages)}), absent ${x.absent} (${pct(x.absent, x.pages)}), unparsed ${x.unparsed} (${pct(x.unparsed, x.pages)})`; }).join("; ")}.</li>`);
-  const within = f.changes.filter((c) => c.withinPart);
-  s.push(`<li><b>Stability.</b> ${within.length} change${within.length === 1 ? "" : "s"} of bucket within a part; ${f.changes.length - within.length} across a turnover, shown under its label and not counted.</li>`);
-  s.push(`<li><b>Separation</b> (per run, never pooled; a table, not a statistic):</li></ol>`);
-  s.push(table(["Market", "Run", "Label", "Track record #1–5", "#16–20"], f.separation.map((x) => [esc(x.market), esc(x.date), esc(x.label ?? ""), esc(x.top.join(", ") || "–"), esc(x.bottom.join(", ") || "–")])));
+  s.push(`<li><b>Reach.</b> ${MARKETS.map((m) => `${m}: ${f.reach[m].weeks} week${f.reach[m].weeks === 1 ? "" : "s"} with requests, ${f.reach[m].requested} requests${Object.keys(f.reach[m].stops).length ? `, stops: ${Object.entries(f.reach[m].stops).map(([k, n]) => `${esc(k)} ${n}`).join(", ")}` : ""}`).join("; ")}.</li>`);
+  s.push(`<li><b>Fill.</b> ${MARKETS.map((m) => { const x = f.fill[m]; return `${m}: of ${x.pages} product pages, shown ${x.shown} (${pct(x.shown, x.pages)}), absent ${x.absent} (${pct(x.absent, x.pages)}), unparsed ${x.unparsed} (${pct(x.unparsed, x.pages)})`; }).join("; ")}.</li>`);
+  const stability = MARKETS.map((m) => {
+    const mine = f.changes.filter((c) => c.market === m);
+    const within = mine.filter((c) => c.withinPart).length;
+    const n = (k: number) => `${k} change${k === 1 ? "" : "s"} of bucket`;
+    return m === "US"
+      ? `US: ${n(within)} within a part; ${mine.length - within} across a turnover, shown under its label and not counted`
+      : `JP: ${n(within)} (Japan is never labelled by a turnover)`;
+  });
+  s.push(`<li><b>Stability</b> (per market; a US change and a Japanese one are never added together). ${stability.join("; ")}.</li>`);
+  s.push(`<li><b>Separation</b> (per run, per market, never pooled; a table, not a statistic): below, one table per market.</li></ol>`);
+  for (const market of MARKETS) {
+    const runs = f.separation.filter((x) => x.market === market);
+    s.push(`<h3>${market}: separation</h3>`);
+    s.push(
+      runs.length
+        ? table(
+            ["Run", market === "US" ? "Label" : "Reads", "Track record #1–5", "#16–20"],
+            runs.map((x) => [
+              esc(x.date),
+              market === "US" ? esc(x.label ?? "") : esc(x.reads != null && x.reads < BOARD_MIN_READS ? jpThin(x.reads) : x.reads != null ? `${x.reads} reads` : ""),
+              esc(x.top.join(", ") || "–"),
+              esc(x.bottom.join(", ") || "–"),
+            ]),
+          )
+        : `<p>No ${market} run made a request.</p>`,
+    );
+  }
   s.push(`<p class="scope">${esc(NO_REVENUE)}</p>`);
 
   const css = `:root{--bg:#fbfaf7;--fg:#1d1d1b;--muted:#6b6a65;--line:#dedbd2;--warn:#8a5a00}
