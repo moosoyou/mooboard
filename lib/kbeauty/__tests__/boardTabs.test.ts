@@ -69,9 +69,18 @@ describe("the K-Beauty tab bar", () => {
 });
 
 describe("the Shelf tab's views", () => {
-  it("are Today · Movement · History · Distributor ranking, opening on Today", () => {
-    expect(SHELF_VIEWS.map((v) => v.label)).toEqual(["Today", "Movement", "History", "Distributor ranking"]);
+  it("are Today · Movement · Track record · History · Distributor ranking, by length of time, opening on Today", () => {
+    expect(SHELF_VIEWS.map((v) => v.label)).toEqual(["Today", "Movement", "Track record", "History", "Distributor ranking"]);
     expect(DEFAULT_SHELF_VIEW).toBe("today");
+  });
+
+  it("titles the Track record by what it sets side by side, in the board's words: a listing holds a slot, never a place", () => {
+    const track = SHELF_VIEWS.find((v) => v.id === "track")!;
+    expect(track.title).toBe("Track record — the latest read beside its last 30 days of reads: which listings hold a slot, and which are spikers");
+    expect(track.title).toContain("hold a slot");
+    expect(track.title).not.toMatch(/\bplaces?\b/);
+    // The one-line Shelf lede describes the latest pair: it stays over Today and Movement only.
+    expect([...LATEST_PAIR_VIEWS]).toEqual(["today", "movement"]);
   });
 
   it("say which old tab each one is, so nobody loses a view in the move", () => {

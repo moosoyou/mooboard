@@ -1,0 +1,558 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { historyNodeOffers, pickNode, type NodeRead } from "@/lib/kbeauty/historyNodes";
+import { MARKET_NAME } from "@/lib/kbeauty/overview";
+import { NODES } from "@/lib/kbeauty/nodes";
+import { ownerEstablished } from "@/lib/kbeauty/signal";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
+import type { TrackLane, TrackRecordPayload, TrackRow } from "@/lib/kbeauty/trackRecord";
+import {
+  BRAND_TABLE_HEADING,
+  BRAND_TABLE_SUB,
+  brandCells,
+  classLabel,
+  FLOORS_NOTE,
+  GLANCE_COLUMNS,
+  glanceHeading,
+  glanceKHeaders,
+  glanceRow,
+  glanceTurnover,
+  K_CARD_HEADING,
+  K_CARD_NOTE,
+  K_EMPTY,
+  kColumns,
+  kRows,
+  laneHeading,
+  laneSentence,
+  laneTurnover,
+  latestMeta,
+  LEGEND,
+  NO_LANE,
+  OUT_EMPTY,
+  OUT_HEADING,
+  outLine,
+  partsHeading,
+  RECORD_SUB,
+  recordHeading,
+  recordMeta,
+  SHOW_LESS,
+  SHOW_MORE,
+  snapshotHeading,
+  snapshotSub,
+  SPIKERS_EMPTY,
+  SPIKERS_HEADING,
+  spikerLine,
+  tiles,
+  titleOf,
+  TRACK_LEDE,
+  TRACK_UNAVAILABLE,
+} from "@/lib/kbeauty/trackRecordText";
+import { HistoryError } from "@/lib/kbeauty/useShelfHistory";
+import { useTrackRecords } from "@/lib/kbeauty/useTrackRecord";
+import { ClassGlyph } from "./ClassGlyph";
+import { OwnerTag } from "./OwnerTag";
+import { AboutLink, BrandName, TurnoverTerm } from "./ReferenceLinks";
+
+/**
+ * Shelf · Track record — each list's latest read set beside its last 30 days
+ * of reads, per market: which listings hold a slot (stayers), which come and
+ * go (occasional), which are spikers, and what the snapshot misses. Every
+ * figure is a count over the board's once-a-day reads of Amazon's rank; the
+ * lede says, in the board's own sentences, that neither the snapshot nor the
+ * track record is sales.
+ *
+ * FACT-ONLY: a lane (one market on one list) under 14 reads in its 30 days,
+ * three or more days behind the newest read, or with a continuity break in
+ * its 30 days is not shown at all — no row, no placeholder — and a list with
+ * no lane is not offered; the Reference says so once. COLOUR: none but ink
+ * and the interface's accent-2; blue only where an owner can be bought
+ * (OwnerTag); no amber, green or red — it compares a read with a window, it
+ * is not a move. Class glyphs are neutral (ClassGlyph). Every K-brand figure
+ * is a floor (≥), and K-brand figures across a market-wide turnover are read
+ * in parts, each under its own date, never with an arrow between them.
+ *
+ * The data is the History route's `view=track` answer (trackRecord.ts), one
+ * per list, edge-cached until the next morning's reads; this component only
+ * lays out what trackRecordText.ts words.
+ */
+const NODE_KEYS = NODES.map((n) => n.key);
+const NODE_OPTIONS = NODES.map((n) => ({ key: n.key, label: n.label.split("·")[0].trim() }));
+
+export function ShelfTrackRecord({ onNode }: { onNode?: (node: string | null) => void }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const all = useTrackRecords(NODE_KEYS);
+  // A list is offered once its own answer shows a lane; a list still loading is neither offered nor called empty (historyNodes).
+  const reads: Record<string, NodeRead> = {};
+  NODE_KEYS.forEach((k, i) => {
+    const r = all[i];
+    reads[k] = r.isPending ? { state: "pending" } : r.isError || !r.data ? { state: "error" } : { state: "ok", days: r.data.lanes.length };
+  });
+  const offers = historyNodeOffers(NODE_OPTIONS, reads, 1);
+  const node = pickNode(picked, offers);
+  const q = node ? all[NODE_KEYS.indexOf(node)] : null;
+  useEffect(() => onNode?.(node), [node, onNode]);
+
+  const loading = (!q && offers.pending.length > 0) || !!q?.isPending;
+  const none = !q && !loading && offers.shown.length === 0 && Object.values(reads).every((r) => r.state === "ok");
+  const notProvisioned = !!q?.isError && q.error instanceof HistoryError && q.error.kind === "not_provisioned";
+
+  return keepTogetherIn(
+    // `relative`: the scroll root must contain its absolutely positioned (sr-only) labels — see scrollRoots.test.ts.
+    <div className="relative h-full overflow-y-auto">
+      <div className="border-b border-border px-4 py-3">
+        <p className="max-w-3xl text-xs leading-snug text-text-dim">{TRACK_LEDE}</p>
+        <Legend />
+      </div>
+
+      {offers.shown.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-2">
+          <span className="text-label uppercase tracking-wider text-text-faint">List</span>
+          <div className="flex flex-wrap gap-1" role="group" aria-label="List">
+            {offers.shown.map((n) => (
+              <button
+                key={n.key}
+                type="button"
+                onClick={() => setPicked(n.key)}
+                aria-pressed={n.key === node}
+                className={`min-h-8 rounded border px-2 py-0.5 text-label font-semibold uppercase tracking-wider transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2 ${
+                  n.key === node ? "border-accent-2/50 bg-panel-2 text-text" : "border-transparent text-text-faint hover:text-text-dim"
+                }`}
+              >
+                {n.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {loading ? (
+        <p className="px-4 py-6 text-xs text-text-dim">Reading the track record…</p>
+      ) : none ? (
+        <p className="px-4 py-6 text-data text-text-dim">{NO_LANE}</p>
+      ) : !q || q.isError || !q.data ? (
+        <div className="px-4 py-6">
+          <p className="text-data text-text-dim">{TRACK_UNAVAILABLE}</p>
+          {process.env.NODE_ENV !== "production" && notProvisioned && (
+            <p className="mt-1 max-w-[80ch] text-label text-text-faint">
+              Development: the passport views are not set up. Run <code className="num">scripts/kbeauty-brand-passport.sql</code> in Supabase, then reload.
+            </p>
+          )}
+        </div>
+      ) : q.data.lanes.length === 0 ? (
+        <p className="px-4 py-6 text-data text-text-dim">{NO_LANE}</p>
+      ) : (
+        <TrackListView key={q.data.node} data={q.data} />
+      )}
+
+      <div className="px-4 pb-6 pt-3">
+        <AboutLink entry="signals" />
+      </div>
+    </div>,
+  );
+}
+
+function Legend() {
+  return keepTogetherIn(
+    <p className="mt-2 flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-1 text-label text-text-faint">
+      <span className="inline-flex items-center gap-1">
+        <ClassGlyph cls="STAYER" label="Stayer" />
+        {LEGEND.stayer}
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <ClassGlyph cls="REGULAR" label="Regular" />
+        {LEGEND.regular}
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <ClassGlyph cls="OCCASIONAL" label="Occasional" />
+        {LEGEND.occasional}
+      </span>
+      <span>
+        <SpikerTag /> · {LEGEND.spiker}
+      </span>
+      <span>
+        <b className="font-semibold text-text">{LEGEND.brandOwner}</b> — {LEGEND.kBrand}
+      </span>
+    </p>,
+  );
+}
+
+/** The spiker tag: a neutral bordered word — amber is kept for a situational warning about the data. */
+function SpikerTag() {
+  return <span className="rounded border border-border px-1 text-micro uppercase tracking-wider text-text-dim">{LEGEND.spikerTag}</span>;
+}
+
+/** One list's track record — the glance, the market picker and the selected lane; presentational, so it renders from a payload alone. */
+export function TrackListView({ data }: { data: TrackRecordPayload }) {
+  const lanes = data.lanes;
+  const [market, setMarket] = useState<string>(lanes[0].market);
+  const lane = lanes.find((l) => l.market === market) ?? lanes[0];
+  const list = data.nodeLabel;
+  return (
+    <>
+      <Glance data={data} selected={lane.market} onSelect={setMarket} />
+      <MarketChips lanes={lanes} selected={lane.market} onSelect={setMarket} />
+      <Lane key={lane.market} lane={lane} list={list} />
+    </>
+  );
+}
+
+function Glance({ data, selected, onSelect }: { data: TrackRecordPayload; selected: string; onSelect: (m: string) => void }) {
+  const newest = data.lanes.map((l) => l.latestRead).sort().at(-1) ?? "";
+  const turnover = glanceTurnover(data.lanes);
+  const kh = glanceKHeaders(data.splits);
+  const rows = data.lanes.map((l) => glanceRow(l, data.splits, newest));
+  const kCols = kh.heads.length;
+  return keepTogetherIn(
+    <section className="border-b border-border px-4 pb-3 pt-4">
+      <h3 className="text-data font-semibold uppercase tracking-wider text-text-dim">{glanceHeading(data.nodeLabel)}</h3>
+      {turnover && (
+        <p className="mt-1 text-label text-text-dim">
+          <TurnoverTerm text={turnover} />
+        </p>
+      )}
+      <div className="mt-2 overflow-x-auto">
+        <table className={`w-full border-collapse text-left text-data ${data.splits.length ? "min-w-[760px]" : "min-w-[600px]"}`}>
+          <caption className="sr-only">Each market of the list: its latest read against its last 30 days of reads. Select a row to read that market below.</caption>
+          <thead>
+            {kh.group && (
+              <tr className="text-micro uppercase tracking-wider text-text-faint">
+                <th colSpan={GLANCE_COLUMNS.length} />
+                <th colSpan={kCols} scope="colgroup" className="border-b border-border px-2 pb-0.5 text-center font-semibold">
+                  {kh.group}
+                </th>
+              </tr>
+            )}
+            <tr className="border-b border-border align-bottom text-micro uppercase tracking-wider text-text-faint">
+              {GLANCE_COLUMNS.map((c, i) => (
+                <th key={c.head} scope="col" className={`py-1 pr-3 font-semibold ${i === 0 ? "sticky left-0 z-10 bg-panel pl-0" : "text-right"}`}>
+                  {c.head}
+                  {c.sub && <small className="block font-normal normal-case tracking-normal">{c.sub}</small>}
+                </th>
+              ))}
+              {kh.heads.map((h, i) => (
+                <th key={h} scope="col" className={`py-1 pr-3 text-right font-semibold normal-case tracking-normal ${i === kCols - 1 && kCols > 1 ? "border-l border-border pl-2" : ""}`}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const on = r.market === selected;
+              return (
+                <tr
+                  key={r.market}
+                  tabIndex={0}
+                  aria-selected={on}
+                  onClick={() => onSelect(r.market)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelect(r.market);
+                    }
+                  }}
+                  className={`cursor-pointer border-b border-border/50 last:border-0 focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2 ${on ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
+                >
+                  <th scope="row" className={`sticky left-0 z-10 whitespace-nowrap py-1.5 pr-3 font-semibold text-text ${on ? "bg-panel-2" : "bg-panel"}`}>
+                    {r.name}
+                    {r.to && <span className="num block text-micro font-normal text-text-faint">{r.to}</span>}
+                  </th>
+                  {r.cells.map((c, i) => (
+                    <td key={i} className="num py-1.5 pr-3 text-right tabular-nums text-text">
+                      {c}
+                    </td>
+                  ))}
+                  {r.k.map((c, i) => (
+                    <td key={`k${i}`} data-k-figure="" className={`num py-1.5 pr-3 text-right tabular-nums text-text ${i === r.k.length - 1 && r.k.length > 1 ? "border-l border-border pl-2" : ""}`}>
+                      {c}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-1.5 max-w-[80ch] text-label leading-snug text-text-faint">{FLOORS_NOTE}</p>
+    </section>,
+  );
+}
+
+/** Below lg, the markets as chips under the glance (full names as their titles); on wide screens the glance's rows select. */
+function MarketChips({ lanes, selected, onSelect }: { lanes: TrackLane[]; selected: string; onSelect: (m: string) => void }) {
+  if (lanes.length < 2) return null;
+  return (
+    <div className="flex flex-wrap gap-1 border-b border-border px-4 py-2 lg:hidden" role="group" aria-label="Market">
+      {lanes.map((l) => (
+        <button
+          key={l.market}
+          type="button"
+          title={MARKET_NAME[l.market] ?? l.market}
+          aria-label={MARKET_NAME[l.market] ?? l.market}
+          aria-pressed={l.market === selected}
+          onClick={() => onSelect(l.market)}
+          className={`min-h-8 min-w-10 rounded border px-2 text-label font-semibold uppercase tracking-wider focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2 ${
+            l.market === selected ? "border-accent-2/50 bg-panel-2 text-text" : "border-border text-text-faint"
+          }`}
+        >
+          {l.market}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Lane({ lane, list }: { lane: TrackLane; list: string }) {
+  const [more, setMore] = useState(false);
+  const [hover, setHover] = useState<string | null>(null);
+  const turnover = laneTurnover(lane);
+  const n = more ? 20 : 10;
+  const sub = snapshotSub(lane);
+  return keepTogetherIn(
+    <section className="px-4 pb-3 pt-4" aria-label={laneHeading(lane.market, list)}>
+      <h3 className="text-sm font-semibold text-text">{laneHeading(lane.market, list)}</h3>
+      {turnover && (
+        <p className="mt-0.5 text-label text-text-dim" data-turnover="lane">
+          <TurnoverTerm text={turnover} />
+        </p>
+      )}
+      <p className="mt-1 max-w-[90ch] text-data leading-snug text-text-dim">{laneSentence(lane)}</p>
+
+      <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-5">
+        {tiles(lane).map((t, i) => (
+          <div key={t.label} className={`rounded-lg border border-border bg-panel p-2.5 ${i === 4 ? "col-span-2 lg:col-span-1" : ""}`}>
+            <b className="num block text-lg font-semibold tabular-nums text-text">{t.value}</b>
+            <span className="text-label leading-snug text-text-faint">{t.label}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div className="min-w-0">
+          <h4 className="text-data font-semibold uppercase tracking-wider text-text-dim">{snapshotHeading(lane)}</h4>
+          {sub && <p className="text-label text-text-faint">{sub}</p>}
+          <ol className="mt-1.5">
+            {lane.latest
+              .filter((r) => (r.latestRank ?? 99) <= n)
+              .map((r) => (
+                <Row key={r.asin} row={r} date={lane.latestRead} rank={`#${r.latestRank}`} meta={latestMeta(r)} hover={hover} onHover={setHover} />
+              ))}
+          </ol>
+        </div>
+        <div className="min-w-0">
+          <h4 className="text-data font-semibold uppercase tracking-wider text-text-dim">{recordHeading(lane)}</h4>
+          <p className="text-label text-text-faint">{RECORD_SUB}</p>
+          <ol className="mt-1.5">
+            {lane.record.slice(0, n).map((r) => (
+              <Row key={r.asin} row={r} date={lane.latestRead} rank={`#${r.recordRank}`} meta={recordMeta(r)} hover={hover} onHover={setHover} />
+            ))}
+          </ol>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => setMore((m) => !m)}
+        aria-expanded={more}
+        className="mt-2 min-h-8 rounded border border-border px-2 text-label uppercase tracking-wider text-text-faint transition-colors hover:text-text-dim focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-2"
+      >
+        {more ? SHOW_LESS : SHOW_MORE}
+      </button>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <CallOut heading={SPIKERS_HEADING} empty={SPIKERS_EMPTY} rows={lane.spikers} line={spikerLine} date={lane.latestRead} />
+        <CallOut heading={OUT_HEADING} empty={OUT_EMPTY} rows={lane.recordTop10Out} line={outLine} date={lane.latestRead} />
+      </div>
+
+      <KCard lane={lane} />
+    </section>,
+  );
+}
+
+/** A listing's name: for a K-brand, the brand (it opens its owner's profile) and its owner, then the title. */
+function Name({ row, date }: { row: TrackRow; date: string }): ReactNode {
+  return (
+    <>
+      {row.brand && (
+        <>
+          <BrandName brand={row.brand} asOf={date} className="font-semibold text-text" />
+          {row.owner && ownerEstablished(row.owner) && (
+            <>
+              {" · "}
+              <OwnerTag owner={row.owner} />
+            </>
+          )}
+          {" — "}
+        </>
+      )}
+      <span className="text-text-dim">{titleOf(row)}</span>
+    </>
+  );
+}
+
+function Row({ row, date, rank, meta, hover, onHover }: { row: TrackRow; date: string; rank: string; meta: string; hover: string | null; onHover: (a: string | null) => void }) {
+  return keepTogetherIn(
+    <li
+      tabIndex={0}
+      onMouseEnter={() => onHover(row.asin)}
+      onMouseLeave={() => onHover(null)}
+      onFocus={() => onHover(row.asin)}
+      onBlur={() => onHover(null)}
+      className={`rounded border-b border-border/30 px-1 py-1 outline-none focus-visible:ring-1 focus-visible:ring-accent-2 ${hover === row.asin ? "bg-panel-2/60 ring-1 ring-accent-2/50" : ""}`}
+    >
+      <div className="flex items-baseline gap-1.5">
+        <span className="num w-7 shrink-0 text-right text-data tabular-nums text-text-faint">{rank}</span>
+        <ClassGlyph cls={row.cls} label={classLabel(row)} />
+        {row.spiker && <SpikerTag />}
+        <span className="line-clamp-2 min-w-0 text-data leading-snug">
+          <Name row={row} date={date} />
+        </span>
+      </div>
+      <p className="num ml-[2.375rem] text-label text-text-faint">{meta}</p>
+    </li>,
+  );
+}
+
+function CallOut({ heading, empty, rows, line, date }: { heading: string; empty: string; rows: TrackRow[]; line: (r: TrackRow) => { lead: string; tail: string }; date: string }) {
+  return keepTogetherIn(
+    <div className="min-w-0 rounded-lg border border-border bg-panel p-3">
+      <h4 className="text-data font-semibold uppercase tracking-wider text-text-dim">{heading}</h4>
+      {rows.length === 0 ? (
+        <p className="mt-1 text-data text-text-dim">{empty}</p>
+      ) : (
+        <ul className="mt-1.5 space-y-1.5">
+          {rows.map((r) => {
+            const l = line(r);
+            return (
+              <li key={r.asin} className="text-data leading-snug">
+                <span className="line-clamp-2">
+                  <span className="num text-text-faint">{l.lead}</span> <Name row={r} date={date} />
+                </span>
+                <span className="num block text-label text-text-faint">{l.tail}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>,
+  );
+}
+
+/** A K column's head, "before 8 Oct · 15 reads", as its date over its reads (the "·" kept for a screen reader and a copy). */
+function ColumnHead({ head }: { head: string }) {
+  const at = head.lastIndexOf(" · ");
+  if (at < 0) return <>{head}</>;
+  return (
+    <>
+      <span className="whitespace-nowrap">{head.slice(0, at)}</span>
+      <span className="block whitespace-nowrap font-normal">
+        <span className="sr-only"> · </span>
+        {head.slice(at + 3)}
+      </span>
+    </>
+  );
+}
+
+function KCard({ lane }: { lane: TrackLane }) {
+  const cols = kColumns(lane);
+  const heading = partsHeading(lane);
+  const rows = kRows(lane);
+  const brands = lane.k.brands;
+  return keepTogetherIn(
+    <div className="mt-4 rounded-lg border border-border bg-panel p-3">
+      <h4 className="text-data font-semibold uppercase tracking-wider text-text-dim">{K_CARD_HEADING}</h4>
+      {brands.length === 0 && lane.k.all.top10.k === 0 && lane.k.all.kMean === 0 ? (
+        <p className="mt-1 text-data text-text-dim">{K_EMPTY}</p>
+      ) : (
+        <div className="mt-2 grid gap-4 lg:grid-cols-2">
+          <div className="min-w-0">
+            {heading && (
+              <p className="mb-1 text-label text-text-dim">
+                <TurnoverTerm text={heading} />
+              </p>
+            )}
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-data">
+                <thead>
+                  <tr className="border-b border-border align-bottom text-micro text-text-faint">
+                    <th scope="col" className="py-1 pr-2 font-normal">
+                      <span className="sr-only">Figure</span>
+                    </th>
+                    {cols.map((c) => (
+                      <th key={c.head} scope="col" className={`py-1 pr-2 text-right font-semibold ${c.part == null && cols.length > 1 ? "border-l border-border pl-2" : ""}`}>
+                        <ColumnHead head={c.head} />
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.label} className="border-b border-border/50 last:border-0">
+                      <th scope="row" className="py-1 pr-2 text-label font-normal leading-snug text-text-dim">
+                        {r.label}
+                      </th>
+                      {r.cells.map((c, i) => (
+                        <td key={i} data-k-figure="" className={`num py-1 pr-2 text-right tabular-nums text-text ${cols[i].part == null && cols.length > 1 ? "border-l border-border pl-2" : ""}`}>
+                          {c}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-1.5 text-label leading-snug text-text-faint">{K_CARD_NOTE}</p>
+          </div>
+          <div className="min-w-0">
+            <h5 className="text-label font-semibold uppercase tracking-wider text-text-dim">{BRAND_TABLE_HEADING}</h5>
+            <p className="text-label leading-snug text-text-faint">{BRAND_TABLE_SUB}</p>
+            {brands.length === 0 ? (
+              <p className="mt-1 text-data text-text-dim">{K_EMPTY}</p>
+            ) : (
+              <div className="mt-1.5 overflow-x-auto">
+                <table className="w-full min-w-[420px] border-collapse text-left text-data">
+                  <thead>
+                    <tr className="border-b border-border align-bottom text-micro text-text-faint">
+                      <th scope="col" className="py-1 pr-2 font-semibold uppercase tracking-wider">
+                        Brand
+                      </th>
+                      <th scope="col" className="py-1 pr-2 font-semibold uppercase tracking-wider">
+                        Owner
+                      </th>
+                      <th scope="col" className="py-1 pr-2 font-normal">
+                        <span className="sr-only">Class</span>
+                      </th>
+                      {cols.map((c) => (
+                        <th key={c.head} scope="col" className={`py-1 pr-2 text-right font-semibold ${c.part == null && cols.length > 1 ? "border-l border-border pl-2" : ""}`}>
+                          <ColumnHead head={c.head} />
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {brands.map((b) => (
+                      <tr key={b.brand} className="border-b border-border/50 last:border-0">
+                        <th scope="row" className="py-1 pr-2 font-semibold text-text">
+                          <BrandName brand={b.brand} asOf={lane.latestRead} />
+                        </th>
+                        <td className="py-1 pr-2 text-label">{b.owner && ownerEstablished(b.owner) ? <OwnerTag owner={b.owner} /> : null}</td>
+                        <td className="py-1 pr-2">
+                          <ClassGlyph cls={b.cls} label={`${b.cls === "STAYER" ? "Stayer" : b.cls === "REGULAR" ? "Regular" : "Occasional"}: by reads with any of its listings in the top 100`} />
+                        </td>
+                        {brandCells(lane, b).map((c, i) => (
+                          <td key={i} data-k-figure="" className={`num py-1 pr-2 text-right tabular-nums text-text ${cols[i].part == null && cols.length > 1 ? "border-l border-border pl-2" : ""}`}>
+                            {c}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>,
+  );
+}

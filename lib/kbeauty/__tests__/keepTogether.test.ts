@@ -272,8 +272,9 @@ describe("the Amazon prose as rendered holds its breaks", () => {
 
   it("an owner's name and its ticker share one no-wrap span wherever the ticker is a component's own text or a button", () => {
     const src = (f: string) => fs.readFileSync(path.join(process.cwd(), "components/kbeauty", f), "utf8");
-    // The Shelf lede: "APR Corp" / "278470.KS · biggest single climb" at 390.
-    expect(src("ShelfPanel.tsx")).toMatch(/<span className="whitespace-nowrap">\s*<CompanyName id=\{res\.company\.id\}[^>]*>\s*\{res\.company\.nameEn\}\s*<\/CompanyName>\{" "\}\s*<ExposureTicker ticker=\{ticker\} via=\{via\} \/>\s*<\/span>/);
+    // The Shelf lede: "APR Corp" / "278470.KS · biggest single climb" at 390 — through OwnerTag, which Shelf · Track record's rows share.
+    expect(src("ShelfPanel.tsx")).toMatch(/\{" — "\}[\s\S]{0,200}<OwnerTag owner=\{\{ id: res\.company\.id, name: res\.company\.nameEn/);
+    expect(src("OwnerTag.tsx")).toMatch(/<span className="whitespace-nowrap">\s*<CompanyName id=\{owner\.id\}[^>]*>\s*\{owner\.name\}\s*<\/CompanyName>\{" "\}\s*<ExposureTicker ticker=\{owner\.ticker\} via=\{[^}]*\}[^/]*\/>\s*<\/span>/);
     // The profile's owner chain ("rolls into CJ Corp" / "001040.KS — 51.2% held" at 320) and the Companies-tab row's.
     expect(src("ReferenceDrawer.tsx")).toMatch(/<span className="whitespace-nowrap">\s*<CompanyName id=\{s\.company\.id\}[^>]*>\s*\{s\.company\.nameEn\}\s*<\/CompanyName>\s*\{s\.company\.ticker && \(\s*<>\s*\{" "\}\s*<TickerButton /);
     expect(src("UniverseRows.tsx")).toMatch(/<span className="whitespace-nowrap">\s*<CompanyName id=\{up\.id\}>\{up\.nameEn\}<\/CompanyName>\s*\{up\.ticker && \(\s*<>\s*\{" "\}\s*<TickerButton /);

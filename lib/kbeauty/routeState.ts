@@ -6,6 +6,7 @@
  *   /kbeauty                      Overview
  *   /kbeauty/shelf                Shelf · Today (also /kbeauty/shelf/today)
  *   /kbeauty/shelf/movement       Shelf · Movement
+ *   /kbeauty/shelf/track-record   Shelf · Track record
  *   /kbeauty/shelf/history        Shelf · History
  *   /kbeauty/shelf/distributor    Shelf · Distributor ranking
  *   /kbeauty/exports              Exports · Monthly
@@ -97,6 +98,7 @@ const EXPORTS_BY_SEGMENT = new Map<string, ExportsView>(
 const SHELF_SEGMENT: Record<ShelfView, string> = {
   today: "today",
   movement: "movement",
+  track: "track-record",
   history: "history",
   ranking: "distributor",
 };

@@ -109,13 +109,15 @@ export function keepTogether(text: string, before = "", after = ""): string {
 
 /**
  * The units a break inside would split and no space can hold, as `keepTogether` leaves them (a date's spaces already
- * no-break): "K-brand(s)", "top-N", an ISO date ("2026-09-29", "2024-10"), a range of days or months, "22 Sep–7 Oct",
+ * no-break): "K-brand(s)", "top-N", "track-record", an ISO date ("2026-09-29", "2024-10"), a range of days or months, "22 Sep–7 Oct",
  * "8–14 Oct", "Jan–Jul 2025".
  */
 const UNIT = new RegExp(
   [
     "\\bK-brands?\\b",
     "\\b[Tt]op-\\d+\\b",
+    // Shelf · Track record's "track-record top 10", "track-record order": "track-" / "record" split at 390.
+    "\\b[Tt]rack-record\\b",
     "\\b\\d{4}-\\d{2}(?:-\\d{2})?\\b",
     `\\b\\d{1,2}(?:${NBSP}${MONTH})?–\\d{1,2}${NBSP}${MONTH}\\b(?:${NBSP}\\d{4}\\b)?`,
     `\\b${MONTH}–${MONTH}${NBSP}\\d{4}\\b`,

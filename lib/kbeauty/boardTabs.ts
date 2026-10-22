@@ -17,8 +17,9 @@ import { monthLabel } from "./tradePeriods";
  *  · Shelf     — every Amazon and distributor-ranking view, as views of ONE
  *                tab, because they read the same thing at different lengths
  *                of time: today's ladder, the move since the prior capture,
- *                the banked window, and a distributor's book (yearly, then
- *                by results deck).
+ *                the latest read beside its last 30 days of reads (the
+ *                track record), the banked window, and a distributor's book
+ *                (yearly, then by results deck).
  *  · Exports   — Korea Customs: monthly, and the long run since 2002; and
  *                Korea's share of Japan's, the EU-27's, the US's and
  *                Australia's own imports — three views of one tab.
@@ -72,7 +73,7 @@ export function resolveTab(requested: BoardTab, maint: boolean): BoardTab {
 
 /* ── Shelf views ─────────────────────────────────────────────────────── */
 
-export type ShelfView = "today" | "movement" | "history" | "ranking";
+export type ShelfView = "today" | "movement" | "track" | "history" | "ranking";
 
 export interface ShelfViewDef {
   id: ShelfView;
@@ -84,6 +85,11 @@ export interface ShelfViewDef {
 export const SHELF_VIEWS: readonly ShelfViewDef[] = [
   { id: "today", label: "Today", title: "Today — the K-brand listings on each market's latest read of the Beauty top 100" },
   { id: "movement", label: "Movement", title: "Rank movement — each listing's move since the read before" },
+  {
+    id: "track",
+    label: "Track record",
+    title: "Track record — the latest read beside its last 30 days of reads: which listings hold a slot, and which are spikers",
+  },
   { id: "history", label: "History", title: "Shelf history — longevity and trend over up to 180 days of banked reads" },
   {
     id: "ranking",

@@ -1,32 +1,36 @@
 "use client";
 
-import type { MouseEvent } from "react";
+import { useState, type MouseEvent } from "react";
 import { ShelfGallery } from "./ShelfGallery";
 import { RankArrows } from "./RankArrows";
 import { ShelfHistoryPanel } from "./ShelfHistoryPanel";
 import { Silicon2Billboard } from "./Silicon2Billboard";
-import { ExposureTicker } from "./ExposureTicker";
-import { BrandName, CompanyName, TurnoverTerm } from "./ReferenceLinks";
+import { OwnerTag } from "./OwnerTag";
+import { BrandName, TurnoverTerm } from "./ReferenceLinks";
+import { ShelfTrackRecord } from "./ShelfTrackRecord";
 import { useLadders } from "@/lib/kbeauty/useLadders";
 import { useMarketEvents } from "@/lib/kbeauty/useShelfHistory";
 import { SHELF_NODE, brandsTurnovers } from "@/lib/kbeauty/overview";
 import { PAIR, turnoverText } from "@/lib/kbeauty/historyText";
 import { describeMovement, poolablePair, shelfLede } from "@/lib/kbeauty/shelfLede";
 import { dayMonthLabel } from "@/lib/kbeauty/tradePeriods";
-import { EXPRESSION_CHIP, ownerEstablished } from "@/lib/kbeauty/signal";
+import { ownerEstablished } from "@/lib/kbeauty/signal";
 import { buildIndex, exposureOf, resolveBrand } from "@/lib/kbeauty/bridge";
 import { KBEAUTY_COMPANIES } from "@/lib/kbeauty/universe";
 import { LATEST_PAIR_VIEWS, SHELF_VIEWS, type ShelfView } from "@/lib/kbeauty/boardTabs";
 import type { ShelfCapture } from "@/lib/kbeauty/shelf";
 import { LADDERS_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
 import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
+import { ROOT_NODE_KEY, readTimeOf } from "@/lib/kbeauty/nodes";
+import { trackHeader } from "@/lib/kbeauty/trackRecordText";
 
 /**
  * Shelf — every shelf view as one tab.
  *
  * They were four tabs (Charting SKUs, Rank movement, Shelf history, Silicon2
  * brand ranking) and they read the same question at different lengths of
- * time: what is on the ladder today, how it moved since the last capture, how
+ * time: what is on the ladder today, how it moved since the last capture, the
+ * latest read beside its last 30 days of reads (the track record), how
  * it has held over the banked window, and how a distributor ranks the brands
  * in its book (yearly to 2025, then by results deck). The views are the old
  * components; besides where they are reached from, the one change is that
@@ -49,6 +53,8 @@ export function ShelfPanel({
   const latest = ladders.data?.latest;
   const prior = ladders.data?.prior;
   const latestPair = LATEST_PAIR_VIEWS.has(view);
+  // The list Shelf · Track record shows (its own picker), for the header's read time: Japan's Makeup list is read at 07:20.
+  const [trackNode, setTrackNode] = useState<string | null>(null);
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -73,9 +79,11 @@ export function ShelfPanel({
             ? latest && Object.keys(latest).length
               ? capturedHeader(latest)
               : ""
-            : view === "history"
-              ? "Up to 180 days of banked reads · longevity and trend"
-              : "Yearly, then quarterly · Silicon2 IR"}
+            : view === "track"
+              ? trackHeader(readTimeOf(trackNode ?? ROOT_NODE_KEY))
+              : view === "history"
+                ? "Up to 180 days of banked reads · longevity and trend"
+                : "Yearly, then quarterly · Silicon2 IR"}
         </span>
       </div>
 
@@ -95,6 +103,7 @@ export function ShelfPanel({
           ) : (
             <RankArrows captures={latest} priors={prior} onSelect={onSelect} />
           ))}
+        {view === "track" && <ShelfTrackRecord onNode={setTrackNode} />}
         {view === "history" && <ShelfHistoryPanel onSelect={onSelect} />}
         {view === "ranking" && <Silicon2Billboard onSelect={onSelect} />}
       </div>
@@ -163,33 +172,8 @@ function ShelfLedeBar({
         {res && ownerEstablished(res) && (
           <>
             {" — "}
-            {ticker ? (
-              // The owner's name and its ticker in one no-wrap unit: a no-break space does not hold a button (CompanyName), and
-              // the ticker is ExposureTicker's own text, which keepTogetherIn does not see ("APR Corp" / "278470.KS · …" at 390).
-              <span className="whitespace-nowrap">
-                <CompanyName id={res.company.id} className="text-text-dim">
-                  {res.company.nameEn}
-                </CompanyName>{" "}
-                <ExposureTicker ticker={ticker} via={via} />
-              </span>
-            ) : (
-              <>
-                <CompanyName id={res.company.id} className="text-text-dim">
-                  {res.company.nameEn}
-                </CompanyName>{" "}
-                <span
-                  className={`rounded-full border px-1 text-micro font-semibold tracking-wider ${EXPRESSION_CHIP[res.expression].cls}`}
-                  title={
-                    res.pendingVia
-                      ? `${res.pendingVia.nameEn} is the entity preparing to list, not ${res.company.nameEn}.`
-                      : EXPRESSION_CHIP[res.expression].title
-                  }
-                >
-                  {EXPRESSION_CHIP[res.expression].label}
-                  {res.pendingVia && ` · via ${res.pendingVia.nameEn}`}
-                </span>
-              </>
-            )}
+            {/* The owner as every listing names it (OwnerTag, shared with Shelf · Track record): its ticker, or its chip. */}
+            <OwnerTag owner={{ id: res.company.id, name: res.company.nameEn, expression: res.expression, ticker, viaName: via?.nameEn, pendingViaName: res.pendingVia?.nameEn }} />
           </>
         )}
         {lede.top.bestClimb > 0 && (

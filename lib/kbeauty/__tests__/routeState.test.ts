@@ -40,6 +40,7 @@ describe("K-beauty addresses", () => {
       "/kbeauty",
       "/kbeauty/shelf",
       "/kbeauty/shelf/movement",
+      "/kbeauty/shelf/track-record",
       "/kbeauty/shelf/history",
       "/kbeauty/shelf/distributor",
       "/kbeauty/exports",
@@ -457,5 +458,21 @@ describe("around the board", () => {
     expect(lane).toMatch(/label: "K-beauty move"/);
     expect(lane).toMatch(/path: pathForKBeauty\(\{ tab: "shelf", view: "movement" \}\)/);
     expect(pathForKBeauty({ tab: "shelf", view: "movement" })).toBe("/kbeauty/shelf/movement");
+  });
+});
+
+describe("Shelf · Track record's address (T2)", () => {
+  it("is /kbeauty/shelf/track-record, both ways, and is prerendered", () => {
+    expect(parseKBeautyRoute("/kbeauty/shelf/track-record")).toEqual({ tab: "shelf", view: "track" });
+    expect(pathForKBeauty({ tab: "shelf", view: "track" })).toBe("/kbeauty/shelf/track-record");
+    expect(parseKBeautyRoute(pathForKBeauty({ tab: "shelf", view: "track" }))).toEqual({ tab: "shelf", view: "track" });
+    expect(kbeautyStaticSlugs()).toContainEqual(["shelf", "track-record"]);
+    expect(boardRouteFor("/kbeauty/shelf/track-record", false).view).toBe("track");
+  });
+
+  it("reads a near miss as Today on the client — the server answers it 404 (dynamicParams = false)", () => {
+    for (const p of ["/kbeauty/shelf/track", "/kbeauty/shelf/trackrecord", "/kbeauty/shelf/track_record"]) expect(parseKBeautyRoute(p)).toEqual({ tab: "shelf", view: "today" });
+    for (const bad of [["shelf", "track"], ["shelf", "trackrecord"]]) expect(kbeautyStaticSlugs()).not.toContainEqual(bad);
+    expect(read("app/kbeauty/[...slug]/page.tsx")).toMatch(/export const dynamicParams = false;/);
   });
 });
