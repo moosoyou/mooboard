@@ -1,0 +1,131 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { ABOUT_THE_DATA, DERIVED_SIGNALS, MARKET_WIDE_TURNOVER_RULE, TRACK_RECORD_LEAVES_OUT, TRACK_RECORD_READINGS } from "../aboutData";
+import { FLOOR_REASONS, LISTING_DEFINITION, RANK_POINTS_LINE, RANK_SHORT, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, SNAPSHOT_RECORD_LINE, TRACK_RECORD_LIMIT, snapshotLine } from "../amazonTerms";
+
+/**
+ * Shelf · Track record in the Reference and across the board (T12, T18): the
+ * lines the spec's §7 adds, each from its constants; the halves rule stated
+ * once; the framing sentences not restated; "track record" naming this view's
+ * figures alone; and the two vocabularies of steadiness kept apart.
+ */
+const ROOT = path.resolve(__dirname, "../../..");
+const all = ABOUT_THE_DATA.flatMap((x) => [x.name, x.feeds, x.measures, ...(x.readings ?? []), x.cadence, ...x.limits, ...x.leavesOut]);
+const amazon = ABOUT_THE_DATA.find((x) => x.id === "amazon")!;
+
+describe("T18 — the Reference", () => {
+  it("names the view where the Amazon entry and Derived signals say what they feed", () => {
+    expect(amazon.feeds.startsWith("Shelf — Today, Movement, Track record and History;")).toBe(true);
+    expect(DERIVED_SIGNALS.feeds).toContain("Shelf · Track record;");
+  });
+
+  it("states the two readings, the limit and the two left-out lines, in the spec's words", () => {
+    expect(TRACK_RECORD_READINGS).toEqual([
+      "Track record: per list and market, the latest read set beside the 30 calendar days of reads ending on it (a day not read is a gap, never an absence; each lane names the reads its 30 days rest on). " +
+        "Presence is the share of those reads on which a listing held a slot in the top 100; top-10 days, the reads on which it ranked 1–10; median rank, over the reads it was present (the mean of the two middle ranks when their number is even). " +
+        `Rank points: each read gives a listing 101 − its rank, and 0 when absent; the track record orders listings by their average over the reads, then by presence, then by best rank, and "track record #n" is a listing's position in that order. ${RANK_POINTS_LINE} ` +
+        "Stayer: present on 80% or more of the reads; regular, 40% to under 80%; occasional, under 40%. " +
+        "Spiker: in the latest top 20 and either occasional or first held a slot within the list's last 7 reads (that test only where the list has at least 21 reads banked). " +
+        "Listings are counted as the Amazon entry defines them; an ASIN repeated on one read counts once, at its best rank.",
+      "Three measures of how steadily listings hold a slot, kept apart by name: stayer, regular and occasional (Track record) count the last 30 days of reads of one list, every listing alike; " +
+        "durable (≥ 75% and on the latest read) and transient (≤ 25%) count a company's credited listings, over History's 180-day window in History and over the last 30 days in Companies, where days credited to another owner are left out. " +
+        "A listing can be durable in History and not a stayer in the Track record.",
+    ]);
+    for (const r of TRACK_RECORD_READINGS) expect(DERIVED_SIGNALS.readings).toContain(r);
+    expect(TRACK_RECORD_LIMIT).toBe("In the track record, a listing that keeps its slot has held Amazon's rank against the others on that store, read once a day; the rank gives no amount.");
+    expect(DERIVED_SIGNALS.limits).toContain(TRACK_RECORD_LIMIT);
+    expect(TRACK_RECORD_LEAVES_OUT).toEqual([
+      "Track record: a lane (one market on one list) is not shown when its 30 days hold fewer than 14 reads, when its latest read is 3 or more days behind the board's newest read, or when its 30 days include a reshuffle or a gap across which more than 25% of the list changed (the reads cannot vouch for continuity, as in History and Companies); a list with no lane shown is not offered. " +
+        "Amazon Japan answers the collector with its automated-access check on most days, so Japan's lists are the ones most often left out.",
+      "Track record: a K-brand figure is shown for one half only where that half has at least 4 reads, and halves are set beside the figure for all 30 days only where the columns set side by side differ in mean untitled slots a read (in the top 10 for the share of top-10 slots, in the top 100 otherwise) by less than 2.5; otherwise that row shows the figure for all 30 days alone, which counts every read. " +
+        "A market's list split at other dates than the rest of the glance shows its halves in its own K-brand card only.",
+    ]);
+    for (const l of TRACK_RECORD_LEAVES_OUT) expect(DERIVED_SIGNALS.leavesOut).toContain(l);
+  });
+
+  it("builds every figure in those lines from its constant — no threshold written by hand", () => {
+    const src = fs.readFileSync(path.join(ROOT, "lib/kbeauty/aboutData.ts"), "utf8");
+    const block = src.slice(src.indexOf("export const TRACK_RECORD_READINGS"), src.indexOf("/**\n * Release 2's \"Derived signals\" entry"));
+    const literal = block.replace(/\$\{[^}]*\}/g, "{}");
+    expect(literal).not.toMatch(/\b(?:14|3|25|4|2\.5|80|40|7|21|30|75|180|101)\b/);
+    const rule = MARKET_WIDE_TURNOVER_RULE[1];
+    expect(src.slice(src.indexOf("The Track record does so"), src.indexOf("The Track record does so") + 200)).toContain("${TRACK_WINDOW_DAYS} days");
+    expect(rule).toContain("The Track record does so for its K-brand figures (in three parts across two turnovers), and every read still counts in its figure for all 30 days.");
+  });
+
+  it("states the halves rule once — inside MARKET_WIDE_TURNOVER_RULE — and restates no framing sentence", () => {
+    expect(all.filter((t) => t.includes("read in two halves"))).toEqual([MARKET_WIDE_TURNOVER_RULE[1]]);
+    expect(all.filter((t) => t.includes("The Track record does so"))).toEqual([MARKET_WIDE_TURNOVER_RULE[1]]);
+    expect(MARKET_WIDE_TURNOVER_RULE[1].split("market-wide").length - 1).toBe(0);
+    for (const added of [...TRACK_RECORD_READINGS, ...TRACK_RECORD_LEAVES_OUT, TRACK_RECORD_LIMIT])
+      for (const c of [FLOOR_REASONS, SLOT_CHANGE_CAVEAT, RANK_SHORT, LISTING_DEFINITION]) expect(added).not.toContain(c);
+    // RANK_POINTS_LINE: under the brand table, and once in the Reference.
+    expect(all.filter((t) => t.includes(RANK_POINTS_LINE))).toHaveLength(1);
+  });
+
+  it("points the slot definition and Today's snapshot line at the Track record, in its own figures", () => {
+    expect(SLOT_DEFINITION).toContain("how consistently a listing holds a slot over many reads (presence and top-10 days over the last 30 days of reads, in Shelf · Track record) is its track record");
+    expect(snapshotLine("07:00 KST")).toContain("is in Shelf · Track record.");
+    for (const s of [SLOT_DEFINITION, SNAPSHOT_RECORD_LINE, snapshotLine("07:00 KST")]) expect(s).not.toMatch(/\bplaces?\b/);
+  });
+});
+
+/* ── Across the board's source ────────────────────────────────────────── */
+
+const files = (dir: string, ext: RegExp): string[] =>
+  fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {
+    const rel = path.join(dir, e.name);
+    if (e.isDirectory()) return e.name === "__tests__" || e.name === "fixtures" ? [] : files(rel, ext);
+    return ext.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [rel] : [];
+  });
+/** A file's string literals, comments stripped first and `${…}` interpolations blanked. */
+function literals(rel: string): string[] {
+  const code = fs
+    .readFileSync(path.join(ROOT, rel), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
+    .split("\n")
+    .map((l) => l.replace(/(^|[^:"'`])\/\/.*$/, "$1"))
+    .join("\n");
+  return [...code.matchAll(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g)].map((m) => m[0].replace(/\$\{[^}]*\}/g, "{}"));
+}
+const SOURCES = [...files("lib/kbeauty", /\.ts$/), ...files("components/kbeauty", /\.tsx$/)];
+
+describe("T12 — one name per concept across the board", () => {
+  it("says \"track record\" only in the Track record's own copy and the lines that point to it", () => {
+    const where = SOURCES.filter((f) => literals(f).some((s) => /track[- ]record/i.test(s))).sort();
+    const allowed = [
+      "lib/kbeauty/aboutData.ts", // the Reference lines (§7)
+      "lib/kbeauty/amazonTerms.ts", // SLOT_DEFINITION, SNAPSHOT_RECORD_LINE, TRACK_RECORD_LIMIT, snapshotLine, SHELF_TRACK_RECORD
+      "lib/kbeauty/boardTabs.ts", // the view's label and title
+      "lib/kbeauty/routeState.ts", // its address
+      "lib/kbeauty/trackRecordText.ts", // the view's copy
+      "lib/kbeauty/useTrackRecord.ts", // its request's error message
+      "components/kbeauty/ShelfTrackRecord.tsx", // the view
+    ];
+    expect(where.length).toBeGreaterThan(4);
+    for (const f of where) expect(allowed, f).toContain(f);
+    const amazonLines = all.filter((t) => /track record/i.test(t));
+    for (const t of amazonLines)
+      expect(
+        [amazon.feeds, amazon.cadence, SLOT_DEFINITION, MARKET_WIDE_TURNOVER_RULE[1], DERIVED_SIGNALS.feeds, TRACK_RECORD_LIMIT, ...TRACK_RECORD_READINGS, ...TRACK_RECORD_LEAVES_OUT].includes(t),
+        t,
+      ).toBe(true);
+  });
+
+  it("keeps stayer, regular, occasional and presence out of History's and Companies' copy", () => {
+    const historyAndCompanies = [
+      "lib/kbeauty/historyText.ts",
+      "lib/kbeauty/signalsText.ts",
+      "lib/kbeauty/companiesView.ts",
+      "lib/kbeauty/companyShelf.ts",
+      "lib/kbeauty/shelfConcentration.ts",
+      "components/kbeauty/ShelfHistoryPanel.tsx",
+      "components/kbeauty/ShelfConcentration.tsx",
+      "components/kbeauty/CompanyShelf.tsx",
+      "components/kbeauty/CompaniesPanel.tsx",
+    ];
+    for (const f of historyAndCompanies) for (const s of literals(f)) expect(s, f).not.toMatch(/\b(?:stayers?|regulars?|occasional|presence)\b/i);
+  });
+});

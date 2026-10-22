@@ -250,7 +250,7 @@ function shelfTextCore(markets: ShelfMarketRead[]): ReadsAs | null {
   const lo = Math.min(...ks);
   const hi = Math.max(...ks);
   const at = (k: number) => andList(read.filter((m) => m.latest!.k === k).map((m) => m.label));
-  // A count is always a floor (≥), and one read is one day's snapshot; the track record is in Shelf · History.
+  // A count is always a floor (≥), and one read is one day's snapshot; the track record is in Shelf · Track record.
   let text =
     read.length === 1
       ? `K-brands held ${atLeast(lo)} of the Amazon Best Sellers Beauty top 100 in ${marketInProse(read[0].label)} on the latest read (one day's snapshot).`

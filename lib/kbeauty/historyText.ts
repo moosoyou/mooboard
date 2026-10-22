@@ -1,5 +1,6 @@
 import { andList } from "./companiesView";
 import { atLeast, floorSentence, SLOT_CHANGE_CAVEAT } from "./amazonTerms";
+import { SHELF_HISTORY_WINDOW_DAYS } from "./historyNodes";
 import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, type BackdropDay, type MarketCalendar, type MarketEvent, type MarketPresence, type OwnerHistory, type TurnoverLabel, type WindowComparison } from "./history";
 import { MARKET_LABEL, marketInProse } from "./marketplaces";
 import { SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
@@ -121,12 +122,13 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
     `${o.brands.join(", ")} held an attributed slot on ${presence} of ${observed} market-days read across ${plural(ms.length, "market")}: ` +
     `${titled}, ${durable} durable (${DURABLE_LABEL}), best rank #${best} (${bestWhere}).`;
 
-  // The agreed framing (amazonTerms): a rank is Amazon's relative ranking, read once a day; a read is a snapshot, many reads a track record — neither is sales.
-  // The track record by the card's own figures: its Present stat (days present) and its "top-10 listing-days", never "top-10 days".
+  // The agreed framing (amazonTerms): a rank is Amazon's relative ranking, recalculated about hourly from sales, recent ones weighted more
+  // (RANK_SHORT's clause), read once a day; a read is a snapshot — neither is sales. "Track record" names Shelf · Track record's figures
+  // alone: the card's own (its Present stat, days present, and its "top-10 listing-days", never "top-10 days") count reads over History's window.
   // The floor sentence names what the card prints with ≥ (slots, titled listings), then its day counts, floors too though bare (amazonTerms.floorSentence).
   const channel =
-    `Revenue, units or growth. A rank is Amazon's own relative ranking in one category on one marketplace (Amazon ${nodeLabel}), recalculated about hourly from sales and read here once a day at ${readTime}: ` +
-    `each read is a snapshot, and days present and top-10 listing-days are a track record, still not sales. ${OWNER_CARD_FLOORS} ` +
+    `Revenue, units or growth. A rank is Amazon's own relative ranking in one category on one marketplace (Amazon ${nodeLabel}), recalculated about hourly from sales, recent ones weighted more, and read here once a day at ${readTime}: ` +
+    `each read is a snapshot, and days present and top-10 listing-days count reads over History's ${SHELF_HISTORY_WINDOW_DAYS}-day window, still not sales. ${OWNER_CARD_FLOORS} ` +
     // Point 2: the Watch line reads a change in slots (the 7 vs 7), so the card says what one can come from.
     SLOT_CHANGE_CAVEAT;
   // `via` is named wherever a ticker or a filing belongs to an ANCESTOR rather

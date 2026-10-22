@@ -11,8 +11,8 @@
  *     not units, revenue or market share.
  *  2. A change in K-brand slots can come from K listings gaining or from other
  *     listings slowing; it does not show that K-brands sold more.
- *  3. One read is a snapshot; consistency over many reads is the track record.
- *     Neither is sales.
+ *  3. One read is a snapshot; consistency over many reads is the track record
+ *     (Shelf · Track record: the last 30 days of reads). Neither is sales.
  *  4. A window that holds a market-wide turnover is read in two halves
  *     (aboutData.MARKET_WIDE_TURNOVER_RULE).
  *  5. K-brand counts are floors, marked ≥, for three reasons; "K-brand" is a
@@ -38,14 +38,15 @@
  */
 export const SHELF_TODAY = "Shelf\u00a0·\u00a0Today";
 export const SHELF_HISTORY = "Shelf\u00a0·\u00a0History";
+export const SHELF_TRACK_RECORD = "Shelf\u00a0·\u00a0Track record";
 
 /** Point 1, for the Reference: the rank and how the board reads it. */
 export const RANK_DEFINITION =
   "A rank is Amazon's own relative ranking of a listing within one category on one marketplace, recalculated about hourly from its sales, with recent sales weighted more; Amazon publishes no formula. Because each list is read once a day (Cadence and lag, above), a listing can enter and leave the top 100 between reads.";
 
-/** Points 1–3, for the Reference: what a slot is, snapshot against track record, and what a change in slots can come from. */
+/** Points 1–3, for the Reference: what a slot is, snapshot against track record (the view that reads it, Shelf · Track record), and what a change in slots can come from. */
 export const SLOT_DEFINITION =
-  "A slot is a listing, not units, revenue or market share. One read is a snapshot; how consistently a listing holds a place over many reads (days present, top-10 days) is its track record. Neither is sales, and a change in K-brand slots can come from K listings gaining or from other listings slowing: it does not show that K-brands sold more.";
+  `A slot is a listing, not units, revenue or market share. One read is a snapshot; how consistently a listing holds a slot over many reads (presence and top-10 days over the last 30 days of reads, in ${SHELF_TRACK_RECORD}) is its track record. Neither is sales, and a change in K-brand slots can come from K listings gaining or from other listings slowing: it does not show that K-brands sold more.`;
 
 /** Point 1 in one sentence, for a limit line (the Overview's Shelf tile) and the lede of Shelf · Track record: recent sales weighted more, as `RANK_DEFINITION` says it. */
 export const RANK_SHORT =
@@ -63,6 +64,12 @@ export const MOVE_CAVEAT =
  */
 export const SNAPSHOT_RECORD_LINE =
   "The snapshot is the latest read; the track record is the last 30 days of reads — how often each listing held a slot in the top 100, and how high. Both are readings of rank; neither is sales.";
+
+/**
+ * Point 3's limit for the track record, for the Reference (Derived signals) and the comparison page: what keeping a slot
+ * says, and that it gives no amount.
+ */
+export const TRACK_RECORD_LIMIT = "In the track record, a listing that keeps its slot has held Amazon's rank against the others on that store, read once a day; the rank gives no amount.";
 
 /** What a share of rank points is not (Shelf · Track record's brand table, and the Reference). */
 export const RANK_POINTS_LINE = "Rank points summarise ranks; a share of them is not a share of units, revenue or the market.";
@@ -123,11 +130,11 @@ export const RATINGS_TITLE = "Amazon's star rating and global ratings count for 
 
 /**
  * Point 3, for a view of one read (Shelf · Today, the Overview's Shelf tile): `time` is the read time, "07:00 KST".
- * It names the track record by History's own figures: History prints days present and top-10 LISTING-days (a sum over
- * listings, which can exceed the days read), never "top-10 days".
+ * It points at the view that sets a read beside its track record, Shelf · Track record, by that view's own figures
+ * (presence and top-10 days over the last 30 days of reads).
  */
 export function snapshotLine(time: string): string {
-  return `One read a day at ${time}: a snapshot of a ranking Amazon recalculates about hourly. The track record (days present, top-10 listing-days) is in Shelf · History.`;
+  return `One read a day at ${time}: a snapshot of a ranking Amazon recalculates about hourly. The track record (presence and top-10 days over the last 30 days of reads) is in Shelf · Track record.`;
 }
 
 /**

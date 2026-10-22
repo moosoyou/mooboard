@@ -491,15 +491,20 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
     expect(r.cannot).not.toMatch(/days read are floors|days read (is|are) a floor/);
   });
 
-  it("names the card's own figures as the track record: days present and top-10 listing-days, never \"top-10 days\"", () => {
+  it("names the card's own figures by History's window, never \"top-10 days\", and leaves \"track record\" to Shelf · Track record", () => {
     const r = ownerRead(owner({ expression: "direct", ticker: "001040.KS", viaName: "CJ Corp" }), "Beauty · Top 100");
-    // The card's stat prints "243 top-10 listing-days" (a sum over listings, which can exceed the days read): its Cannot say names that figure.
-    expect(r.cannot).toContain("each read is a snapshot, and days present and top-10 listing-days are a track record, still not sales.");
+    // The card's stat prints "243 top-10 listing-days" (a sum over listings, which can exceed the days read): its Cannot say names that figure,
+    // and the window it counts over; "track record" names the Track record's figures alone (presence and top-10 days over 30 days of reads).
+    expect(r.cannot).toContain("each read is a snapshot, and days present and top-10 listing-days count reads over History's 180-day window, still not sales.");
+    expect(r.cannot).toContain("recalculated about hourly from sales, recent ones weighted more, and read here once a day at 07:00 KST");
+    expect(r.cannot).not.toMatch(/track record/i);
     expect(r.cannot).not.toMatch(/top-10 days/);
     expect(read("components/kbeauty/ShelfHistoryPanel.tsx")).toContain("${mk.top10Days} top-10 listing-days");
-    // Shelf · Today points at History for the figures History prints, by the same names.
-    expect(snapshotLine("07:20 KST")).toBe("One read a day at 07:20 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (days present, top-10 listing-days) is in Shelf · History.");
-    expect(snapshotLine("07:00 KST")).not.toMatch(/top-10 days/);
+    // Shelf · Today points at the Track record for the figures it prints, by the same names.
+    expect(snapshotLine("07:20 KST")).toBe("One read a day at 07:20 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (presence and top-10 days over the last 30 days of reads) is in Shelf · Track record.");
+    // The Track record's own figures are per listing — top-10 days, never summed into listing-days — so the line names them so.
+    expect(snapshotLine("07:00 KST")).toMatch(/presence and top-10 days over the last 30 days of reads/);
+    expect(snapshotLine("07:00 KST")).not.toMatch(/listing-days|Shelf · History/);
   });
 
   it("names the ancestor a consolidating ticker belongs to", () => {
