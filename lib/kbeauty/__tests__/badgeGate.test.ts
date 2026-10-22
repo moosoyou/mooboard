@@ -8,6 +8,7 @@ import {
   HEALTH_READS,
   haltEvent,
   haltEvents,
+  haltReading,
   ownRecord,
   pilotDays,
   pilotWeek,
@@ -193,12 +194,65 @@ describe("B6 — gate 7, halted until reviewed", () => {
   it("h3 — a past pilot day whose next-morning 07:00 US rows are missing halts, once 09:00 KST that morning has passed", () => {
     const missing = gate({ now: NEXT_WED, ...last, mornings: morning("2026-11-05").slice(0, 1) });
     expect(missing).toMatchObject({ run: false, gate: 7 });
-    expect((missing as { reason: string }).reason).toContain("the 07:00 KST US beauty/face rows of 2026-11-05 are missing");
+    expect((missing as { reason: string }).reason).toContain("the 07:00 KST US beauty/face rows of 2026-11-05 were missing at 09:00 KST");
     // Before 09:00 KST that morning (08:00 KST), the morning is not read yet: no event.
     const early = haltEvents({ ...last, mornings: [], own: { marketplace: "US", run_date: "2026-11-05" }, today: "2026-11-05" }, new Date("2026-11-04T23:00:00Z"));
     expect(early).toEqual([]);
     const after = haltEvents({ ...last, mornings: [], own: { marketplace: "US", run_date: "2026-11-05" }, today: "2026-11-05" }, new Date("2026-11-05T00:00:01Z"));
     expect(after.map((e) => [e.kind, e.at])).toEqual([["h3", "2026-11-05T00:00:00.000Z"]]);
+  });
+
+  it("h3 is fixed at 09:00 KST: rows a later rerun of the collector writes (12:00 KST) do not lift it, nor the ramp's freeze — only a switch change after 09:00 KST does", () => {
+    // US pilot day Wed 4 Nov (W45); no 07:00 rows on 5 Nov by 09:00 KST; a manual rerun banks both lists at 12:00 KST.
+    const late = morning("2026-11-05").map((r) => ({ ...r, captured_at: "2026-11-05T03:00:00Z" }));
+    const switchedAt = "2026-11-03T00:00:00Z";
+    const v = gate({ now: NEXT_WED, ...last, mornings: late, switchedAt });
+    expect(v).toMatchObject({ run: false, gate: 7 });
+    expect((v as { reason: string }).reason).toBe(
+      "halted: the 07:00 KST US beauty and beauty/face rows of 2026-11-05 were missing at 09:00 KST (the morning after the pilot day of 2026-11-04; the beauty and beauty/face rows came only after 09:00 KST, which does not lift the halt) on 2026-11-05; review, then switch on again",
+    );
+    // The same as with no rows at all: the event stays where it was, at 09:00 KST.
+    const own = { marketplace: "US", run_date: "2026-11-11" };
+    const withLate = haltEvents({ ...last, mornings: late, own, today: "2026-11-11" }, new Date(NEXT_WED));
+    const without = haltEvents({ ...last, mornings: [], own, today: "2026-11-11" }, new Date(NEXT_WED));
+    expect(withLate.map((e) => [e.kind, e.at, e.pilotDay])).toEqual([["h3", "2026-11-05T00:00:00.000Z", "2026-11-04"]]);
+    expect(without.map((e) => [e.kind, e.at])).toEqual(withLate.map((e) => [e.kind, e.at]));
+    // The ramp stays frozen at week 1's cap: W46 is pilot week 2, its cap 5, not 10 — late rows or none.
+    const k46 = pilotWeek(last.attempts, "2026-W46");
+    expect(k46).toBe(2);
+    expect(weekCap(k46, last.attempts, withLate)).toBe(5);
+    expect(weekCap(k46, last.attempts, without)).toBe(5);
+    // A switch change before 09:00 KST (08:59) does not lift it; one after it does (and the cap stays 5).
+    expect(gate({ now: NEXT_WED, ...last, mornings: late, switchedAt: "2026-11-04T23:59:00Z" })).toMatchObject({ run: false, gate: 7 });
+    expect(gate({ now: NEXT_WED, ...last, mornings: late, switchedAt: "2026-11-05T03:30:00Z" })).toMatchObject({ run: true, pilotWeek: 2, cap: 5 });
+    // A row captured at 09:00 KST exactly counts; one whose time cannot be read counts as missing (never fails open).
+    const atNine = morning("2026-11-05").map((r) => ({ ...r, captured_at: "2026-11-05T00:00:00Z" }));
+    expect(gate({ now: NEXT_WED, ...last, mornings: atNine, switchedAt })).toMatchObject({ run: true, pilotWeek: 2, cap: 10 });
+    const unreadable = morning("2026-11-05").map((r, i) => (i === 1 ? { ...r, captured_at: "garbage" } : r));
+    expect(gate({ now: NEXT_WED, ...last, mornings: unreadable, switchedAt })).toMatchObject({ run: false, gate: 7, reason: expect.stringContaining("the 07:00 KST US beauty/face rows of 2026-11-05 were missing at 09:00 KST") });
+  });
+
+  it("haltReading names a halt waiting for the next switch-on while the switch is off (gate 6 stands down before gate 7 reads it)", () => {
+    const off = scenario({ now: NEXT_WED, ...last, mornings: [], enabled: false });
+    expect(badgeGate(off)).toMatchObject({ run: false, gate: 6, reason: "switched off" });
+    const rows = { market: "US", today: "2026-11-11", now: new Date(NEXT_WED), attempts: last.attempts, runs: (off.runs as { value: RunRow[] }).value, obs: last.obs, mornings: [] };
+    const h = haltReading(rows, "2026-10-30T03:00:00Z");
+    expect(h.halted).toMatchObject({ kind: "h3", at: "2026-11-05T00:00:00.000Z", pilotDay: "2026-11-04" });
+    expect(h.events).toHaveLength(1);
+    expect(h.running).toEqual([]);
+    // Any change of the switch after the event lifts it — which is why the owner reads it before switching on.
+    expect(haltReading(rows, "2026-11-06T00:00:00Z").halted).toBeNull();
+  });
+
+  it("Japan's Saturday after a US pilot Wednesday whose next-morning rows came late stays halted — it is not lifted by the late rows", () => {
+    // JP's Wednesday 4 Nov stood down before any request (Amazon refused JP that day); the US rows of 5 Nov came at 12:00 KST.
+    const late = morning("2026-11-05").map((r) => ({ ...r, captured_at: "2026-11-05T03:00:00Z" }));
+    const jpWed = [run("JP", "2026-11-04", "start", null, null, "2026-11-04T10:30:00Z"), { ...run("JP", "2026-11-04", "end", "stood_down", null, "2026-11-04T10:30:05Z"), reason: "Amazon refused JP today (bot check)" }];
+    const sat = { market: "JP" as const, now: "2026-11-07T10:30:05Z", ...last, runs: [...last.runs, ...jpWed], switchedAt: "2026-11-03T00:00:00Z" };
+    expect(gate({ ...sat, mornings: [] })).toMatchObject({ run: false, gate: 7, reason: expect.stringContaining("rows of 2026-11-05 were missing at 09:00 KST") });
+    expect(gate({ ...sat, mornings: late })).toMatchObject({ run: false, gate: 7, reason: expect.stringContaining("rows of 2026-11-05 were missing at 09:00 KST") });
+    // Once on time, the same Saturday runs.
+    expect(gate({ ...sat, mornings: morning("2026-11-05") })).toMatchObject({ run: true, pilotWeek: 1, cap: 5 });
   });
 
   it("an event dated after now is ignored (an h1 row stamped in the future, an h3 morning not yet reached)", () => {

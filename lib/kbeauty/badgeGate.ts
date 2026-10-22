@@ -165,6 +165,10 @@ export interface HaltEvent {
   text: string;
   /** h2 only: the slot it happened in (its ISO week is a week with a stop: gate 9). */
   slot?: SlotRef;
+  /** h2 only: which of its five kinds (see `haltEvents`), so the report can name each item's own event. */
+  part?: "i" | "ii" | "iii" | "iv" | "v";
+  /** h2 (ii) and (iv): the request's sequence number in its run. */
+  seq?: number;
   /** h1 and h3: the pilot day whose next morning it read. */
   pilotDay?: string;
 }
@@ -215,19 +219,26 @@ const key = (...xs: (string | number)[]) => xs.join("|");
  *      lost an evidence page (`evidence_missing` > 0: a failed write, which
  *      stops its run), at its written_at.
  *  h3  a pilot day whose next-morning 07:00 US rows (Beauty, Facial skin
- *      care) are not in kb_run once 09:00 KST that morning has passed; at
- *      09:00 KST that morning.
+ *      care) were not in kb_run by 09:00 KST that morning, read once 09:00 KST
+ *      has passed; at 09:00 KST that morning. Fixed then (review round 5): a
+ *      row counts only if it was captured by 09:00 KST, so a later rerun of the
+ *      collector (a manual run to fill the morning) writes rows for that date
+ *      but never lifts the halt, nor the ramp's freeze — only the switch does,
+ *      as for h1 and h2. A row whose time cannot be read counts as missing.
  */
 export function haltEvents(input: HaltInputs, now: Date): HaltEvent[] {
   const t = now.getTime();
   const out: HaltEvent[] = [];
-  const push = (kind: HaltEvent["kind"], at: string, text: string, slot?: SlotRef, pilotDay?: string) => {
+  const push = (kind: HaltEvent["kind"], at: string, text: string, more: { slot?: SlotRef; part?: HaltEvent["part"]; seq?: number; pilotDay?: string } = {}) => {
     const read = ms(at);
     const m = Number.isFinite(read) ? read : t;
     if (m > t) return;
+    const { slot, part, seq, pilotDay } = more;
     out.push({
       kind, at: new Date(m).toISOString(), date: seoulDate(m), text: Number.isFinite(read) ? text : `${text} (its time could not be read)`,
       ...(slot ? { slot: { marketplace: slot.marketplace, run_date: slot.run_date } } : {}),
+      ...(part ? { part } : {}),
+      ...(seq != null ? { seq } : {}),
       ...(pilotDay ? { pilotDay } : {}),
     });
   };
@@ -246,29 +257,42 @@ export function haltEvents(input: HaltInputs, now: Date): HaltEvent[] {
     const rows = input.mornings.filter((r) => r.capture_date === morning && r.marketplace === "US");
     for (const r of rows) {
       const kind = refusalOf(r.error);
-      if (kind) push("h1", r.captured_at, `Amazon refused the US ${r.node} list (${kind}) the morning after the pilot day of ${day}`, undefined, day);
+      if (kind) push("h1", r.captured_at, `Amazon refused the US ${r.node} list (${kind}) the morning after the pilot day of ${day}`, { pilotDay: day });
     }
+    // h3 is fixed at 09:00 KST: only a row captured by then counts (an unreadable time counts as missing).
     const nineKst = `${morning}T00:00:00.000Z`;
-    if (ms(nineKst) <= t) {
-      const missing = TODAY_LISTS.filter((n) => !rows.some((r) => r.node === n));
-      if (missing.length) push("h3", nineKst, `the 07:00 KST US ${missing.join(" and ")} rows of ${morning} are missing (the morning after the pilot day of ${day})`, undefined, day);
+    const due = ms(nineKst);
+    if (due <= t) {
+      const byNine = (r: MorningRun) => {
+        const c = ms(r.captured_at);
+        return Number.isFinite(c) && c <= due;
+      };
+      const missing = TODAY_LISTS.filter((n) => !rows.some((r) => r.node === n && byNine(r)));
+      const late = missing.filter((n) => rows.some((r) => r.node === n));
+      if (missing.length)
+        push(
+          "h3",
+          nineKst,
+          `the 07:00 KST US ${missing.join(" and ")} rows of ${morning} were missing at 09:00 KST (the morning after the pilot day of ${day}${late.length ? `; the ${late.join(" and ")} row${late.length === 1 ? "" : "s"} came only after 09:00 KST, which does not lift the halt` : ""})`,
+          { pilotDay: day },
+        );
     }
   }
 
   // h2 (i) — a stopped run.
-  for (const r of input.runs) if (r.phase === "end" && r.status === "stopped") push("h2", r.written_at, `the ${r.marketplace} run of ${r.run_date} stopped (${r.stop_state ?? "no stop state"})`, r);
+  for (const r of input.runs) if (r.phase === "end" && r.status === "stopped") push("h2", r.written_at, `the ${r.marketplace} run of ${r.run_date} stopped (${r.stop_state ?? "no stop state"})`, { slot: r, part: "i" });
   // h2 (v) — a run that lost an evidence page (the upload failed).
   for (const r of input.runs)
-    if (r.phase === "end" && (r.evidence_missing ?? 0) > 0) push("h2", r.written_at, `the ${r.marketplace} run of ${r.run_date} could not store ${r.evidence_missing} evidence page${r.evidence_missing === 1 ? "" : "s"}`, r);
+    if (r.phase === "end" && (r.evidence_missing ?? 0) > 0) push("h2", r.written_at, `the ${r.marketplace} run of ${r.run_date} could not store ${r.evidence_missing} evidence page${r.evidence_missing === 1 ? "" : "s"}`, { slot: r, part: "v" });
   // h2 (ii) — an answer that was not a product page.
-  for (const o of input.obs) if (!continuesRun(o.page_state as PageState)) push("h2", o.requested_at, `${o.page_state} on ${o.marketplace} request ${o.seq} (${o.asin}) of ${o.run_date}`, o);
+  for (const o of input.obs) if (!continuesRun(o.page_state as PageState)) push("h2", o.requested_at, `${o.page_state} on ${o.marketplace} request ${o.seq} (${o.asin}) of ${o.run_date}`, { slot: o, part: "ii", seq: o.seq });
   // h2 (iii) — a slot that started and never ended.
   const ended = new Set(input.runs.filter((r) => r.phase === "end").map((r) => key(r.marketplace, r.run_date)));
   for (const r of input.runs) {
     if (r.phase !== "start" || ended.has(key(r.marketplace, r.run_date)) || isOwn(r)) continue;
     // A start time that cannot be read counts as unfinished (dated now by `push`).
     const w = ms(r.written_at);
-    if (!Number.isFinite(w) || w + UNFINISHED_AFTER_MS < t) push("h2", unfinishedAt(r.written_at), `the ${r.marketplace} slot of ${r.run_date} started and never finished`, r);
+    if (!Number.isFinite(w) || w + UNFINISHED_AFTER_MS < t) push("h2", unfinishedAt(r.written_at), `the ${r.marketplace} slot of ${r.run_date} started and never finished`, { slot: r, part: "iii" });
   }
   // h2 (iv) — a request allowed and never recorded; or an attempt row its run never requested (still an event: its run stopped).
   const seen = new Set(input.obs.map((o) => key(o.marketplace, o.run_date, o.seq)));
@@ -278,7 +302,7 @@ export function haltEvents(input: HaltInputs, now: Date): HaltEvent[] {
     const text = unrequested.has(key(a.marketplace, a.run_date, a.seq))
       ? `${a.marketplace} attempt ${a.seq} (${a.asin}) of ${a.run_date}: its row was written but never confirmed to the app, which made no request`
       : `${a.marketplace} request ${a.seq} (${a.asin}) of ${a.run_date} has no recorded answer`;
-    push("h2", unfinishedAt(a.attempted_at), text, a);
+    push("h2", unfinishedAt(a.attempted_at), text, { slot: a, part: "iv", seq: a.seq });
   }
   return out.sort((a, b) => ms(a.at) - ms(b.at) || a.text.localeCompare(b.text));
 }
@@ -467,6 +491,43 @@ export type GateVerdict =
   | { run: true; pilotWeek: number; cap: number; reading: GateReading }
   | { run: false; gate: number; reason: string; reading: GateReading; pilotWeek?: number; cap?: number };
 
+/** Gate 7's reading of the halt: every event, the newest one the switch's last change has not lifted, and the other slots still running. */
+export interface HaltReading {
+  events: HaltEvent[];
+  halted: HaltEvent | null;
+  running: RunRow[];
+}
+
+/**
+ * Gate 7's reading, from the rows the gate has read (`market` and `today` are
+ * this slot's; its own claim never counts against it). Another slot still
+ * running (its start row has no end row yet, and is under 360 s old — older,
+ * it is a halt: h2 iii) is read first, so its request in flight (an attempt
+ * not yet answered) is not taken for a halt. The gate calls it after the
+ * switch; the read-only gate check calls it with the switch off too, so a
+ * halt waiting for the next switch-on is named (review round 5).
+ */
+export function haltReading(
+  rows: { market: string; today: string; now: Date; attempts: readonly AttemptRow[]; runs: readonly RunRow[]; obs: readonly ObsState[]; mornings: readonly MorningRun[] },
+  switchedAt: string,
+): HaltReading {
+  const own: SlotRef = { marketplace: rows.market, run_date: rows.today };
+  const running = slotsInProgress(rows.runs, rows.now, own);
+  const events = haltEvents(
+    {
+      attempts: rows.attempts,
+      runs: rows.runs,
+      obs: rows.obs,
+      mornings: rows.mornings,
+      own,
+      inProgress: running.map((r) => ({ marketplace: r.marketplace, run_date: r.run_date })),
+      today: rows.today,
+    },
+    rows.now,
+  );
+  return { events, halted: unresumed(events, switchedAt), running };
+}
+
 /**
  * Gates 6–12, in order; the first that fails is the verdict. A read a gate
  * needs that failed stands the market down at that gate: "could not read …".
@@ -489,25 +550,14 @@ export function badgeGate(input: GateInputs): GateVerdict {
     if (!r.ok) return no(7, `could not read ${what}: ${r.error}`);
   const attempts = (input.attempts as { value: AttemptRow[] }).value;
   const runs = (input.runs as { value: RunRow[] }).value;
-  const own: SlotRef = { marketplace: market, run_date: today };
-  // Another slot still running (its start row has no end row yet, and is under
-  // 360 s old — older, it is a halt: h2 iii). Read first, so its request in
-  // flight (an attempt not yet answered) is not taken for a halt; it stands the
-  // market down just after the halt check — never overlap it: a stop it meets
-  // after this gate is read could not otherwise reach this run.
-  const running = slotsInProgress(runs, now, own);
-  const halt: HaltInputs = {
-    attempts,
-    runs,
-    obs: (input.obs as { value: ObsState[] }).value,
-    mornings: (input.mornings as { value: MorningRun[] }).value,
-    own,
-    inProgress: running.map((r) => ({ marketplace: r.marketplace, run_date: r.run_date })),
-    today,
-  };
-  const events = haltEvents(halt, now);
+  // A slot still running stands the market down just after the halt check —
+  // never overlap it: a stop it meets after this gate is read could not
+  // otherwise reach this run.
+  const { events, halted, running } = haltReading(
+    { market, today, now, attempts, runs, obs: (input.obs as { value: ObsState[] }).value, mornings: (input.mornings as { value: MorningRun[] }).value },
+    input.control.value.updated_at,
+  );
   reading.haltEvents = events.length;
-  const halted = unresumed(events, input.control.value.updated_at);
   reading.halt = halted;
   if (halted) return no(7, `halted: ${halted.text} on ${halted.date}; review, then switch on again`);
   if (running[0]) return no(7, `another slot is still running (the ${running[0].marketplace} slot of ${running[0].run_date}, started ${running[0].written_at})`);

@@ -618,6 +618,29 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     expect(f.map((r) => [r.seq, r.status, r.stop_state, r.requested])).toEqual([[2, "stopped", "attempt_refused", 1]]);
   });
 
+  it("a claim whose answer was lost: the stood-down end row the route then writes is accepted with or without its start row, and closes the slot — no halt, no stopped week", async () => {
+    const { db: d } = await load();
+    await clock(d, "2026-10-30 00:00:00+00");
+    await switchOn(d);
+    const reason = "the claim could not be confirmed (its start row may exist); nothing was asked";
+    // US: the start row reached the table (the answer was lost), then the end row. JP: only the end row (the claim never arrived).
+    await clock(d, "2026-11-04 10:00:01+00");
+    accepted(await insert(d, T.run, { ...startRow(key("US", "2026-11-04"), "iad1") }), "US start, its answer lost");
+    accepted(await insert(d, T.run, { ...endRow(key("US", "2026-11-04"), "iad1", { status: "stood_down", reason }) }), "US end row after a lost claim");
+    await clock(d, "2026-11-04 10:30:01+00");
+    accepted(await insert(d, T.run, { ...endRow(key("JP", "2026-11-04"), "iad1", { status: "stood_down", reason }) }), "JP end row with no start row");
+    // A second invocation of the JP slot that day: its claim is accepted (the app then finds the end row and asks nothing).
+    accepted(await insert(d, T.run, { ...startRow(key("JP", "2026-11-04"), "iad1") }), "JP start after its end row");
+    // Seven minutes on, neither slot is unfinished: the database's halt and week rules let Saturday's attempts through.
+    await d.exec("create function public.now() returns timestamptz language sql stable as $$ select timestamptz '2026-11-04 10:45:00+00' $$; set search_path = public, pg_catalog;");
+    expect((await d.query(headerQuery("c2"))).rows).toEqual([]);
+    await d.exec("drop function public.now(); set search_path = pg_catalog, public;");
+    await clock(d, "2026-11-07 10:05:00+00");
+    accepted(await insert(d, T.attempt, { ...attemptRow(key("US", "2026-11-07"), 1, "B0CLAIMUS1") }), "US Saturday, attempt 1");
+    await clock(d, "2026-11-07 10:05:30+00");
+    accepted(await insert(d, T.attempt, { ...attemptRow(key("JP", "2026-11-07"), 1, "B0CLAIMJP1") }), "JP Saturday, attempt 1");
+  });
+
   it("the header's queries (c), (c2) and (f) run, and say what their notes say: (c) today's unfinished slot, (c2) one more than 6 minutes old", async () => {
     const { db: d } = await load();
     await switchOn(d);

@@ -212,23 +212,40 @@ export interface ReportFacts {
   halts: ReportHalt[];
   /** The same events, one line per cause (a stop is often two or three events: its answer, its end row, a lost page). */
   haltGroups: HaltGroup[];
+  /**
+   * The halt events newer than the switch's last change as read for this
+   * report (all of them when its time cannot be read): the next switch-on, or
+   * any change of the switch, lifts every one of them, reviewed or not.
+   */
+  pendingHalts: ReportHalt[];
   switchStamps: SwitchStamp[];
   stops: RunRecord[];
-  /** Started and never ended, older than 360 s: each halts the pilot. */
+  /** Started and never ended, older than 360 s: each halted the pilot until the switch was next changed after it. */
   unfinished: RunRecord[];
   /** Slots still running when the report was made (start row under 360 s old, no end row): not a halt yet. */
   inProgress: { marketplace: string; run_date: string; written_at: string; attempts: number; answered: number }[];
-  /** Attempts with no observation, outside a slot still in progress, that may have been requested: each halts the pilot. */
+  /** Attempts with no observation, outside a slot still in progress, that may have been requested: each halted the pilot until the switch was next changed after it. */
   attemptsWithoutObs: AttemptRow[];
   /**
    * Attempt rows written but never requested (`unrequestedAttempts`): the app
    * could not confirm the insert and made no request; its run ended stopped /
-   * attempt_refused, which halts the pilot. Not counted as requests.
+   * attempt_refused, which halts the pilot. Not counted as requests — but the
+   * row still counts toward the pilot's 4 weeks and the ramp (the app and the
+   * database count ISO weeks holding any attempt row).
    */
   attemptsNotRequested: AttemptRow[];
-  /** Runs that ended "partial": the 180 s time budget ran out (slow answers). Not a stop; listed for the owner's review. */
-  partial: { marketplace: string; run_date: string; selected: number; requested: number; first: string | null; last: string | null }[];
-  /** `requested`: attempt rows, less those never requested (a slot with no end row counts every attempt: it may have been). */
+  /**
+   * Runs that ended "partial": the 180 s time budget, counted from the slot's
+   * start (the gates' and the selection's reads included), ran out. Not a stop
+   * and not a halt, and it does not hold the ramp; listed with when the slot
+   * started (its start row) and its first and last requests.
+   */
+  partial: { marketplace: string; run_date: string; selected: number; requested: number; started: string | null; first: string | null; last: string | null }[];
+  /**
+   * `requested`: attempt rows, less those never requested (a slot with no end
+   * row counts every attempt: it may have been); `weeks`: ISO weeks with a
+   * request, on the same count.
+   */
   reach: Record<string, { runDays: number; weeks: number; requested: number; stops: Record<string, number> }>;
   /**
    * `pages`: product pages, another variation's included (`otherAsin` of
@@ -243,7 +260,15 @@ export interface ReportFacts {
   unseenBuckets: { market: string; asin: string; date: string; floor: number; text: string | null }[];
   /** Per run (one market each): track record #1–5 against #16–20, each cell a floor with its matched text. */
   separation: { market: string; date: string; label: string | null; reads: number | null; top: (string | null)[]; bottom: (string | null)[] }[];
-  mornings: { day: string; market: string; asked: number; banked: number; refused: number; before: { days: number; asked: number; banked: number; refusedDays: number } }[];
+  /**
+   * Per pilot day and market, the kb_run rows of the next morning against the
+   * 7 days before: `read` counts the lists the collector asked Amazon for (a
+   * "skipped:" row, written by the 07:20 pause guard without asking, is
+   * counted apart as `skipped`); `late` names the lists of the next morning
+   * whose first row was captured after 09:00 KST (a rerun of the collector):
+   * an h3 halt is fixed at 09:00 KST, so such a row does not lift it.
+   */
+  mornings: { day: string; market: string; read: number; skipped: number; banked: number; refused: number; late: string[]; before: { days: number; read: number; banked: number; refusedDays: number } }[];
 }
 
 const ok = (s: string) => continuesRun(s as PageState);
@@ -298,6 +323,9 @@ export function reportFacts(input: ReportInput): ReportFacts {
     const on = after.find((x) => x.enabled);
     return { ...e, resumed: on != null, resumedAt: on?.at ?? null, offSince: !on && after.length ? after.at(-1)!.at : null };
   });
+  // Newer than the switch's last change as read now: the next change of the switch lifts each one (an unreadable switch: all).
+  const switchedAt = input.control ? Date.parse(input.control.updated_at) : NaN;
+  const pendingHalts = halts.filter((h) => !Number.isFinite(switchedAt) || Date.parse(h.at) > switchedAt);
   const stops = ends.filter((r) => r.status === "stopped");
   const unfinished = input.runs.filter((r) => r.phase === "start" && !endKey.has(slotKey(r)) && !runningKey.has(slotKey(r)));
   const unrequested = unrequestedAttempts(input.attempts, input.runs, input.obs);
@@ -308,31 +336,42 @@ export function reportFacts(input: ReportInput): ReportFacts {
     .filter((r) => r.status === "partial")
     .map((r) => {
       const times = input.obs.filter((o) => o.marketplace === r.marketplace && o.run_date === r.run_date).map((o) => o.requested_at).sort();
-      return { marketplace: r.marketplace, run_date: r.run_date, selected: r.selected, requested: r.requested, first: times[0] ?? null, last: times.at(-1) ?? null };
+      const start = input.runs.find((x) => x.phase === "start" && x.marketplace === r.marketplace && x.run_date === r.run_date);
+      return { marketplace: r.marketplace, run_date: r.run_date, selected: r.selected, requested: r.requested, started: start?.written_at ?? null, first: times[0] ?? null, last: times.at(-1) ?? null };
     });
 
   // The mornings after each pilot day, against the 7 days before it (US and Japan).
   const pilotDays = [...new Set(input.attempts.map((a) => a.run_date))].sort();
+  /** A "skipped:" row is the 07:20 pause guard's: written without asking Amazon. */
+  const skippedRow = (r: MorningRun) => /^skipped:/.test(r.error ?? "");
   const dayRead = (market: string, d: string) => {
-    const rows = input.kbRuns.filter((r) => r.marketplace === market && r.capture_date === d);
+    const all = input.kbRuns.filter((r) => r.marketplace === market && r.capture_date === d);
+    const rows = all.filter((r) => !skippedRow(r));
     const nodes = [...new Set(rows.map((r) => r.node))];
+    const nine = Date.parse(`${d}T00:00:00.000Z`);
     return {
-      asked: nodes.length,
+      read: nodes.length,
+      skipped: new Set(all.filter(skippedRow).map((r) => r.node)).size,
       banked: nodes.filter((n) => rows.some((r) => r.node === n && r.status === "ok")).length,
       refused: rows.filter((r) => refusalOf(r.error)).length,
+      // A list whose first row came after 09:00 KST (or whose times cannot be read): a rerun of the collector.
+      late: nodes.filter((n) => {
+        const first = Math.min(...rows.filter((r) => r.node === n).map((r) => Date.parse(r.captured_at)).map((t) => (Number.isFinite(t) ? t : Infinity)));
+        return first > nine;
+      }),
     };
   };
   const mornings = pilotDays.flatMap((day) =>
     ["US", "JP"].map((market) => {
       const m = dayRead(market, plus(day, 1));
-      const before = Array.from({ length: 7 }, (_, i) => dayRead(market, plus(day, -7 + i))).filter((x) => x.asked > 0);
+      const before = Array.from({ length: 7 }, (_, i) => dayRead(market, plus(day, -7 + i))).filter((x) => x.read > 0);
       return {
         day,
         market,
         ...m,
         before: {
           days: before.length,
-          asked: before.reduce((a, x) => a + x.asked, 0),
+          read: before.reduce((a, x) => a + x.read, 0),
           banked: before.reduce((a, x) => a + x.banked, 0),
           refusedDays: before.filter((x) => x.refused > 0).length,
         },
@@ -349,7 +388,7 @@ export function reportFacts(input: ReportInput): ReportFacts {
     for (const r of mine.filter((x) => x.status === "stopped")) stopsBy[r.stop_state ?? "?"] = (stopsBy[r.stop_state ?? "?"] ?? 0) + 1;
     reach[market] = {
       runDays: mine.filter((r) => r.requested > 0).length,
-      weeks: new Set(input.attempts.filter((a) => a.marketplace === market).map((a) => a.iso_week)).size,
+      weeks: new Set(input.attempts.filter((a) => a.marketplace === market && !neverRequested(a)).map((a) => a.iso_week)).size,
       requested: input.attempts.filter((a) => a.marketplace === market && !neverRequested(a)).length,
       stops: stopsBy,
     };
@@ -422,7 +461,7 @@ export function reportFacts(input: ReportInput): ReportFacts {
   }
 
   return {
-    halts, haltGroups: groupHalts(halts, input.runs), switchStamps: stamps, stops, unfinished, inProgress, attemptsWithoutObs, attemptsNotRequested, partial,
+    halts, haltGroups: groupHalts(halts, input.runs), pendingHalts, switchStamps: stamps, stops, unfinished, inProgress, attemptsWithoutObs, attemptsNotRequested, partial,
     reach, fill, changes, otherVariation, parser, unseenBuckets, separation, mornings,
   };
 }
@@ -473,6 +512,18 @@ export function haltSummary(groups: readonly HaltGroup[]): string {
   const byCause = new Map<HaltGroup["cause"], string[]>();
   for (const g of groups) byCause.set(g.cause, [...(byCause.get(g.cause) ?? []), g.where]);
   return [...byCause].map(([cause, wheres]) => `${wheres.length} ${CAUSES[cause][wheres.length === 1 ? 0 : 1]} (${wheres.join("; ")})`).join(", ");
+}
+
+/**
+ * The lede's line on halts waiting for the switch (review round 5): any change
+ * of the switch lifts every event older than it, reviewed or not, so the
+ * owner reads how many are pending before the switch-on, not only per row.
+ */
+export function pendingLine(pending: readonly ReportHalt[], control: ReportInput["control"]): string {
+  if (!control) return "The switch could not be read: every halt event below is taken as pending. Review each under Halts before any change of the switch.";
+  if (!pending.length) return "No halt event is newer than the switch's last change.";
+  const newest = pending.reduce((a, b) => (Date.parse(b.at) >= Date.parse(a.at) ? b : a));
+  return `Halt events newer than the switch's last change: ${pending.length} (newest: ${esc(newest.text)}, ${esc(newest.at)}). Switching on lifts all of them; review each under Halts first.`;
 }
 
 /** Where a request's stored page would be when its observation was never written: the .failed path first, then the product one. */
@@ -531,6 +582,12 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
   const ends = input.runs.filter((r) => r.phase === "end").sort((a, b) => a.run_date.localeCompare(b.run_date) || a.marketplace.localeCompare(b.marketplace));
   const s: string[] = [];
   const linked = (p: string | null | undefined) => (p && input.evidenceLinks?.[p] ? p : null);
+  /** Whether an item's own halt event (an h2 of that part, slot and request) has been lifted, as the Halts table's Resumed column says. */
+  const heldState = (part: HaltEvent["part"], slot: { marketplace: string; run_date: string }, seq?: number) => {
+    const h = f.halts.find((x) => x.kind === "h2" && x.part === part && x.slot?.marketplace === slot.marketplace && x.slot.run_date === slot.run_date && (seq == null || x.seq === seq));
+    if (!h) return "";
+    return h.resumedAt ? ` — resumed ${esc(h.resumedAt)}` : h.offSince ? ` — <b>not resumed</b> (switched off since ${esc(h.offSince)})` : " — <b>not resumed</b>";
+  };
   /**
    * What stopped a run, as stored. An observation is linked only when its state
    * is the run's stop state; a request with no observation (a failed write, the
@@ -565,6 +622,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
 
   s.push(`<h1>Badge pilot — private report</h1>
 <p class="lede">Generated ${esc(input.generatedAt.toISOString())}. Nothing here is public, and nothing in it is shown on the board. The switch is <b>${input.control ? (input.control.enabled ? "on" : "off") : "unreadable"}</b>${input.control ? `, last changed ${esc(input.control.updated_at)}` : ""}.</p>
+<p class="${f.pendingHalts.length ? "warn" : "note"}">${pendingLine(f.pendingHalts, input.control)}</p>
 <p class="scope">${esc(BESIDE_SCOPE)} ${esc(MARKET_SCOPE.US)} ${esc(MARKET_SCOPE.JP)} A US figure and a Japanese figure are never compared: every table of badge figures, and every count of them, is per market. ${esc(MATCHED_TEXT_NOTE)} ${esc(NO_REVENUE)}</p>`);
 
   // Run log.
@@ -585,7 +643,10 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
       }),
     ),
   );
-  if (f.unfinished.length) s.push(`<p class="warn">Started and never ended (each halts the pilot): ${f.unfinished.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)}`).join(", ")}.</p>`);
+  if (f.unfinished.length)
+    s.push(
+      `<p class="warn">Started and never ended (each halted the pilot until the switch was next changed after it; the Resumed column under Halts): ${f.unfinished.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)}${heldState("iii", r)}`).join("; ")}.</p>`,
+    );
   if (f.inProgress.length)
     s.push(
       `<p class="note">In progress as this report was made (a start row under 360 s old, no end row yet — not a halt; make the report again once it has ended): ${f.inProgress
@@ -597,9 +658,15 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
   s.push(`<h2>Safety</h2><h3>The mornings after each pilot day, against the 7 days before</h3>`);
   s.push(
     table(
-      ["Pilot day", "Market", "Next morning: lists asked", "banked", "refusals", "7 days before: days", "lists asked", "banked", "days with a refusal"],
-      f.mornings.map((m) => [esc(m.day), esc(m.market), String(m.asked), String(m.banked), String(m.refused), String(m.before.days), String(m.before.asked), String(m.before.banked), String(m.before.refusedDays)]),
+      ["Pilot day", "Market", "Next morning: lists read", "banked", "refusals", "skipped (not asked)", "first row after 09:00 KST", "7 days before: days", "lists read", "banked", "days with a refusal"],
+      f.mornings.map((m) => [
+        esc(m.day), esc(m.market), String(m.read), String(m.banked), String(m.refused), String(m.skipped), m.late.length ? `<b>${esc(m.late.join(", "))}</b>` : "–",
+        String(m.before.days), String(m.before.read), String(m.before.banked), String(m.before.refusedDays),
+      ]),
     ),
+  );
+  s.push(
+    `<p class="note">Lists read: the lists the collector asked Amazon for; a "skipped:" row (the 07:20 run's pause guard) asked nothing and is counted apart. A list whose first row came after 09:00 KST was written by a later run of the collector: a missing US morning (Beauty or Facial skin care) is fixed at 09:00 KST, and a row written after it does not lift the halt.</p>`,
   );
   s.push(`<h3>Halts</h3>`);
   /** A stop (h2) keeps its ISO week stopped, in both markets, even once switched on (gate 9; the database's v3.3 rule). */
@@ -616,7 +683,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     s.push(table(["When", "Kind", "What", "Resumed"], f.halts.map((h) => [esc(h.at), esc(h.kind), esc(h.text), resumedCell(h, h.kind === "h2")])));
   } else s.push("<p>No halt event.</p>");
   s.push(
-    `<p class="note">A halt holds while its event is newer than the switch's last change, and ANY change lifts it — a switch-off included (the switch's note cannot be edited: owner SQL v3.4); switched off, the pilot asks nothing. After a stop, the rest of its ISO week asks nothing, in either market, even once switched on. A slot that never finished, and a request with no recorded answer, are dated 6 minutes after they began — when they became unfinished — so a switch change made while the slot was still running does not lift them (owner SQL v3.5 dates them the same way). Resume times come from the switch as each slot's end row recorded it, and as read for this report (${f.switchStamps.length} stamp${f.switchStamps.length === 1 ? "" : "s"} on record): the time shown is the earliest change on record after the event that left the switch on, and a change that no slot read is not on record.</p>`,
+    `<p class="note">A halt holds while its event is newer than the switch's last change, and ANY change lifts it — a switch-off included (the switch's note cannot be edited: owner SQL v3.4); switched off, the pilot asks nothing. After a stop, the rest of its ISO week asks nothing, in either market, even once switched on. A slot that never finished, and a request with no recorded answer, are dated 6 minutes after they began — when they became unfinished — so a switch change made while the slot was still running does not lift them (owner SQL v3.5 dates them the same way). A missing US morning is fixed at 09:00 KST: rows a later run of the collector writes for that morning do not lift it. Resume times come from the switch as each slot's end row recorded it, and as read for this report (${f.switchStamps.length} stamp${f.switchStamps.length === 1 ? "" : "s"} on record): the time shown is the earliest change on record after the event that left the switch on, and a change that no slot read is not on record.</p>`,
   );
   s.push(`<h3>Stops</h3>`);
   s.push(
@@ -627,25 +694,34 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
         )
       : "<p>No run stopped.</p>",
   );
-  if (f.attemptsWithoutObs.length) s.push(`<p class="warn">Requests allowed and never recorded (each halts the pilot): ${f.attemptsWithoutObs.map((a) => `${esc(a.marketplace)} ${esc(a.run_date)} #${a.seq} (${esc(a.asin)})`).join(", ")}.</p>`);
+  if (f.attemptsWithoutObs.length)
+    s.push(
+      `<p class="warn">Requests allowed and never recorded (each halted the pilot until the switch was next changed after it; the Resumed column under Halts): ${f.attemptsWithoutObs.map((a) => `${esc(a.marketplace)} ${esc(a.run_date)} #${a.seq} (${esc(a.asin)})${heldState("iv", a, a.seq)}`).join("; ")}.</p>`,
+    );
   if (f.attemptsNotRequested.length)
     s.push(
-      `<p class="warn">Attempt rows written, no request made (the app could not confirm the row, so it asked nothing; its run stopped, which halts the pilot; not counted as requests): ${f.attemptsNotRequested.map((a) => `${esc(a.marketplace)} ${esc(a.run_date)} #${a.seq} (${esc(a.asin)})`).join(", ")}.</p>`,
+      `<p class="warn">Attempt rows written, no request made (the app could not confirm the row, so it asked nothing; its run stopped, which halted the pilot until the switch was next changed after it; not counted as requests, though the row counts toward the pilot's 4 weeks and the ramp): ${f.attemptsNotRequested.map((a) => `${esc(a.marketplace)} ${esc(a.run_date)} #${a.seq} (${esc(a.asin)})${heldState("iv", a, a.seq)}`).join("; ")}.</p>`,
     );
   if (f.partial.length)
     s.push(
-      `<p class="warn">Runs that ended partial — the 180 s time budget ran out, so answers were slow. Not a stop and not a halt (spec §6), but review them before the next switch-on: ${f.partial
-        .map((r) => `${esc(r.marketplace)} ${esc(r.run_date)}, ${r.requested} of ${r.selected} requested${r.first && r.last ? `, the first at ${esc(r.first)} and the last at ${esc(r.last)} (a fixed 6 s pause between two)` : ""}`)
+      `<p class="warn">Runs that ended partial — the 180 s time budget, counted from the slot's start (the gates' and the selection's reads included), ran out. Not a stop and not a halt (spec §6): a partial run neither halts nor holds the ramp, and the next slot runs on its own at the next step. To review first, switch off outside the slot window. ${f.partial
+        .map(
+          (r) =>
+            `${esc(r.marketplace)} ${esc(r.run_date)}, ${r.requested} of ${r.selected} requested${r.started ? `, the slot started at ${esc(r.started)}` : ""}${r.first && r.last ? `, the first request at ${esc(r.first)} and the last at ${esc(r.last)} (a fixed 6 s pause between two)` : ""}`,
+        )
         .join("; ")}.</p>`,
     );
   const lost = ends.filter((r) => r.evidence_missing > 0);
-  if (lost.length) s.push(`<p class="warn">Evidence pages that could not be stored (each halts the pilot until reviewed): ${lost.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)}: ${r.evidence_missing}`).join(", ")}.</p>`);
+  if (lost.length)
+    s.push(
+      `<p class="warn">Evidence pages that could not be stored (each halted the pilot until the switch was next changed after it; the Resumed column under Halts): ${lost.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)}: ${r.evidence_missing}${heldState("v", r)}`).join("; ")}.</p>`,
+    );
 
   // Coverage.
   s.push(`<h2>Coverage</h2>`);
   s.push(
     table(
-      ["Market", "Run days", "ISO weeks", "Requested", "Product pages", "Another variation", "Own variation", "Shown", "Absent", "Unparsed", "Canonical ≠ buy-box", "Selected, not reached"],
+      ["Market", "Run days", "ISO weeks with a request", "Requested", "Product pages", "Another variation", "Own variation", "Shown", "Absent", "Unparsed", "Canonical ≠ buy-box", "Selected, not reached"],
       ["US", "JP"].map((m) => {
         const r = f.reach[m];
         const x = f.fill[m];
@@ -665,7 +741,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     const asins = [...new Set(rows.map((o) => o.asin))];
     const latest = (asin: string) => rows.filter((o) => o.asin === asin).sort((a, b) => b.run_date.localeCompare(a.run_date))[0];
     asins.sort((a, b) => latest(a).record_rank - latest(b).record_rank || a.localeCompare(b));
-    s.push(`<h2>${market}: per listing</h2><p class="note">${esc(MARKET_SCOPE[market])} The badge's minimum, printed as a floor, with the badge text as matched; ${esc(FLOOR_NOTE)} At selection, the board's own figures. ${market === "US" ? "Runs are read in parts at each market-wide turnover." : "Japan is never labelled by a turnover."}</p>`);
+    s.push(`<h2>${market}: per listing</h2><p class="note">${esc(MARKET_SCOPE[market])} The badge's minimum, printed as a floor, with the badge text as matched; ${esc(FLOOR_NOTE)} At selection, the board's own figures. A blank cell: not requested that run (beyond its cap, after a stop, or not selected that day). ${market === "US" ? "Runs are read in parts at each market-wide turnover." : "Japan is never labelled by a turnover."}</p>`);
     s.push(
       table(
         ["Listing", "K by the board's matcher", "Track record #n", "Latest rank", "Presence", "Top-10 days", ...dates.map((d) => `${d}${runLabel(d, input.events, market) ? " †" : ""}`)],

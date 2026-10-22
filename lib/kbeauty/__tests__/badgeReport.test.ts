@@ -150,8 +150,8 @@ describe("the report's facts", () => {
     expect(facts.halts.every((h) => !h.resumed)).toBe(true);
     expect(facts.attemptsWithoutObs).toEqual([]);
     const jp = facts.mornings.find((m) => m.day === "2026-11-04" && m.market === "JP")!;
-    expect(jp).toMatchObject({ asked: 2, banked: 0, refused: 2, before: { days: 7, asked: 14, banked: 14, refusedDays: 0 } });
-    expect(facts.mornings.find((m) => m.day === "2026-11-04" && m.market === "US")).toMatchObject({ asked: 2, banked: 2, refused: 0 });
+    expect(jp).toMatchObject({ read: 2, skipped: 0, banked: 0, refused: 2, late: [], before: { days: 7, read: 14, banked: 14, refusedDays: 0 } });
+    expect(facts.mornings.find((m) => m.day === "2026-11-04" && m.market === "US")).toMatchObject({ read: 2, skipped: 0, banked: 2, refused: 0, late: [] });
     expect(html).toContain('href="report.html.evidence/badge/US/2026-11-18/04-B0US000004.failed.html.gz.txt"');
   });
 
@@ -311,6 +311,21 @@ describe("the report's facts", () => {
     expect(r.facts.attemptsNotRequested.map((a) => [a.marketplace, a.seq])).toEqual([["JP", 2]]);
     expect(r.facts.attemptsWithoutObs).toEqual([]);
     expect(r.facts.reach.JP.requested).toBe(5 + 1);
+    expect(r.facts.reach.JP.weeks).toBe(2);
+    // An attempt row alone (its first request's confirmation lost): no request, so no week with a request in Reach.
+    const alone = pilot();
+    const k2 = key("JP", "2026-11-18");
+    const b1 = { marketplace: "JP", run_date: "2026-11-18", iso_week: isoWeek("2026-11-18"), seq: 1, asin: "B0JP000001", attempted_at: "2026-11-18T10:30:01Z" };
+    alone.attempts = [...alone.attempts, b1];
+    alone.runs = [
+      ...alone.runs,
+      { ...(startRow(k2, null) as unknown as RunRecord), written_at: "2026-11-18T10:30:00Z" },
+      { ...(endRow(k2, null, { status: "stopped", stop_state: "attempt_refused", reason: "attempt 1 (B0JP000001) could not be confirmed (its row may exist); no request was made: x", selected: 5, requested: 0, pilotWeek: 2, cap: 5 }) as unknown as RunRecord), written_at: "2026-11-18T10:30:20Z" },
+    ];
+    const ra = buildBadgeReport(alone);
+    expect(ra.facts.attemptsNotRequested.map((a) => [a.run_date, a.seq])).toEqual([["2026-11-18", 1]]);
+    expect(ra.facts.reach.JP).toMatchObject({ weeks: 1, requested: 5 });
+    expect(ra.html).toContain("though the row counts toward the pilot's 4 weeks and the ramp");
     expect(r.html).toContain("Attempt rows written, no request made");
     expect(r.html).not.toContain("Requests allowed and never recorded");
     expect(r.html).toContain("no request: attempt 2 (B0JP000002)'s row was written but never confirmed to the app, which made no request (see the reason)");
@@ -323,9 +338,12 @@ describe("the report's facts", () => {
     p.obs = p.obs.filter((o) => !(o.marketplace === "US" && o.run_date === "2026-11-11" && o.seq > 7));
     p.attempts = p.attempts.filter((a) => !(a.marketplace === "US" && a.run_date === "2026-11-11" && a.seq > 7));
     const r = buildBadgeReport(p);
-    expect(r.facts.partial).toEqual([{ marketplace: "US", run_date: "2026-11-11", selected: 10, requested: 7, first: "2026-11-11T10:05:01Z", last: "2026-11-11T10:05:07Z" }]);
-    expect(r.html).toContain("Runs that ended partial");
-    expect(r.html).toContain("US 2026-11-11, 7 of 10 requested, the first at 2026-11-11T10:05:01Z and the last at 2026-11-11T10:05:07Z");
+    expect(r.facts.partial).toEqual([{ marketplace: "US", run_date: "2026-11-11", selected: 10, requested: 7, started: "2026-11-11T10:05:00Z", first: "2026-11-11T10:05:01Z", last: "2026-11-11T10:05:07Z" }]);
+    // The budget counts from the slot's start, not from slow answers; a partial run gates nothing, so the owner is told how to review first.
+    expect(r.html).toContain("Runs that ended partial — the 180 s time budget, counted from the slot's start (the gates' and the selection's reads included), ran out.");
+    expect(r.html).toContain("a partial run neither halts nor holds the ramp, and the next slot runs on its own at the next step. To review first, switch off outside the slot window.");
+    expect(r.html).not.toMatch(/answers were slow|before the next switch-on/);
+    expect(r.html).toContain("US 2026-11-11, 7 of 10 requested, the slot started at 2026-11-11T10:05:00Z, the first request at 2026-11-11T10:05:01Z and the last at 2026-11-11T10:05:07Z");
     expect(r.facts.haltGroups.map((g) => g.where)).toEqual(["US 2026-11-18, bot_check"]);
   });
 
@@ -339,15 +357,57 @@ describe("the report's facts", () => {
     });
   });
 
-  it("an unfinished slot and a request never recorded are named", () => {
+  it("an unfinished slot and a request never recorded are named, each with whether its own halt has been resumed (a list over the whole pilot, in the past tense)", () => {
     const p = pilot();
     p.runs = [...p.runs, { ...(startRow(key("JP", "2026-11-11"), null) as unknown as RunRecord), written_at: "2026-11-11T10:30:00Z" }];
     p.attempts = [...p.attempts, { marketplace: "JP", run_date: "2026-11-11", iso_week: "2026-W46", seq: 1, asin: "B0JP000001", attempted_at: "2026-11-11T10:30:01Z" }];
     const r = buildBadgeReport(p);
     expect(r.facts.unfinished.map((x) => [x.marketplace, x.run_date])).toEqual([["JP", "2026-11-11"]]);
     expect(r.facts.attemptsWithoutObs.map((a) => [a.marketplace, a.seq])).toEqual([["JP", 1]]);
-    expect(r.html).toContain("Started and never ended");
+    expect(r.html).toContain("Started and never ended (each halted the pilot until the switch was next changed after it; the Resumed column under Halts): JP 2026-11-11 — <b>not resumed</b>.");
+    expect(r.html).toContain("Requests allowed and never recorded (each halted the pilot until the switch was next changed after it; the Resumed column under Halts): JP 2026-11-11 #1 (B0JP000001) — <b>not resumed</b>.");
+    expect(r.html).not.toContain("each halts the pilot");
     expect(r.facts.inProgress).toEqual([]);
+    // Switched on after both (a later slot's end row recorded it): each now reads as resumed, and nothing is pending.
+    p.runs = [
+      ...p.runs,
+      { ...(startRow(key("US", "2026-11-21"), null) as unknown as RunRecord), written_at: "2026-11-21T10:05:00Z" },
+      { ...(endRow(key("US", "2026-11-21"), null, { status: "stood_down", reason: "stopped this week", gate: { mode: "own_7_days", control: { enabled: true, updated_at: "2026-11-20T02:00:00Z" } } }) as unknown as RunRecord), written_at: "2026-11-21T10:05:05Z" },
+    ];
+    p.control = { enabled: true, updated_at: "2026-11-20T02:00:00Z" };
+    p.generatedAt = new Date("2026-11-21T11:00:00Z");
+    const r2 = buildBadgeReport(p);
+    expect(r2.html).toContain("JP 2026-11-11 — resumed 2026-11-20T02:00:00.000Z.");
+    expect(r2.html).toContain("JP 2026-11-11 #1 (B0JP000001) — resumed 2026-11-20T02:00:00.000Z.");
+    expect(r2.facts.pendingHalts).toEqual([]);
+    expect(r2.html).toContain("No halt event is newer than the switch's last change.");
+  });
+
+  it("the lede says how many halt events wait for the switch: any switch-on lifts all of them", () => {
+    const { facts: f0, html: h0 } = buildBadgeReport(pilot());
+    expect(f0.pendingHalts.map((h) => h.kind)).toEqual(["h2", "h2"]);
+    expect(h0).toMatch(/<p class="warn">Halt events newer than the switch's last change: 2 \(newest: [^)]*the US run of 2026-11-18 stopped \(bot_check\), 2026-11-18T[0-9:.]+Z\)\. Switching on lifts all of them; review each under Halts first\.<\/p>/);
+    // Each per-listing table says what a blank cell is.
+    expect(h0).toContain("A blank cell: not requested that run (beyond its cap, after a stop, or not selected that day).");
+    const off = pilot();
+    off.control = null;
+    expect(buildBadgeReport(off).html).toContain("The switch could not be read: every halt event below is taken as pending.");
+  });
+
+  it("the mornings table counts the lists read, a 'skipped:' row apart (it asked nothing), and marks a list whose first row came after 09:00 KST", () => {
+    const p = pilot();
+    // The morning after 11 Nov: the 07:20 run's pause guard skipped two US category lists; Facial skin care came from a rerun at 12:00 KST.
+    p.kbRuns = [
+      ...p.kbRuns.map((r) => (r.marketplace === "US" && r.capture_date === "2026-11-12" && r.node === "beauty/face" ? { ...r, captured_at: "2026-11-12T03:00:00Z" } : r)),
+      ...["beauty/face-moisturisers", "beauty/face-treatments"].map((node) => ({ capture_date: "2026-11-12", node, marketplace: "US", status: "error", error: "skipped: the 07:00 KST run banked 43 of 70 Western lane-days over the last 7 days, under 90%", captured_at: "2026-11-11T22:20:40Z" })),
+    ];
+    const r = buildBadgeReport(p);
+    expect(r.facts.mornings.find((m) => m.day === "2026-11-11" && m.market === "US")).toMatchObject({ read: 2, skipped: 2, banked: 2, refused: 0, late: ["beauty/face"] });
+    expect(r.html).toContain("Next morning: lists read");
+    expect(r.html).toContain("<td><b>beauty/face</b></td>");
+    // The late row is still a missing morning: the halt stands at 09:00 KST.
+    expect(r.facts.haltGroups.map((g) => [g.cause, g.where])).toContainEqual(["missing morning", "2026-11-12, the morning after 2026-11-11"]);
+    expect(r.facts.halts.find((h) => h.kind === "h3")!.text).toContain("the beauty/face row came only after 09:00 KST, which does not lift the halt)");
   });
 
   it("a report made while a slot is running lists it as in progress — not as a halt, not as a request never recorded", () => {

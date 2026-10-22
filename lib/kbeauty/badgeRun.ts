@@ -53,8 +53,11 @@ export const BADGE_PAUSE_MS = 6_000;
  * loop, then the end row's 15 s: 180 + 45 + 20 + 6 + 15 = 266 s (pinned in
  * badgePins.test.ts). The gates' and the selection's reads must come back
  * within the same 180 s (route.ts), so a stand-down's end row lands by 195 s.
- * Twenty requests at the fixed pause take about 2–3 minutes, so a run that
- * reaches this has met slow answers; it ends "partial", which is not a stop.
+ * The budget counts from the slot's start, not its first request: the gates'
+ * and the selection's reads are inside it. Twenty requests at the fixed pause
+ * take about 2–3 minutes, so a run that reaches it — slow reads before the
+ * first request, or slow answers after it — ends "partial", which is not a
+ * stop: it neither halts the pilot nor holds the ramp.
  */
 export const BADGE_TIME_BUDGET_MS = 180_000;
 
@@ -70,11 +73,14 @@ export interface WriteOutcome {
 /**
  * Whether a failed write is the database's own answer: a SQLSTATE (five
  * characters — P0001 from the attempt gate, 23505, 42501 …) or a PostgREST
- * code (PGRST…). Anything else — no code, a timeout, a dropped connection, a
- * gateway's page — leaves the write's fate unknown: the row may exist.
+ * code (PGRST…) outside its connection group. Anything else — no code, a
+ * timeout, a dropped connection, a gateway's page, or PostgREST's own
+ * connection errors (PGRST000–PGRST003: PGRST001 can come back after the
+ * insert reached the database, review round 5) — leaves the write's fate
+ * unknown: the row may exist.
  */
 export function isDatabaseAnswer(code: string | undefined | null): boolean {
-  return !!code && (/^[0-9A-Z]{5}$/.test(code) || /^PGRST\d+$/.test(code));
+  return !!code && (/^[0-9A-Z]{5}$/.test(code) || (/^PGRST\d+$/.test(code) && !/^PGRST0\d\d$/.test(code)));
 }
 
 export interface RunDeps {

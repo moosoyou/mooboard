@@ -15,12 +15,16 @@
  *
  *   node --env-file=.env.local scripts/kbeauty-badge-report.mjs --gates [--date YYYY-MM-DD]
  *       What the slot's gates read for that Seoul date (default today), for
- *       the US and Japan: the switch and the halt (once the SQL has been run),
- *       both health modes, today's refusals, and the selection fold with the
- *       lane gate — printed with no key. Nothing is claimed or written. For a
- *       past date the selection folds only the Beauty list's reads, failed
- *       runs and lane days dated on or before it (as that day's slot would
- *       have read them); the switch and the halt are read as they are now.
+ *       the US and Japan: the slot clock's verdict for that day, the switch
+ *       and the halt (once the SQL has been run; the halt is printed even
+ *       while the switch is off, so a halt waiting for the next switch-on is
+ *       named), both health modes, today's refusals, and the selection fold
+ *       with the lane gate — printed with no key. Nothing is claimed or
+ *       written. On a day that is not a slot day, gates 6–11 are read as for a
+ *       Wednesday. For a past date the selection folds only the Beauty list's
+ *       reads, failed runs and lane days dated on or before it (as that day's
+ *       slot would have read them); the switch and the halt are read as they
+ *       are now.
  *
  * The TypeScript modules are loaded through jiti (installed with Tailwind v4's
  * toolchain), so this reads through the same store, gates, fold and parser as
@@ -113,6 +117,9 @@ async function gatesCheck(m, date) {
   const past = today < realToday;
   const clock = { date: today, slot: new Date(`${today}T00:00:00Z`).getUTCDay() === 6 ? "sat" : "wed", isoWeek: m.badge.isoWeek(today) };
   console.log(`Badge pilot gate check for ${today} (${clock.isoWeek}), read-only. Health mode in force: ${m.gate.BADGE_HEALTH_GATE}.`);
+  // Gate 4's calendar for that day, read at the slot's own hour (10:05 UTC): the blackout, the pilot's end, Wednesday or Saturday.
+  const slot = m.gate.slotClock(new Date(`${today}T10:05:00Z`));
+  console.log(`  slot clock: ${slot.ok ? `a ${slot.slot === "wed" ? "Wednesday" : "Saturday"} slot day` : `${slot.reason} — no slot runs that day${slot.reason === "not a slot day" ? "; gates 6–11 below are read as for a Wednesday" : "; gates 6–11 below are read all the same"}`}`);
   const H = m.gate.HEALTH_READS;
   const [control, attempts, runs] = await Promise.all([settle(m.store.readControl()), settle(m.store.readAttempts()), settle(m.store.readPilotRuns())]);
   const halt = attempts.ok ? await settle(m.store.readHaltInputs(m.gate.pilotDays(attempts.value, today))) : { ok: false, error: "the attempts could not be read" };
@@ -151,6 +158,16 @@ async function gatesCheck(m, date) {
       refusedToday: refused,
     });
     console.log(`    gates 6–11: ${verdict.run ? `would run, pilot week ${verdict.pilotWeek}, cap ${verdict.cap}` : `stand down at gate ${verdict.gate}: ${verdict.reason}`}`);
+    // Switched off, gate 6 stands down before the halt is read: read it all the same (a switch-on lifts every pending halt).
+    if (!verdict.run && verdict.gate === 6 && control.ok && attempts.ok && runs.ok && halt.ok) {
+      const h = m.gate.haltReading(
+        { market, today, now: new Date(), attempts: attempts.value, runs: runs.value, obs: halt.value.obs, mornings: halt.value.mornings },
+        control.value.updated_at,
+      );
+      console.log(
+        `    halt (read although the switch is off): ${h.halted ? `halted — ${h.halted.text} on ${h.halted.date}; switching on would lift it and every older event, so review first` : `no halt event newer than the switch's last change (${h.events.length} event${h.events.length === 1 ? "" : "s"} on record)`}`,
+      );
+    }
     if (board.ok && laneDays.ok) {
       const cap = verdict.cap ?? m.gate.BADGE_RAMP[0];
       const read = past ? asOf(board.value.read, laneDays.value, today) : { captures: board.value.read.captures, runs: board.value.read.runs, laneDays: laneDays.value };

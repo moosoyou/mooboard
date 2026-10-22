@@ -287,20 +287,53 @@ describe("B6 — the route's own gates: auth, production only, the env switch, t
     expect(calls).toHaveLength(0);
   });
 
-  it("the claim: 23505 → no request and no second row; 42P01 / PGRST205 → 'not provisioned'; any other code → 'could not claim'", async () => {
+  it("the claim: 23505 → no request and no second row; 42P01 / PGRST205 → 'not provisioned'; any other database code → 'could not claim'", async () => {
     await cron();
     const n = calls.length;
     const rows = db.runs.length;
     expect((await cron({ at: "2026-11-04T10:20:00Z" })).body).toEqual({ pilot: "already claimed", market: "US", date: "2026-11-04" });
     expect(calls.length).toBe(n);
     expect(db.runs.length).toBe(rows);
-    for (const [code, reason] of [["42P01", "not provisioned"], ["PGRST205", "not provisioned"], ["42501", "could not claim: 42501"], ["", "could not claim: no code"]]) {
+    for (const [code, reason] of [["42P01", "not provisioned"], ["PGRST205", "not provisioned"], ["42501", "could not claim: 42501"], ["PGRST301", "could not claim: PGRST301"]]) {
       db.claimError = { code, message: "x" };
       db.calls = [];
       expect((await cron({ market: "JP", at: "2026-11-04T10:30:00Z" })).body).toMatchObject({ pilot: "stood down", reason });
       expect(db.calls).toEqual(["claimRun"]);
     }
     expect(calls.length).toBe(n);
+  });
+
+  it("a claim whose answer was lost (no code, or PostgREST's connection error) closes the slot with a stood-down end row: nothing is asked, nothing halts, the week goes on", async () => {
+    // The start row reached the table, but the answer was lost.
+    store.claimRun.mockImplementationOnce(async (row: Row) => {
+      db.calls.push("claimRun");
+      db.runs.push({ ...row, written_at: new Date().toISOString() });
+      return { ok: false, code: "", message: "TypeError: fetch failed" };
+    });
+    const us = await cron();
+    expect(us).toMatchObject({ status: 200, body: { pilot: "stood down", reason: "the claim could not be confirmed (its start row may exist); nothing was asked", requested: 0 } });
+    expect(endOf()).toMatchObject({ status: "stood_down", requested: 0, pilot_week: null, week_cap: null, reason: "the claim could not be confirmed (its start row may exist); nothing was asked" });
+    expect(db.calls).toEqual(["claimRun", "endRun"]);
+    expect(calls).toHaveLength(0);
+    // Japan that evening is not halted (the slot did finish), and the US Saturday is its second chance (Wednesday stood down).
+    expect((await cron({ market: "JP", at: "2026-11-04T10:30:00Z" })).body).toMatchObject({ pilot: "completed", pilotWeek: 1, cap: 5, requested: 5 });
+    db.read = boardRead("2026-11-07");
+    expect((await cron({ at: "2026-11-07T10:05:00Z" })).body).toMatchObject({ pilot: "completed", market: "US", pilotWeek: 1, cap: 5, requested: 5 });
+  });
+
+  it("a lost claim that never reached the table: its end row stands alone, and a second invocation that day finds it and asks nothing, writing nothing more", async () => {
+    db.claimError = { code: "PGRST001", message: "Database client error. Retrying the connection." };
+    expect((await cron()).body).toMatchObject({ pilot: "stood down", reason: "the claim could not be confirmed (its start row may exist); nothing was asked" });
+    expect(db.runs.map((r) => r.phase)).toEqual(["end"]);
+    // The owner runs the cron again by hand at 10:20: its claim goes through, but the slot has ended.
+    db.claimError = null;
+    store.endRun.mockClear();
+    const again = await cron({ at: "2026-11-04T10:20:00Z" });
+    expect(again).toEqual({ status: 200, body: { pilot: "stood down", market: "US", date: "2026-11-04", reason: "this slot already ended (an earlier claim could not be confirmed); nothing was asked" } });
+    expect(store.endRun).not.toHaveBeenCalled();
+    expect(db.runs.map((r) => r.phase).sort()).toEqual(["end", "start"]);
+    expect(calls).toHaveLength(0);
+    expect(store.insertAttempt).not.toHaveBeenCalled();
   });
 
   it("the switch off → 'switched off': the end row records it, and nothing is requested", async () => {
@@ -367,7 +400,27 @@ describe("B6 — the route's own gates: auth, production only, the env switch, t
     db.mornings = (days) => bankedMornings(days.filter((d) => d !== "2026-11-18"));
     db.read = boardRead("2026-12-02");
     const h3 = await cron({ at: "2026-12-02T10:05:00Z" });
-    expect(String(h3.body.reason)).toBe("halted: the 07:00 KST US beauty and beauty/face rows of 2026-11-19 are missing (the morning after the pilot day of 2026-11-18) on 2026-11-19; review, then switch on again");
+    expect(String(h3.body.reason)).toBe("halted: the 07:00 KST US beauty and beauty/face rows of 2026-11-19 were missing at 09:00 KST (the morning after the pilot day of 2026-11-18) on 2026-11-19; review, then switch on again");
+  });
+
+  it("h3 is fixed at 09:00 KST: a rerun of the collector that writes the missing morning at 12:00 KST does not lift the halt, and after the switch-on the cap stays at week 1's", async () => {
+    expect((await cron()).body).toMatchObject({ pilot: "completed", requested: 5 });
+    // No 07:00 rows on 5 Nov by 09:00 KST; a manual rerun of the shelf cron banks both lists at 12:00 KST.
+    db.mornings = (days) => days.flatMap((d) => ["beauty", "beauty/face"].map((node) => ({ capture_date: plus(d, 1), node, marketplace: "US", status: "ok", error: null, captured_at: `${plus(d, 1)}T03:00:00Z` })));
+    db.read = boardRead("2026-11-11");
+    const next = await cron({ at: "2026-11-11T10:05:00Z" });
+    expect(next.body).toMatchObject({ pilot: "stood down", requested: 0 });
+    expect(next.body.reason).toBe(
+      "halted: the 07:00 KST US beauty and beauty/face rows of 2026-11-05 were missing at 09:00 KST (the morning after the pilot day of 2026-11-04; the beauty and beauty/face rows came only after 09:00 KST, which does not lift the halt) on 2026-11-05; review, then switch on again",
+    );
+    expect(calls).toHaveLength(5);
+    // Japan's Saturday stays halted too (its Wednesday stood down before any request; the late rows lift nothing).
+    db.read = boardRead("2026-11-14");
+    expect(String((await cron({ market: "JP", at: "2026-11-14T10:30:00Z" })).body.reason)).toMatch(/^halted: the 07:00 KST US beauty and beauty\/face rows of 2026-11-05 were missing at 09:00 KST/);
+    // The owner reviews and switches on after 09:00 KST: the next week runs, at week 1's cap still (no step up after a halt).
+    db.control = { enabled: true, updated_at: "2026-11-15T00:00:00.000Z" };
+    db.read = boardRead("2026-11-18");
+    expect((await cron({ at: "2026-11-18T10:05:00Z" })).body).toMatchObject({ pilot: "completed", pilotWeek: 2, cap: 5, requested: 5 });
   });
 });
 
@@ -471,8 +524,10 @@ describe("B8 — the run loop (store, request and clock mocked)", () => {
   });
 
   it("a refusal is the database's answer only with its code: a SQLSTATE or a PostgREST code; no code, a timeout's or a connection's, leaves the row's fate unknown", () => {
-    for (const code of ["P0001", "23505", "42501", "23514", "57014", "PGRST205"]) expect(isDatabaseAnswer(code), code).toBe(true);
+    for (const code of ["P0001", "23505", "42501", "23514", "57014", "PGRST205", "PGRST116", "PGRST301"]) expect(isDatabaseAnswer(code), code).toBe(true);
     for (const code of ["", undefined, null, "23", "20", "ECONNRESET", "ABORT_ERR", "UND_ERR_SOCKET", "p0001"]) expect(isDatabaseAnswer(code), String(code)).toBe(false);
+    // PostgREST's connection group: PGRST001 (the database connection dropped) can come back after the insert committed.
+    for (const code of ["PGRST000", "PGRST001", "PGRST002", "PGRST003"]) expect(isDatabaseAnswer(code), code).toBe(false);
   });
 
   it("an observation write refused → no further request, and the stopped / store_write end row is written (the evidence still kept)", async () => {

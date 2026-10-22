@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isBadgeMarket } from "@/lib/kbeauty/badge";
 import { fetchProductPage } from "@/lib/kbeauty/badgeFetch";
 import { badgeGate, HEALTH_READS, pilotDays, slotClock, type GateReading, type Read } from "@/lib/kbeauty/badgeGate";
-import { BADGE_TIME_BUDGET_MS, endRow, runSlot, startRow, type EndFields, type RunDeps, type SlotKey } from "@/lib/kbeauty/badgeRun";
+import { BADGE_TIME_BUDGET_MS, endRow, isDatabaseAnswer, runSlot, startRow, type EndFields, type RunDeps, type SlotKey } from "@/lib/kbeauty/badgeRun";
 import { badgeSelection, type Selection } from "@/lib/kbeauty/badgeSelect";
 import {
   claimRun,
@@ -61,7 +61,12 @@ export const maxDuration = 300;
  *     pilot's last day, a Wednesday or Saturday in Seoul, a start at
  *     10:00–11:19 UTC (the database refuses a request from 11:30);
  *   5 the claim: the slot's start row — a second invocation the same day
- *     meets its key and asks nothing;
+ *     meets its key and asks nothing. A claim whose answer was lost (no
+ *     database code: a timeout, a dropped connection) may still have written
+ *     its start row, so the slot is closed with a stood-down end row at once
+ *     ("the claim could not be confirmed"): a start row left without one would
+ *     halt the pilot and stop its ISO week (review round 5). A later
+ *     invocation that finds this slot's end row already there asks nothing;
  *   6–12 the switch, the halt (and another slot still running), the pilot's
  *     weeks and cap, the week, health, today, and any read that failed
  *     (badgeGate.ts);
@@ -102,15 +107,7 @@ export async function GET(req: NextRequest) {
   const key: SlotKey = { market, date: clock.date, isoWeek: clock.isoWeek, slot: clock.slot };
   const region = process.env.VERCEL_REGION ?? null;
 
-  // 5 — the claim.
-  const claim = await claimRun({ ...startRow(key, region) });
-  if (!claim.ok) {
-    if (claim.code === "23505") return reply({ pilot: "already claimed", market, date: key.date });
-    if (claim.code === "42P01" || claim.code === "PGRST205") return reply({ pilot: "stood down", market, date: key.date, reason: "not provisioned" });
-    return reply({ pilot: "stood down", market, date: key.date, reason: `could not claim: ${claim.code || "no code"}` });
-  }
-
-  /** The end row, then the answer: a slot that got past its claim always ends with one. */
+  /** The end row, then the answer: a slot that got past its claim (or may have) always ends with one. */
   const finish = async (f: EndFields, extra: Record<string, unknown> = {}) => {
     const written = await endRun({ ...endRow(key, region, f) });
     return reply(
@@ -134,6 +131,16 @@ export async function GET(req: NextRequest) {
     );
   };
 
+  // 5 — the claim.
+  const claim = await claimRun({ ...startRow(key, region) });
+  if (!claim.ok) {
+    if (claim.code === "23505") return reply({ pilot: "already claimed", market, date: key.date });
+    if (claim.code === "42P01" || claim.code === "PGRST205") return reply({ pilot: "stood down", market, date: key.date, reason: "not provisioned" });
+    if (isDatabaseAnswer(claim.code)) return reply({ pilot: "stood down", market, date: key.date, reason: `could not claim: ${claim.code}` });
+    // No answer: the start row may exist. Close the slot so it is never left unfinished; nothing was asked.
+    return finish({ status: "stood_down", reason: "the claim could not be confirmed (its start row may exist); nothing was asked" });
+  }
+
   let reading: GateReading | undefined;
   let verdict: ReturnType<typeof badgeGate>;
   let selection: Selection;
@@ -143,6 +150,9 @@ export async function GET(req: NextRequest) {
   try {
     // 6–12 — the gates' reads, then the gates.
     const [control, attempts, runs] = await Promise.all([settle(readControl()), settle(readAttempts()), settle(readPilotRuns())]);
+    // This slot already has an end row: an earlier invocation's claim was lost and it closed the slot. Ask nothing, write nothing more.
+    if (runs.ok && runs.value.some((r) => r.phase === "end" && r.marketplace === market && r.run_date === key.date))
+      return reply({ pilot: "stood down", market, date: key.date, reason: "this slot already ended (an earlier claim could not be confirmed); nothing was asked" });
     const halt: Read<Awaited<ReturnType<typeof readHaltInputs>>> = attempts.ok
       ? await settle(readHaltInputs(pilotDays(attempts.value, key.date)))
       : { ok: false, error: "the attempts could not be read" };
