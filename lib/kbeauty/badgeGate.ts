@@ -14,7 +14,7 @@ import type { LaneRunRow } from "./shelfStore.supabase";
  * fails stands the market down for that slot:
  *   4  the slot clock (`slotClock`, no I/O): the Black Friday blackout, the
  *      pilot's last day, Wednesday or Saturday in Seoul, 10:00–11:29 UTC;
- *   6  the owner's switch (kb_badge_control) is on;
+ *   6  the owner's switch (the control row) is on;
  *   7  no halt since the owner last switched it on (`haltEvents`);
  *   8  the pilot's 4 weeks are not over, and the week's cap (`weekCap`);
  *   9  the week: this market not read this ISO week, no stop this week in

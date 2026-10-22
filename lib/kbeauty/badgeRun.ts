@@ -1,0 +1,271 @@
+import {
+  classifyResponse,
+  continuesRun,
+  evidenceDocument,
+  evidencePath,
+  type BadgeMarket,
+  type Classified,
+  type FetchedPage,
+  type PageState,
+} from "./badge";
+import type { GateReading } from "./badgeGate";
+import type { SelectedAsin, SelectionBasis } from "./badgeSelect";
+
+/**
+ * "Bought in past month" badge pilot (PRIVATE) — the run loop (build spec §6)
+ * and the rows it writes. Every effect comes in through `RunDeps`, so the loop
+ * is tested with the store, the request and the clock all mocked
+ * (badgeRoute.test.ts, B8); the cron route wires the real ones.
+ *
+ *   for each selected ASIN, n = 1 … (≤ cap), in track-record order:
+ *     220 s gone since the run began → end "partial"; nothing more is asked
+ *     insert the attempt row          → refused: end "stopped" (attempt_refused), no request
+ *     fetch the page                  — exactly one HTTP request
+ *     classify it; insert the observation → refused: end "stopped" (store_write), no further request
+ *     upload the evidence (never overwriting) — a failure is counted, never a stop
+ *     not a product page (nor another variation's) → end "stopped" (its state), no further request
+ *     wait BADGE_PAUSE_MS
+ *   end "completed"
+ *
+ * THE STOP RULE. A stop records what it can (the observation, then the
+ * evidence), makes no further request, and ends the run "stopped" with what
+ * stopped it. The route writes that end row; any stopped end row halts the
+ * pilot, both markets, until the owner reviews it and switches on again
+ * (badgeGate.ts, h2). There is no retry and no other path: nothing is asked
+ * of Amazon again because a write failed.
+ */
+
+/** A fixed pause between two requests: about 8 a minute at most. Never adjusted, never varied. */
+export const BADGE_PAUSE_MS = 6_000;
+/** No new request once this much of the run has gone (maxDuration is 300 s). */
+export const BADGE_TIME_BUDGET_MS = 220_000;
+
+export type StopState = Exclude<PageState, "product" | "other_asin"> | "store_write" | "attempt_refused";
+export type RunStatus = "completed" | "partial" | "stopped" | "stood_down";
+
+export interface WriteOutcome {
+  ok: boolean;
+  code?: string;
+  message?: string;
+}
+
+export interface RunDeps {
+  insertAttempt(row: AttemptInsert): Promise<WriteOutcome>;
+  fetchPage(market: BadgeMarket, asin: string): Promise<FetchedPage>;
+  putObs(row: ObsInsert): Promise<WriteOutcome>;
+  putEvidence(path: string, html: string): Promise<WriteOutcome>;
+  /** Milliseconds since the epoch. */
+  now(): number;
+  sleep(ms: number): Promise<void>;
+}
+
+/* ── Rows ────────────────────────────────────────────────────────────── */
+
+export interface SlotKey {
+  market: BadgeMarket;
+  /** The Seoul date of the slot. */
+  date: string;
+  isoWeek: string;
+  slot: "wed" | "sat";
+}
+
+export interface AttemptInsert {
+  marketplace: string;
+  run_date: string;
+  iso_week: string;
+  seq: number;
+  asin: string;
+}
+
+export interface ObsInsert {
+  marketplace: string;
+  asin: string;
+  run_date: string;
+  seq: number;
+  requested_at: string;
+  http_status: number | null;
+  page_state: PageState;
+  served_asin: string | null;
+  served_from: string | null;
+  canonical_asin: string | null;
+  redirect_to: string | null;
+  bot_marker: string | null;
+  badge_state: string | null;
+  badge_text: string | null;
+  badge_floor: number | null;
+  region_hits: number | null;
+  page_hits: number | null;
+  record_rank: number;
+  latest_rank: number;
+  presence: number;
+  reads: number;
+  top10_days: number;
+  window_to: string;
+  evidence_path: string | null;
+}
+
+export interface RunInsert {
+  marketplace: string;
+  run_date: string;
+  phase: "start" | "end";
+  iso_week: string;
+  slot: "wed" | "sat";
+  status: RunStatus | null;
+  stop_state: StopState | null;
+  reason: string | null;
+  node: "beauty";
+  selected: number;
+  requested: number;
+  pages_ok: number;
+  badges_shown: number;
+  evidence_missing: number;
+  pilot_week: number | null;
+  week_cap: number | null;
+  gate: GateReading | null;
+  selection: Partial<SelectionBasis> | null;
+  region: string | null;
+}
+
+export function attemptRow(k: SlotKey, seq: number, asin: string): AttemptInsert {
+  return { marketplace: k.market, run_date: k.date, iso_week: k.isoWeek, seq, asin };
+}
+
+/** Presence at three decimals, as the column holds it (never rounded below a stayer's 0.8). */
+const presence3 = (p: number) => Math.min(1, Math.floor(p * 1000 + 1e-9) / 1000);
+
+export function obsRow(k: SlotKey, seq: number, a: SelectedAsin, requestedAt: string, c: Classified, evidence: string | null): ObsInsert {
+  return {
+    marketplace: k.market,
+    asin: a.asin,
+    run_date: k.date,
+    seq,
+    requested_at: requestedAt,
+    http_status: c.http_status,
+    page_state: c.page_state,
+    served_asin: c.served_asin,
+    served_from: c.served_from,
+    canonical_asin: c.canonical_asin,
+    redirect_to: c.redirect_to,
+    bot_marker: c.bot_marker,
+    badge_state: c.badge_state,
+    badge_text: c.badge_text,
+    badge_floor: c.badge_floor,
+    region_hits: c.region_hits,
+    page_hits: c.page_hits,
+    record_rank: a.recordRank,
+    latest_rank: a.latestRank,
+    presence: presence3(a.presence),
+    reads: a.reads,
+    top10_days: a.top10Days,
+    window_to: a.windowTo,
+    evidence_path: evidence,
+  };
+}
+
+/** The claim: the slot's start row. */
+export function startRow(k: SlotKey, region: string | null): RunInsert {
+  return {
+    marketplace: k.market, run_date: k.date, phase: "start", iso_week: k.isoWeek, slot: k.slot,
+    status: null, stop_state: null, reason: null, node: "beauty",
+    selected: 0, requested: 0, pages_ok: 0, badges_shown: 0, evidence_missing: 0,
+    pilot_week: null, week_cap: null, gate: null, selection: null, region,
+  };
+}
+
+export interface EndFields {
+  status: RunStatus;
+  stop_state?: StopState | null;
+  reason?: string | null;
+  selected?: number;
+  requested?: number;
+  pages_ok?: number;
+  badges_shown?: number;
+  evidence_missing?: number;
+  /** Set once the ramp gate has passed. */
+  pilotWeek?: number;
+  cap?: number;
+  gate?: GateReading | null;
+  /** What the selection read: in full once it has selected, in part when it stood the slot down. */
+  selection?: Partial<SelectionBasis> | null;
+}
+
+/** The slot's end row. A run that never reached the ramp gate records no pilot week or cap. */
+export function endRow(k: SlotKey, region: string | null, f: EndFields): RunInsert {
+  const ramp = f.pilotWeek != null && f.cap != null ? { pilot_week: f.pilotWeek, week_cap: f.cap } : { pilot_week: null, week_cap: null };
+  return {
+    marketplace: k.market, run_date: k.date, phase: "end", iso_week: k.isoWeek, slot: k.slot,
+    status: f.status,
+    stop_state: f.status === "stopped" ? (f.stop_state ?? "error") : null,
+    reason: f.reason ?? null,
+    node: "beauty",
+    selected: f.selected ?? 0,
+    requested: f.requested ?? 0,
+    pages_ok: f.pages_ok ?? 0,
+    badges_shown: f.badges_shown ?? 0,
+    evidence_missing: f.evidence_missing ?? 0,
+    ...ramp,
+    gate: f.gate ?? null,
+    selection: f.selection ?? null,
+    region,
+  };
+}
+
+/* ── The loop ────────────────────────────────────────────────────────── */
+
+export interface RunOutcome {
+  status: "completed" | "partial" | "stopped";
+  stop_state: StopState | null;
+  reason: string | null;
+  requested: number;
+  pages_ok: number;
+  badges_shown: number;
+  evidence_missing: number;
+  /** page_state → count, for the cron's response (no badge values). */
+  states: Partial<Record<PageState, number>>;
+}
+
+/**
+ * Ask for each selected ASIN in order, one request each, and stop at the
+ * first answer that is not a product page. `startedAt` is when the
+ * invocation began (the time budget counts from it).
+ */
+export async function runSlot(k: SlotKey, selected: readonly SelectedAsin[], startedAt: number, deps: RunDeps): Promise<RunOutcome> {
+  const out: RunOutcome = { status: "completed", stop_state: null, reason: null, requested: 0, pages_ok: 0, badges_shown: 0, evidence_missing: 0, states: {} };
+  const stop = (state: StopState, reason: string): RunOutcome => ({ ...out, status: "stopped", stop_state: state, reason });
+
+  for (const [i, a] of selected.entries()) {
+    const seq = i + 1;
+    if (i > 0) await deps.sleep(BADGE_PAUSE_MS);
+    if (deps.now() - startedAt >= BADGE_TIME_BUDGET_MS) {
+      return { ...out, status: "partial", reason: `time budget: ${seq - 1} of ${selected.length} requested` };
+    }
+    // The attempt row first: no row, no request.
+    const attempt = await deps.insertAttempt(attemptRow(k, seq, a.asin)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
+    if (!attempt.ok) return stop("attempt_refused", `attempt ${seq} (${a.asin}) refused: ${attempt.message ?? "no message"}`);
+    out.requested++;
+
+    let c: Classified;
+    let page: FetchedPage;
+    const requestedAt = new Date(deps.now()).toISOString();
+    try {
+      page = await deps.fetchPage(k.market, a.asin);
+      c = classifyResponse(page, k.market, a.asin);
+    } catch (e) {
+      // Never expected (the request hands back failures as values): stop, with no observation — the attempt without one halts the pilot.
+      return stop("error", `unexpected failure on request ${seq} (${a.asin}): ${e instanceof Error ? e.name : "error"}`);
+    }
+    out.states[c.page_state] = (out.states[c.page_state] ?? 0) + 1;
+    const ok = continuesRun(c.page_state);
+    if (ok) out.pages_ok++;
+    if (ok && c.badge_state === "shown") out.badges_shown++;
+
+    const path = evidencePath(k.market, k.date, seq, a.asin, ok);
+    const obs = await deps.putObs(obsRow(k, seq, a, requestedAt, c, path)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
+    // The evidence is kept whatever happened to the observation: it is the record of what came back.
+    const ev = await deps.putEvidence(path, evidenceDocument(page, c)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
+    if (!ev.ok) out.evidence_missing++;
+    if (!obs.ok) return stop("store_write", `the observation of request ${seq} (${a.asin}, ${c.page_state}) could not be written: ${obs.message ?? "no message"}`);
+    if (!ok) return stop(c.page_state as StopState, `${c.detail} on request ${seq} (${a.asin})`);
+  }
+  return out;
+}

@@ -603,7 +603,7 @@ export function bucketSeen(market: BadgeMarket, floor: number): boolean {
 
 /**
  * The ISO week of a Seoul calendar date, "YYYY-Www" — the SQL's
- * kb_badge_run_week expression (isoyear and week), so 30 Dec 2026 and 2 Jan
+ * run-week check (its isoyear and week), so 30 Dec 2026 and 2 Jan
  * 2027 are both 2026-W53.
  */
 export function isoWeek(seoulDate: string): string {

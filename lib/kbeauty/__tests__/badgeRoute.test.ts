@@ -1,0 +1,437 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { isoWeek } from "../badge";
+import type { MorningRun } from "../badgeGate";
+import { BADGE_PAUSE_MS } from "../badgeRun";
+import type { LaneRunRow } from "../shelfStore.supabase";
+import { productPage } from "./badgeFixtures";
+import { K, laneDaysOf, readOf, type Read, type Slot } from "./trackFixtures";
+
+/**
+ * B6 (the route's gates) and B8 (the run loop) — the cron route
+ * (app/api/cron/kbeauty-badge/route.ts) with its one store module mocked as an
+ * in-memory store, fetch stubbed, and the clock faked. No test makes a
+ * request (test/setup/noNetwork.ts) or writes anywhere.
+ */
+
+/* ── The in-memory store ─────────────────────────────────────────────── */
+
+type Row = Record<string, unknown>;
+const db = vi.hoisted(() => ({
+  control: { enabled: true, updated_at: "2026-10-30T00:00:00.000Z" },
+  runs: [] as Row[],
+  attempts: [] as Row[],
+  obs: [] as Row[],
+  evidence: new Map<string, string>(),
+  claimError: null as null | { code: string; message: string },
+  refuseObs: false,
+  refuseEvidence: false,
+  /** Called before each attempt is accepted; return a message to refuse it. */
+  attemptGate: null as null | ((row: Row) => string | null),
+  calls: [] as string[],
+  read: null as unknown,
+  laneRuns: (_nodes: string[], markets: string[], _from: string): unknown[] => markets.map(() => []),
+  refused: new Map<string, string>(),
+  failRead: null as null | string,
+  /** The US kb_run rows of each morning after a pilot day: by default its 07:00 Beauty and Facial skin care rows, banked. */
+  mornings: null as null | ((pilotDays: string[]) => unknown[]),
+}));
+
+const store = vi.hoisted(() => {
+  const log = (name: string) => db.calls.push(name);
+  const now = () => new Date().toISOString();
+  return {
+    claimRun: vi.fn(async (row: Row) => {
+      log("claimRun");
+      if (db.claimError) return { ok: false, ...db.claimError };
+      if (db.runs.some((r) => r.marketplace === row.marketplace && r.run_date === row.run_date && r.phase === "start")) return { ok: false, code: "23505", message: "duplicate key" };
+      db.runs.push({ ...row, written_at: now() });
+      return { ok: true };
+    }),
+    endRun: vi.fn(async (row: Row) => {
+      log("endRun");
+      db.runs.push({ ...row, written_at: now() });
+      return { ok: true };
+    }),
+    insertAttempt: vi.fn(async (row: Row) => {
+      log("insertAttempt");
+      if (!db.control.enabled) return { ok: false, code: "P0001", message: "kb_badge: switched off" };
+      const refused = db.attemptGate?.(row);
+      if (refused) return { ok: false, code: "P0001", message: refused };
+      db.attempts.push({ ...row, attempted_at: now() });
+      return { ok: true };
+    }),
+    putBadgeObs: vi.fn(async (row: Row) => {
+      log("putBadgeObs");
+      if (db.refuseObs) return { ok: false, code: "23514", message: "violates check constraint" };
+      db.obs.push(row);
+      return { ok: true };
+    }),
+    putBadgeEvidence: vi.fn(async (path: string, html: string) => {
+      log("putBadgeEvidence");
+      if (db.refuseEvidence) return { ok: false, code: "", message: "storage down" };
+      if (db.evidence.has(path)) return { ok: false, code: "", message: "The resource already exists" };
+      db.evidence.set(path, html);
+      return { ok: true };
+    }),
+    readControl: vi.fn(async () => {
+      log("readControl");
+      return { ...db.control };
+    }),
+    readAttempts: vi.fn(async () => {
+      log("readAttempts");
+      return db.attempts.map((a) => ({ ...a }));
+    }),
+    readPilotRuns: vi.fn(async () => {
+      log("readPilotRuns");
+      return db.runs.map((r) => ({ ...r }));
+    }),
+    readHaltInputs: vi.fn(async (pilotDays: string[]) => {
+      log("readHaltInputs");
+      if (db.failRead === "halt") throw new Error("kb_badge_obs read failed: timeout");
+      return { obs: db.obs.map((o) => ({ ...o })), mornings: db.mornings?.(pilotDays) ?? [] };
+    }),
+    laneRunsSince: vi.fn(async (nodes: string[], markets: string[], from: string) => {
+      log("laneRunsSince");
+      return db.laneRuns(nodes, markets, from);
+    }),
+    refusedMarkets: vi.fn(async () => {
+      log("refusedMarkets");
+      return new Map(db.refused);
+    }),
+    getHistory: vi.fn(async () => {
+      log("getHistory");
+      if (db.failRead === "history") throw new Error("kb_slot history read (US) failed: timeout");
+      const r = db.read as Read;
+      return { captures: r.captures, runs: r.runs, runsTruncated: false, windowDays: 72 };
+    }),
+    readLaneDays: vi.fn(async () => {
+      log("readLaneDays");
+      return laneDaysOf(db.read as Read);
+    }),
+  };
+});
+vi.mock("@/lib/kbeauty/badgeStore.supabase", () => store);
+
+/* ── The board's reads: a US and a Japanese Beauty list, 20 stayers each, read daily to the slot ── */
+
+const asinOf = (m: string, rank: number) => `B0${m}${String(rank).padStart(6, "0")}`;
+function boardRead(to: string): Read {
+  const place = (m: string): Partial<Record<number, Slot>> => Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 1, K(asinOf(m, i + 1), `Listing ${m} ${i + 1}`)]));
+  return readOf("2026-08-01", to, { US: () => ({ place: place("US") }), JP: () => ({ place: place("JP") }) });
+}
+const plus = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** Healthy kb_run rows: every list of each market asked, banked on each of the 7 days. */
+function healthy(_nodes: string[], markets: string[], from: string): LaneRunRow[] {
+  const out: LaneRunRow[] = [];
+  for (let i = 0; i < 7; i++)
+    for (const m of markets)
+      for (const node of m === "JP" ? ["beauty", "beauty/face", "beauty/makeup"] : ["beauty", "beauty/face"])
+        out.push({ captureDate: plus(from, i), node, marketplace: m, status: "ok", error: null, capturedAt: `${plus(from, i - 1)}T22:00:30Z` });
+  return out;
+}
+
+/** The 07:00 US rows of each morning after a pilot day, banked. */
+const bankedMornings = (pilotDays: string[]): MorningRun[] =>
+  pilotDays.flatMap((d) => ["beauty", "beauty/face"].map((node) => ({ capture_date: plus(d, 1), node, marketplace: "US", status: "ok", error: null, captured_at: `${d}T22:00:10Z` })));
+
+/* ── Fetch, stubbed: every product page answers by default ───────────── */
+
+type Answer = (asin: string, n: number) => Response | Promise<Response>;
+let calls: { url: string; at: number; init: RequestInit }[] = [];
+function stubFetch(answer: Answer = (asin) => new Response(productPage({ asin }), { status: 200 })) {
+  calls = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const asin = /\/dp\/([A-Z0-9]{10})$/.exec(url)?.[1] ?? "";
+    calls.push({ url, at: Date.now(), init });
+    return answer(asin, calls.length);
+  });
+}
+
+/* ── Running the route ───────────────────────────────────────────────── */
+
+const ENV = { ...process.env };
+const PROD = { CRON_SECRET: "s3cret", VERCEL: "1", VERCEL_ENV: "production", KB_BADGE_PILOT: "on", VERCEL_REGION: "icn1" };
+
+async function cron(o: { market?: string; at?: string; auth?: string | null } = {}) {
+  if (o.at) vi.setSystemTime(new Date(o.at));
+  const { GET } = await import("@/app/api/cron/kbeauty-badge/route");
+  const headers: Record<string, string> = o.auth === null ? {} : { authorization: o.auth ?? "Bearer s3cret" };
+  const req = new NextRequest(`http://localhost/api/cron/kbeauty-badge?market=${o.market ?? "US"}`, { headers });
+  const p = GET(req);
+  await vi.runAllTimersAsync();
+  const res = await p;
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.setSystemTime(new Date("2026-11-04T10:05:00Z"));
+  process.env = { ...ENV, ...PROD };
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  Object.assign(db, {
+    control: { enabled: true, updated_at: "2026-10-30T00:00:00.000Z" },
+    runs: [], attempts: [], obs: [], evidence: new Map(), claimError: null, refuseObs: false, refuseEvidence: false, attemptGate: null,
+    calls: [], read: boardRead("2026-11-04"), laneRuns: healthy, refused: new Map(), failRead: null, mornings: bankedMornings,
+  });
+  for (const f of Object.values(store)) f.mockClear();
+  stubFetch();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  process.env = { ...ENV };
+});
+
+const endOf = (market = "US", date = "2026-11-04") => db.runs.find((r) => r.marketplace === market && r.run_date === date && r.phase === "end");
+
+/* ── B6: gates 1–5, through the route ────────────────────────────────── */
+
+describe("B6 — the route's own gates: auth, production only, the env switch, the slot clock, the claim", () => {
+  const WATCHED = ["VERCEL", "VERCEL_ENV", "KB_BADGE_PILOT", "VERCEL_REGION", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"];
+  function watchEnv() {
+    const read = new Set<string>();
+    const target = { ...process.env };
+    process.env = new Proxy(target, {
+      get(t, k) {
+        if (typeof k === "string") read.add(k);
+        return Reflect.get(t, k);
+      },
+    }) as NodeJS.ProcessEnv;
+    return read;
+  }
+
+  it("no auth → 401, and no other env read, no store call, no request", async () => {
+    for (const auth of [null, "Bearer wrong", "s3cret"]) {
+      const read = watchEnv();
+      const r = await cron({ auth });
+      expect(r).toEqual({ status: 401, body: { error: "unauthorized" } });
+      expect(WATCHED.filter((k) => read.has(k))).toEqual([]);
+    }
+    expect(db.calls).toEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("an unknown market → 400, after auth", async () => {
+    expect((await cron({ market: "UK" })).status).toBe(400);
+    expect((await cron({ market: "" })).status).toBe(400);
+    expect(db.calls).toEqual([]);
+  });
+
+  it("auth but not Vercel production (VERCEL_ENV preview or unset, or VERCEL unset) → 'not production', no store call, the switch not even read", async () => {
+    for (const env of [{ VERCEL_ENV: "preview" }, { VERCEL_ENV: undefined }, { VERCEL: undefined }, { VERCEL: "0" }]) {
+      process.env = { ...ENV, ...PROD };
+      for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+      const read = watchEnv();
+      expect(await cron()).toEqual({ status: 200, body: { pilot: "not production" } });
+      expect(read.has("KB_BADGE_PILOT")).toBe(false);
+    }
+    expect(db.calls).toEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("production with the env switch anything but 'on' → 'disabled', no store call", async () => {
+    for (const v of [undefined, "off", "ON", "1"]) {
+      if (v === undefined) delete process.env.KB_BADGE_PILOT;
+      else process.env.KB_BADGE_PILOT = v;
+      expect(await cron()).toEqual({ status: 200, body: { pilot: "disabled" } });
+    }
+    expect(db.calls).toEqual([]);
+  });
+
+  it("the slot clock stands down with no I/O: not a slot day, not a slot hour, the blackout, the pilot over", async () => {
+    const cases: [string, string][] = [
+      ["2026-11-05T10:05:00Z", "not a slot day"],
+      ["2026-11-03T22:30:00Z", "not a slot hour"],
+      ["2026-11-04T11:30:00Z", "not a slot hour"],
+      ["2026-11-25T10:05:00Z", "Black Friday blackout"],
+      ["2026-12-01T10:05:00Z", "Black Friday blackout"],
+      ["2027-01-02T10:05:00Z", "pilot over"],
+    ];
+    for (const [at, reason] of cases) expect((await cron({ at })).body, at).toEqual({ pilot: "stood down", market: "US", reason });
+    expect(db.calls).toEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("the claim: 23505 → no request and no second row; 42P01 / PGRST205 → 'not provisioned'; any other code → 'could not claim'", async () => {
+    await cron();
+    const n = calls.length;
+    const rows = db.runs.length;
+    expect((await cron({ at: "2026-11-04T10:20:00Z" })).body).toEqual({ pilot: "already claimed", market: "US", date: "2026-11-04" });
+    expect(calls.length).toBe(n);
+    expect(db.runs.length).toBe(rows);
+    for (const [code, reason] of [["42P01", "not provisioned"], ["PGRST205", "not provisioned"], ["42501", "could not claim: 42501"], ["", "could not claim: no code"]]) {
+      db.claimError = { code, message: "x" };
+      db.calls = [];
+      expect((await cron({ market: "JP", at: "2026-11-04T10:30:00Z" })).body).toMatchObject({ pilot: "stood down", reason });
+      expect(db.calls).toEqual(["claimRun"]);
+    }
+    expect(calls.length).toBe(n);
+  });
+
+  it("the switch off → 'switched off': the end row records it, and nothing is requested", async () => {
+    db.control.enabled = false;
+    const r = await cron();
+    expect(r.body).toMatchObject({ pilot: "stood down", reason: "switched off", requested: 0 });
+    expect(endOf()).toMatchObject({ status: "stood_down", reason: "switched off", requested: 0, pilot_week: null, week_cap: null, stop_state: null });
+    expect(calls).toHaveLength(0);
+    expect(store.insertAttempt).not.toHaveBeenCalled();
+  });
+
+  it("a read the gates need that failed stands the market down; a Beauty list that cannot be read too", async () => {
+    db.failRead = "halt";
+    expect((await cron()).body).toMatchObject({ pilot: "stood down", reason: "could not read observations: kb_badge_obs read failed: timeout" });
+    db.runs = [];
+    db.failRead = "history";
+    expect((await cron()).body).toMatchObject({ pilot: "stood down", reason: "could not read the Beauty list: kb_slot history read (US) failed: timeout" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("a JP slot at 10:30 UTC after a completed US run the same day is not halted and runs", async () => {
+    const us = await cron();
+    expect(us.body).toMatchObject({ pilot: "completed", requested: 5 });
+    const jp = await cron({ market: "JP", at: "2026-11-04T10:30:00Z" });
+    expect(jp.body).toMatchObject({ pilot: "completed", market: "JP", pilotWeek: 1, cap: 5, requested: 5 });
+    expect(calls.filter((c) => c.url.startsWith("https://www.amazon.co.jp/dp/"))).toHaveLength(5);
+  });
+
+  it("the next Wednesday after a stop is halted, whatever stopped it, until the owner switches on again", async () => {
+    stubFetch((_a, n) => (n === 2 ? new Response("Service Unavailable", { status: 503 }) : new Response(productPage({ asin: _a }), { status: 200 })));
+    expect((await cron()).body).toMatchObject({ pilot: "stopped", stopState: "http_refusal", requested: 2 });
+    // The JP slot the same day stands down: stopped this week, after the halt it raises.
+    const jp = await cron({ market: "JP", at: "2026-11-04T10:30:00Z" });
+    expect(jp.body).toMatchObject({ pilot: "stood down" });
+    expect(String(jp.body.reason)).toMatch(/^halted: /);
+    stubFetch();
+    const next = await cron({ at: "2026-11-11T10:05:00Z" });
+    expect(next.body.reason).toBe("halted: the US run of 2026-11-04 stopped (http_refusal) on 2026-11-04; review, then switch on again");
+    expect(calls).toHaveLength(0);
+    // The owner reviews and switches on again: Saturday's slot runs (Wednesday stood down before any request) —
+    // at week 1's cap still, as is the week after (no step up after a halt).
+    db.control = { enabled: true, updated_at: "2026-11-12T00:00:00.000Z" };
+    db.read = boardRead("2026-11-14");
+    const resumed = await cron({ at: "2026-11-14T10:05:00Z" });
+    expect(resumed.body).toMatchObject({ pilot: "completed", pilotWeek: 2, cap: 5, requested: 5 });
+    db.read = boardRead("2026-11-18");
+    const w47 = await cron({ at: "2026-11-18T10:05:00Z" });
+    expect(w47.body).toMatchObject({ pilot: "completed", pilotWeek: 3, cap: 5, requested: 5 });
+    // A missing morning is a halt too (h3): the 07:00 US rows of the morning after 18 Nov never arrived.
+    db.mornings = (days) => bankedMornings(days.filter((d) => d !== "2026-11-18"));
+    db.read = boardRead("2026-12-02");
+    const h3 = await cron({ at: "2026-12-02T10:05:00Z" });
+    expect(String(h3.body.reason)).toBe("halted: the 07:00 KST US beauty and beauty/face rows of 2026-11-19 are missing (the morning after the pilot day of 2026-11-18) on 2026-11-19; review, then switch on again");
+  });
+});
+
+/* ── B8: the run loop ────────────────────────────────────────────────── */
+
+describe("B8 — the run loop (store, request and clock mocked)", () => {
+  it("one attempt row before each request, one request per ASIN, in track-record order, a fixed 6,000 ms apart; the rows and evidence in order", async () => {
+    const r = await cron();
+    expect(r.body).toMatchObject({ pilot: "completed", market: "US", date: "2026-11-04", pilotWeek: 1, cap: 5, selected: 5, requested: 5, pagesOk: 5, evidenceMissing: 0 });
+    expect(r.body).not.toHaveProperty("stopState");
+    expect(calls.map((c) => c.url)).toEqual([1, 2, 3, 4, 5].map((n) => `https://www.amazon.com/dp/${asinOf("US", n)}`));
+    expect(calls.slice(1).map((c, i) => c.at - calls[i].at)).toEqual([BADGE_PAUSE_MS, BADGE_PAUSE_MS, BADGE_PAUSE_MS, BADGE_PAUSE_MS]);
+    for (const c of calls) expect(c.init).toMatchObject({ redirect: "manual", cache: "no-store" });
+    // Per request: the attempt, then the request, then the observation, then the evidence.
+    const loop = db.calls.filter((c) => ["insertAttempt", "putBadgeObs", "putBadgeEvidence"].includes(c));
+    expect(loop).toEqual(Array.from({ length: 5 }, () => ["insertAttempt", "putBadgeObs", "putBadgeEvidence"]).flat());
+    expect(db.attempts.map((a) => [a.seq, a.asin, a.iso_week])).toEqual([1, 2, 3, 4, 5].map((n) => [n, asinOf("US", n), "2026-W45"]));
+    expect(db.obs.map((o) => [o.seq, o.page_state, o.badge_state, o.badge_floor, o.record_rank, o.latest_rank])).toEqual([1, 2, 3, 4, 5].map((n) => [n, "product", "shown", 1000, n, n]));
+    expect([...db.evidence.keys()]).toEqual([1, 2, 3, 4, 5].map((n) => `badge/US/2026-11-04/0${n}-${asinOf("US", n)}.html.gz`));
+    expect(endOf()).toMatchObject({ status: "completed", stop_state: null, selected: 5, requested: 5, pages_ok: 5, badges_shown: 5, evidence_missing: 0, pilot_week: 1, week_cap: 5, region: "icn1", slot: "wed", iso_week: "2026-W45" });
+    expect((endOf()!.selection as { available: number }).available).toBe(20);
+    // The response carries counts and states, never a badge value.
+    expect(Object.keys(r.body).sort()).toEqual(["cap", "date", "elapsedMs", "evidenceMissing", "market", "pagesOk", "pilot", "pilotWeek", "reason", "requested", "selected", "states"]);
+    expect(r.body.states).toEqual({ product: 5 });
+    expect(JSON.stringify(r.body)).not.toMatch(/bought|badge/i);
+  });
+
+  it("stops at the first answer that is not a product page: no further request, the end row 'stopped' with what stopped it", async () => {
+    const answers: [string, (asin: string) => Response | Promise<Response>, string][] = [
+      ["bot_check", () => new Response("<form action='/errors/validateCaptcha'></form>", { status: 200 }), "bot check (validateCaptcha, HTTP 200) on request 3 (B0US000003)"],
+      ["bot_check", () => new Response("", { status: 202, headers: { "x-amzn-waf-action": "challenge" } }), "bot check (waf challenge, HTTP 202) on request 3 (B0US000003)"],
+      ["redirect", () => new Response(null, { status: 301, headers: { location: "/Slug/dp/B0US000003?th=1" } }), "redirect (HTTP 301 to www.amazon.com/Slug/dp/B0US000003) on request 3 (B0US000003)"],
+      ["http_refusal", () => new Response("x", { status: 429 }), "HTTP 429 on request 3 (B0US000003)"],
+      ["not_found", () => new Response("x", { status: 404 }), "HTTP 404 on request 3 (B0US000003)"],
+      ["short_page", () => new Response("<html></html>", { status: 200 }), "short page (no product title, HTTP 200) on request 3 (B0US000003)"],
+      ["error", () => Promise.reject(new TypeError("fetch failed")), "no response (TypeError) on request 3 (B0US000003)"],
+      ["timeout", () => Promise.reject(new DOMException("timed out", "TimeoutError")), "no response within the time limit on request 3 (B0US000003)"],
+    ];
+    for (const [state, answer, reason] of answers) {
+      db.runs = [];
+      db.attempts = [];
+      db.obs = [];
+      db.evidence = new Map();
+      stubFetch((asin, n) => (n === 3 ? answer(asin) : new Response(productPage({ asin }), { status: 200 })));
+      const r = await cron();
+      expect(r.body, state).toMatchObject({ pilot: "stopped", stopState: state, requested: 3, pagesOk: 2, reason });
+      expect(calls, state).toHaveLength(3);
+      expect(endOf(), state).toMatchObject({ status: "stopped", stop_state: state, requested: 3, pages_ok: 2, reason });
+      expect(db.obs.at(-1), state).toMatchObject({ seq: 3, page_state: state });
+      expect([...db.evidence.keys()].at(-1), state).toBe("badge/US/2026-11-04/03-B0US000003.failed.html.gz");
+    }
+  });
+
+  it("another variation served is recorded and the run goes on", async () => {
+    stubFetch((asin, n) => new Response(productPage({ asin, buyBox: n === 2 ? "B0VARIANT1" : asin, canonical: n === 2 ? "B0VARIANT1" : asin }), { status: 200 }));
+    expect((await cron()).body).toMatchObject({ pilot: "completed", requested: 5, pagesOk: 5 });
+    expect(db.obs[1]).toMatchObject({ page_state: "other_asin", served_asin: "B0VARIANT1", asin: "B0US000002" });
+  });
+
+  it("a refused attempt means no request and 'stopped' / attempt_refused — the switch turned off mid-run among them", async () => {
+    db.attemptGate = (row) => (row.seq === 1 ? "kb_badge: 09:59:00 UTC is outside the slot hours (10:00-11:29 UTC)" : null);
+    const first = await cron();
+    expect(first.body).toMatchObject({ pilot: "stopped", stopState: "attempt_refused", requested: 0 });
+    expect(String(first.body.reason)).toContain("outside the slot hours");
+    expect(calls).toHaveLength(0);
+    // The switch off after the second request: the third attempt is refused, and nothing more is asked.
+    db.runs = [];
+    db.attemptGate = null;
+    stubFetch((asin, n) => {
+      if (n === 2) db.control.enabled = false;
+      return new Response(productPage({ asin }), { status: 200 });
+    });
+    const mid = await cron();
+    expect(mid.body).toMatchObject({ pilot: "stopped", stopState: "attempt_refused", requested: 2, reason: "attempt 3 (B0US000003) refused: kb_badge: switched off" });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("an observation write refused → no further request, and the stopped / store_write end row is written (the evidence still kept)", async () => {
+    db.refuseObs = true;
+    const r = await cron();
+    expect(r.body).toMatchObject({ pilot: "stopped", stopState: "store_write", requested: 1 });
+    expect(calls).toHaveLength(1);
+    expect(endOf()).toMatchObject({ status: "stopped", stop_state: "store_write" });
+    expect(db.evidence.size).toBe(1);
+  });
+
+  it("an evidence upload refused → the run goes on, counted as evidence missing; never overwritten", async () => {
+    db.refuseEvidence = true;
+    const r = await cron();
+    expect(r.body).toMatchObject({ pilot: "completed", requested: 5, evidenceMissing: 5 });
+    expect(endOf()).toMatchObject({ evidence_missing: 5 });
+  });
+
+  it("the time budget: no new request once 220 s have gone — the run ends 'partial', not stopped", async () => {
+    db.read = boardRead("2026-11-18");
+    // Week 3 (cap 20), each answer taking a minute.
+    const weeks = ["2026-11-04", "2026-11-11"];
+    db.attempts = weeks.map((d) => ({ marketplace: "US", run_date: d, iso_week: isoWeek(d), seq: 1, asin: "B0US000001", attempted_at: `${d}T10:05:00Z` }));
+    db.obs = db.attempts.map((a) => ({ ...a, page_state: "product", requested_at: a.attempted_at }));
+    db.runs = weeks.flatMap((d) => [
+      { marketplace: "US", run_date: d, phase: "start", iso_week: isoWeek(d), slot: "wed", status: null, stop_state: null, written_at: `${d}T10:05:00Z` },
+      { marketplace: "US", run_date: d, phase: "end", iso_week: isoWeek(d), slot: "wed", status: "completed", stop_state: null, written_at: `${d}T10:06:00Z` },
+    ]);
+    stubFetch((asin) => {
+      vi.setSystemTime(Date.now() + 60_000);
+      return new Response(productPage({ asin }), { status: 200 });
+    });
+    const r = await cron({ at: "2026-11-18T10:05:00Z" });
+    expect(r.body).toMatchObject({ pilot: "partial", pilotWeek: 3, cap: 20, selected: 20 });
+    expect(calls.length).toBe(4);
+    expect(endOf("US", "2026-11-18")).toMatchObject({ status: "partial", stop_state: null, requested: 4, reason: "time budget: 4 of 20 requested" });
+  });
+});
