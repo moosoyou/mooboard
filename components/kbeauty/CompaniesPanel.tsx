@@ -36,6 +36,7 @@ import {
   type RowModel,
 } from "@/lib/kbeauty/companiesView";
 import { niceDate } from "@/lib/kbeauty/equityIndex";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 import { MOVEMENT_TONE, moveText, TICKER_CHIP } from "@/lib/kbeauty/signal";
 import { BASES } from "@/lib/kbeauty/tradeCodes";
 import { monthLabel } from "@/lib/kbeauty/tradePeriods";
@@ -661,7 +662,8 @@ function CompanyCard(p: RowProps) {
 function Section({ title, children, className = "" }: { title: string; children: React.ReactNode; className?: string }) {
   return (
     <section className={`min-w-0 ${className}`}>
-      <h4 className="text-micro font-semibold uppercase tracking-wider text-text-faint">{title}</h4>
+      {/* A title is a prop, which the card's keepTogetherIn does not see: held here ("H1 2026 vs H1" / "2025" at 320). */}
+      <h4 className="text-micro font-semibold uppercase tracking-wider text-text-faint">{keepTogetherIn(title)}</h4>
       <div className="mt-1">{children}</div>
     </section>
   );
@@ -735,7 +737,9 @@ function DriverCard({
   const nowcastShown = nowcastCellOf(e) != null;
   const stockShown = stockDetailShown(e);
   const secondaryShown = f.secondary?.mix?.marketGrowth != null && f.secondary.mix.outgrowthPp != null;
-  return (
+  // The card's prose with its breaks held (keepTogether): a date and the word before it ("re-derived 1 Oct 2026 ·"), a "·"
+  // never starting a line. The sections it places (the lines table, the price detail, On Amazon) hold their own.
+  return keepTogetherIn(
     <div className="space-y-4">
       {/* The sentence: deterministic, numbers and their limit — complete clauses only. */}
       {ra && (
@@ -860,7 +864,7 @@ function DriverCard({
           <span className="text-label text-text-faint"> {historyLinkText(e.record.kind)}</span>
         </p>
       )}
-    </div>
+    </div>,
   );
 }
 
@@ -872,7 +876,8 @@ function Identity({ e }: { e: CompanyEntry }) {
   const complete = !!m && m.comparedLines > 0 && m.company.usd.growth != null && m.marketGrowth != null && m.outgrowthPp != null;
   const cell = mixCell(e);
   const usd = t.usd.prior != null && t.usd.current != null && t.usd.growth != null;
-  return (
+  // Its period held together and to the word before it (keepTogether): "₩2.31tn in H1" / "2026)." and "in" / "2Q26)." at 320 and 390.
+  return keepTogetherIn(
     <div className="rounded border border-border bg-panel px-3 py-2">
       {complete && (
         <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-data">
@@ -912,7 +917,7 @@ function Identity({ e }: { e: CompanyEntry }) {
           </>
         )}
       </p>
-    </div>
+    </div>,
   );
 }
 
@@ -1150,7 +1155,8 @@ function stockDetailShown(e: CompanyEntry): boolean {
 function StockDetail({ e, data }: { e: CompanyEntry; data: CompaniesPayload }) {
   const s = e.stock;
   const rows = s.periods.filter((p) => p.stock != null && p.index != null && p.excessPp != null);
-  return (
+  // Its as-of date held together and to the word before it (keepTogether): "as of the 20" / "Oct 2026 close" split at 320.
+  return keepTogetherIn(
     <div className="text-label">
       {/* At 320px the spark (150px) and the table (~162px) do not fit side by side: the table wraps under the spark,
           and scrolls inside its own box if even that is too narrow — the page never scrolls sideways. */}
@@ -1188,7 +1194,7 @@ function StockDetail({ e, data }: { e: CompanyEntry; data: CompaniesPayload }) {
       </p>
       {/* A line drawn from a ±30% break is a caution about the drawn line (amber); a later first close is neutral. */}
       {s.spark?.startNote && <p className={`mt-0.5 text-micro ${s.spark.startNote.caution ? "text-caution" : "text-text-faint"}`}>{s.spark.startNote.text}</p>}
-    </div>
+    </div>,
   );
 }
 

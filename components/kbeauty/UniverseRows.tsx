@@ -6,7 +6,7 @@ import { formatPctUnits } from "@/lib/kbeauty/tradeFormat";
 import { EXPRESSION_CHIP } from "@/lib/kbeauty/signal";
 import { clickSelectsRow, ROW_NOTE } from "@/lib/kbeauty/rowSelect";
 import type { BrandOwnership, ChannelMateriality, Company, Confidence, IpoState } from "@/lib/kbeauty/types";
-import { keepTogether, keepTogetherIn } from "@/lib/kbeauty/keepTogether";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 import { CompanyName } from "./ReferenceLinks";
 
 /**
@@ -280,13 +280,17 @@ export function OwnerRow({
               const p = company.parent!;
               return (
                 <NotedLine note={p.note} className="mt-0.5 text-label text-text-dim">
-                  <span className="text-text-faint">rolls into</span> <CompanyName id={up.id}>{up.nameEn}</CompanyName>
-                  {up.ticker && (
-                    <>
-                      {" "}
-                      <TickerButton ticker={up.ticker} onSelect={onSelect} />
-                    </>
-                  )}
+                  <span className="text-text-faint">rolls into</span>{" "}
+                  {/* The name and its ticker in one no-wrap unit, as the profile's owner chain holds them: a no-break space does not hold a button. */}
+                  <span className="whitespace-nowrap">
+                    <CompanyName id={up.id}>{up.nameEn}</CompanyName>
+                    {up.ticker && (
+                      <>
+                        {" "}
+                        <TickerButton ticker={up.ticker} onSelect={onSelect} />
+                      </>
+                    )}
+                  </span>
                   <span className="text-text-faint">
                     {" — "}
                     {p.stakePct != null ? `${p.stakePct}% held, ` : ""}
@@ -443,7 +447,7 @@ export function RevenueNote({ text }: { text: string }) {
   return (
     <div {...ROW_NOTE} className="mt-0.5">
       <p ref={ref} id={id} className={`cursor-auto text-label leading-snug text-text-faint ${open ? "" : "line-clamp-2"}`}>
-        {keepTogether(text)}
+        {keepTogetherIn(text)}
       </p>
       {(overflows || open) && (
         <button

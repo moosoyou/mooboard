@@ -43,7 +43,7 @@ import { CompanyName } from "./ReferenceLinks";
 import { LISTING_LABEL, MATERIALITY, MATERIALITY_JUDGEMENT, OwnerRow, TickerButton } from "./UniverseRows";
 import { LongRunDisclosure, PROFILE_ANCHOR_ID, scrollBodyTo } from "./LongRunDisclosure";
 import type { LinkProps } from "./links";
-import { keepTogether, keepTogetherIn } from "@/lib/kbeauty/keepTogether";
+import { keepTogetherIn } from "@/lib/kbeauty/keepTogether";
 
 /**
  * The Reference drawer — the universe map as a lookup that opens over the
@@ -325,15 +325,19 @@ function Profile({ ctx }: { ctx: SectionCtx }) {
               {chain.map((s, i) => (
                 <li key={s.company.id}>
                   <span className="text-text-faint">{i === 0 ? "rolls into" : "which rolls into"}</span>{" "}
-                  <CompanyName id={s.company.id} className="text-text">
-                    {s.company.nameEn}
-                  </CompanyName>
-                  {s.company.ticker && (
-                    <>
-                      {" "}
-                      <TickerButton ticker={s.company.ticker} onSelect={onSelect} />
-                    </>
-                  )}
+                  {/* The name and its ticker in one no-wrap unit: a no-break space does not hold a button, and "001040.KS — 51.2% held"
+                      began a line at 320 ("rolls into CJ Corp" / "001040.KS"). */}
+                  <span className="whitespace-nowrap">
+                    <CompanyName id={s.company.id} className="text-text">
+                      {s.company.nameEn}
+                    </CompanyName>
+                    {s.company.ticker && (
+                      <>
+                        {" "}
+                        <TickerButton ticker={s.company.ticker} onSelect={onSelect} />
+                      </>
+                    )}
+                  </span>
                   <span className="text-text-faint">
                     {" — "}
                     {s.link.stakePct != null ? `${s.link.stakePct}% held, ` : ""}
@@ -659,7 +663,7 @@ function ShelfPresence({ companyId }: { companyId: string }) {
   const children = useMemo(() => KBEAUTY_COMPANIES.filter((x) => x.parent?.companyId === companyId && x.brands.length > 0).map((x) => x.nameEn), [companyId]);
   const line = ladders ? presenceLine(companyId, ladders, children) : null;
   if (!line) return null;
-  return <span className="mt-0.5 block text-label text-text-dim">{keepTogether(line)}</span>;
+  return <span className="mt-0.5 block text-label text-text-dim">{keepTogetherIn(line)}</span>;
 }
 
 /**

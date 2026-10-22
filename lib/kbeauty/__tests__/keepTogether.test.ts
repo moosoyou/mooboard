@@ -1,4 +1,6 @@
 import { createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
+import fs from "node:fs";
+import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { KeepTogether, LETTER_TICKERS, keepTogether, keepTogetherIn } from "../keepTogether";
@@ -6,10 +8,11 @@ import { ABOUT_THE_DATA } from "../aboutData";
 import { K_BRAND_DEFINITION, RANK_DEFINITION, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, snapshotLine } from "../amazonTerms";
 import { KBEAUTY_COMPANIES } from "../universe";
 
-const NB = " ";
-const HY = "‑";
-/** What a reader's eye sees: the no-break characters as the plain ones they stand for. */
-const plain = (s: string) => s.replace(/ /g, " ").replace(/‑/g, "-");
+const NB = "\u00a0";
+/** A unit no space can hold, as the tree walk sets it. */
+const U = (s: string) => `<span class="whitespace-nowrap">${s}</span>`;
+/** What a reader's eye sees: the no-break space as the plain one it stands for. */
+const plain = (s: string) => s.replace(/\u00a0/g, " ");
 
 describe("keepTogether — one set of no-break rules for display text", () => {
   it("holds a space before '—', '–' and '·' to the word before it, so the mark never begins a line", () => {
@@ -23,16 +26,28 @@ describe("keepTogether — one set of no-break rules for display text", () => {
     expect(keepTogether(" · biggest single climb")).toBe(" · biggest single climb");
   });
 
-  it("holds a date together: day and month, and month and year", () => {
-    expect(keepTogether("the turnover of 8 Oct")).toBe(`the turnover of 8${NB}Oct`);
-    expect(keepTogether("to 21 Oct 2026 on Beauty")).toBe(`to 21${NB}Oct${NB}2026 on Beauty`);
-    expect(keepTogether("since October 2024")).toBe(`since October${NB}2024`);
-    expect(keepTogether("the 12 months to Aug 2025")).toBe(`the 12 months to Aug${NB}2025`);
-    expect(keepTogether("22 Sep–7 Oct")).toBe(`22${NB}Sep–7${NB}Oct`);
-    expect(keepTogether("8–14 Oct vs 15–21 Oct")).toBe(`8–14${NB}Oct vs 15–21${NB}Oct`);
+  it("holds a date together: day and month, and month and year — and to the word before it, so it never sits alone on a line", () => {
+    // "…market-wide turnover of" / "8 Oct.", "Amazon Spain · to" / "22 Oct", "from" / "Jul 2020.", "in" / "October 2024." stood alone.
+    expect(keepTogether("the turnover of 8 Oct.")).toBe(`the turnover of${NB}8${NB}Oct.`);
+    expect(keepTogether("Amazon Spain · to 22 Oct")).toBe(`Amazon Spain${NB}· to${NB}22${NB}Oct`);
+    expect(keepTogether("its 12-month windows, from Jul 2020.")).toBe(`its 12-month windows, from${NB}Jul${NB}2020.`);
+    expect(keepTogether("went private off HKEX in October 2024.")).toBe(`went private off HKEX in${NB}October${NB}2024.`);
+    expect(keepTogether("to 21 Oct 2026 on Beauty")).toBe(`to${NB}21${NB}Oct${NB}2026 on Beauty`);
+    expect(keepTogether("the 12 months to Aug 2025")).toBe(`the 12 months to${NB}Aug${NB}2025`);
+    expect(keepTogether("as of the 20 Oct 2026 close")).toBe(`as of the${NB}20${NB}Oct${NB}2026 close`);
+    // A range is held to the word before it as a date is; its own break, after the dash, is the tree walk's (a no-wrap span).
+    expect(keepTogether("over 22 Sep–7 Oct")).toBe(`over${NB}22${NB}Sep–7${NB}Oct`);
+    expect(keepTogether("8–14 Oct vs 15–21 Oct")).toBe(`8–14${NB}Oct vs${NB}15–21${NB}Oct`);
+    expect(keepTogether("2024 or Jan–Jul 2025")).toBe(`2024 or${NB}Jan–Jul${NB}2025`);
+    // A half-year or a quarter: "H1 2026 vs H1" / "2025", "₩767.5bn in" / "2Q26)." on the Companies driver card.
+    expect(keepTogether("H1 2026 vs H1 2025")).toBe(`H1${NB}2026 vs${NB}H1${NB}2025`);
+    expect(keepTogether("₩2.31tn in H1 2026), ₩767.5bn in 2Q26), 1H25 sales")).toBe(`₩2.31tn in${NB}H1${NB}2026), ₩767.5bn in${NB}2Q26), 1H25 sales`);
+    expect(keepTogether("21 brands, 2022 to 2Q2026.")).toBe(`21 brands, 2022 to${NB}2Q2026.`);
+    // After a mark, a bracket or a comma the break stays: "· 21 Oct", "– 5 Oct", "(2 May 2025", ", 30 September".
     expect(keepTogether("1 Sept, 30 September 2026, 4 June")).toBe(`1${NB}Sept, 30${NB}September${NB}2026, 4${NB}June`);
+    expect(keepTogether("before 29 Aug 2025 (2 May 2025 for China)")).toBe(`before${NB}29${NB}Aug${NB}2025 (2${NB}May${NB}2025 for China)`);
     // Not a date: a count before a lower-case word, a year alone, a four-digit number before a month.
-    expect(keepTogether("the 30 days to 21 Oct")).toBe(`the 30 days to 21${NB}Oct`);
+    expect(keepTogether("the 30 days to 21 Oct")).toBe(`the 30 days to${NB}21${NB}Oct`);
     expect(keepTogether("2026 Oct")).toBe("2026 Oct");
     expect(keepTogether("in 2025, may rise")).toBe("in 2025, may rise");
     // An ISO date to the word before it: "2026-09-29" sat alone on a History line at 320.
@@ -40,13 +55,19 @@ describe("keepTogether — one set of no-break rules for display text", () => {
     expect(keepTogether("delisted — taken private 2024-10")).toBe(`delisted${NB}— taken private${NB}2024-10`);
   });
 
-  it("gives 'top-10' and 'K-brand(s)' a non-breaking hyphen, and no other hyphen", () => {
-    expect(keepTogether("30 top-10 listing-days")).toBe(`30 top${HY}10 listing-days`);
-    expect(keepTogether("Top-30: K-brand slots")).toBe(`Top${HY}30: K${HY}brand slots`);
-    expect(keepTogether("≥12 K-brands, a K-brand's")).toBe(`≥12 K${HY}brands, a K${HY}brand's`);
-    expect(keepTogether("K-beauty, slot-days, market-wide, 7-day, top-ranked")).toBe("K-beauty, slot-days, market-wide, 7-day, top-ranked");
+  it("never changes a hyphen: 'K-brand' and 'top-10' keep the ASCII one, so in-page search and a copied string still match them", () => {
+    // U+2011 held them once; Chrome's find-in-page did not match "K-brand" typed with a keyboard hyphen, and a copy kept U+2011.
+    for (const s of ["30 top-10 listing-days", "Top-30: K-brand slots", "≥12 K-brands, a K-brand's", "K-beauty, slot-days, market-wide, 7-day, top-ranked"]) {
+      expect(keepTogether(s)).toBe(s);
+    }
+    expect(keepTogether(ABOUT_THE_DATA.map((s) => s.measures + s.limits.join(" ")).join(" "))).not.toMatch(/[\u2011\u2060]/);
     // "top 100" with a space is held too ("100" alone on a line at 320); "top listing" is not a number.
     expect(keepTogether("the Amazon Best Sellers top 100, its top listing")).toBe(`the Amazon Best Sellers top${NB}100, its top listing`);
+  });
+
+  it("holds a bare '%' to the word before it, so it never begins a line", () => {
+    expect(keepTogether("(existing shares, per press), % and price undisclosed")).toBe(`(existing shares, per press),${NB}% and price undisclosed`);
+    expect(keepTogether("≤ 25% residency")).toBe(`≤${NB}25% residency`);
   });
 
   it("holds a ticker to the word before it", () => {
@@ -60,7 +81,7 @@ describe("keepTogether — one set of no-break rules for display text", () => {
 
   it("holds a pair 'a → b' as one unit", () => {
     expect(keepTogether(", median best rank #62 → #76.")).toBe(`, median best rank #62${NB}→${NB}#76.`);
-    expect(keepTogether("banked 26 Jul → 22 Oct · 1,234 market-days read")).toBe(`banked 26${NB}Jul${NB}→${NB}22${NB}Oct${NB}· 1,234 market-days read`);
+    expect(keepTogether("banked 26 Jul → 22 Oct · 1,234 market-days read")).toBe(`banked${NB}26${NB}Jul${NB}→${NB}22${NB}Oct${NB}· 1,234 market-days read`);
   });
 
   it("holds '≥' and '≤' to their number", () => {
@@ -98,7 +119,7 @@ describe("keepTogether — one set of no-break rules for display text", () => {
     expect(held).toBeGreaterThan(10);
     const amazon = ABOUT_THE_DATA.find((s) => s.id === "amazon")!;
     expect(amazon.limits.map((l) => keepTogether(l))).toContain(
-      `Amazon sometimes answers the collector with its automated-access check, or with a short or empty page${NB}— most often in Japan, often in France and Germany, and in the UK too, read on 22 of the 30 days to 21${NB}Oct${NB}2026 on Beauty (24 on Facial skin care); the gaps are under Cadence and lag.`,
+      `Amazon sometimes answers the collector with its automated-access check, or with a short or empty page${NB}— most often in Japan, often in France and Germany, and in the UK too, read on 22 of the 30 days to${NB}21${NB}Oct${NB}2026 on Beauty (24 on Facial skin care); the gaps are under Cadence and lag.`,
     );
   });
 
@@ -127,7 +148,7 @@ describe("keepTogetherIn — the rules over a rendered tree", () => {
 
   it("walks a component's children but not its own output, and holds a space to it as to a word", () => {
     const out = html(keepTogetherIn(createElement("p", null, createElement(Opaque, null, "K-brands · 8 Oct"), " — then")));
-    expect(out).toBe(`<p><i>own text 8 Oct${"K" + HY}brands${NB}· 8${NB}Oct</i>${NB}— then</p>`);
+    expect(out).toBe(`<p><i>own text 8 Oct${U("K-brands")}${NB}· 8${NB}Oct</i>${NB}— then</p>`);
   });
 
   it("keeps every child in its place with its key, and returns what it did not change as it was", () => {
@@ -147,7 +168,42 @@ describe("keepTogetherIn — the rules over a rendered tree", () => {
 
   it("leaves code and SVG alone, and is a wrapper as well as a call", () => {
     expect(html(keepTogetherIn(createElement("code", null, "8 Oct")))).toBe("<code>8 Oct</code>");
-    expect(html(createElement(KeepTogether, null, createElement("p", null, "top-10 days to 21 Oct")))).toBe(`<p>top${HY}10 days to 21${NB}Oct</p>`);
+    expect(html(createElement(KeepTogether, null, createElement("p", null, "top-10 days to 21 Oct")))).toBe(`<p>${U("top-10")} days to${NB}21${NB}Oct</p>`);
+  });
+
+  it("sets a unit no space can hold in a no-wrap span, its characters as written", () => {
+    // "K-" / "brands", "top-" / "30" and "22 Sep–" / "7 Oct" each broke in Chrome; a span holds them with the ASCII hyphen kept.
+    expect(html(keepTogetherIn(createElement("p", null, "≥18 K-brands · the top-30 on 8 Oct")))).toBe(`<p>≥18 ${U("K-brands")}${NB}· the ${U("top-30")} on${NB}8${NB}Oct</p>`);
+    expect(html(keepTogetherIn(createElement("p", null, "than over 22 Sep–7 Oct in the US")))).toBe(`<p>than over${NB}${U(`22${NB}Sep–7${NB}Oct`)} in the US</p>`);
+    expect(html(keepTogetherIn(createElement("p", null, "8–14 Oct, or Jan–Jul 2025")))).toBe(`<p>${U(`8–14${NB}Oct`)}, or${NB}${U(`Jan–Jul${NB}2025`)}</p>`);
+    // An ISO date breaks at its hyphens in Chrome: "KIND through 2026-09-" / "29" in a narrow History cell at 320.
+    expect(html(keepTogetherIn(createElement("p", null, "none on KRX KIND through 2026-09-29")))).toBe(`<p>none on KRX KIND through${NB}${U("2026-09-29")}</p>`);
+    expect(html(keepTogetherIn(createElement("p", null, "HS 3304.99.9000, 2004–2011, 2022-2025")))).toBe("<p>HS 3304.99.9000, 2004–2011, 2022-2025</p>");
+    // Read as text, nothing is added: the hyphen a reader searches for is the one on the page.
+    const text = html(keepTogetherIn(createElement("p", null, "a K-brand, its top-10 days"))).replace(/<[^>]+>/g, "");
+    expect(text).toBe("a K-brand, its top-10 days");
+    // A plain string goes in, and comes out a string where it holds no unit.
+    expect(keepTogetherIn("the turnover of 8 Oct.")).toBe(`the turnover of${NB}8${NB}Oct.`);
+    expect(html(keepTogetherIn("K-brand slots"))).toBe(`${U("K-brand")} slots`);
+  });
+
+  it("adds no span where an ancestor already keeps its text on one line", () => {
+    expect(html(keepTogetherIn(createElement("p", null, "of ", createElement("span", { className: "whitespace-nowrap" }, "K-brand"), " slots")))).toBe(
+      `<p>of ${U("K-brand")} slots</p>`,
+    );
+    expect(html(keepTogetherIn(createElement("span", { className: "block truncate" }, "K-brands")))).toBe('<span class="block truncate">K-brands</span>');
+  });
+
+  it("leaves screen-reader-only text as written: it never wraps on screen", () => {
+    const el = createElement("p", null, createElement("caption", { className: "sr-only" }, "K-brands on 8 Oct"), "K-brands");
+    expect(html(keepTogetherIn(el))).toBe(`<p><caption class="sr-only">K-brands on 8 Oct</caption>${U("K-brands")}</p>`);
+  });
+
+  it("keys a unit's fragment where its text sits in an array, and not where JSX placed it", () => {
+    const list = keepTogetherIn(["K-brands", createElement("b", { key: "x" }, "x"), "top-10"]) as ReactElement[];
+    expect(list.map((c) => c.key)).toEqual(["kt:0", "x", "kt:2"]);
+    const p = keepTogetherIn(createElement("p", null, "a ", "K-brand")) as ReactElement<{ children: ReactElement[] }>;
+    expect(p.props.children[1].key).toBeNull();
   });
 });
 
@@ -174,11 +230,11 @@ describe("the Amazon prose as rendered holds its breaks", () => {
 
   it("Today: the rail's floors, the header's list and date, and the snapshot line", () => {
     const html = render(createElement(ShelfGallery, { captures: { DE: ladder("2026-10-21", { 7: anua(7) }) }, priors: { DE: ladder("2026-10-20", { 17: anua(17) }) } }));
-    expect(html).toContain(`≥1 K${HY}brands${NB}· ≥1 listings in 1 market`);
-    expect(html).toContain(`K${HY}brand listings in the Amazon Best Sellers top${NB}100`);
-    expect(html).toContain(`DE 21${NB}Oct`);
-    expect(html).toContain(`(days present, top${HY}10 listing-days) is in Shelf${NB}· History.`);
-    expect(html).toContain(`Beauty${NB}· top${NB}100${NB}· <span class="whitespace-nowrap">DE 21${NB}Oct</span>`);
+    expect(html).toContain(`≥1 ${U("K-brands")}${NB}· ≥1 listings in 1 market`);
+    expect(html).toContain(`${U("K-brand")} listings in the Amazon Best Sellers top${NB}100`);
+    expect(html).toContain(`DE${NB}21${NB}Oct`);
+    expect(html).toContain(`(days present, ${U("top-10")} listing-days) is in Shelf${NB}· History.`);
+    expect(html).toContain(`Beauty${NB}· top${NB}100${NB}· <span class="whitespace-nowrap">DE${NB}21${NB}Oct</span>`);
     // Not the listing itself: an Amazon title is not the board's prose, and is printed as read.
     expect(html).toContain("Anua Heartleaf 77% Soothing Toner");
   });
@@ -187,23 +243,55 @@ describe("the Amazon prose as rendered holds its breaks", () => {
     const html = render(createElement(RankArrows, { captures: { DE: ladder("2026-10-21", { 7: anua(7) }) }, priors: { DE: ladder("2026-10-20", { 17: anua(17) }) } }));
     expect(html).toContain(`20${NB}Oct${NB}→${NB}21${NB}Oct`);
     expect(html).toContain(`<b class="text-text">#1${NB}→${NB}#100</b> track`);
-    expect(html).toContain(`≥1 K${HY}brands${NB}· ≥1 moves`);
+    expect(html).toContain(`≥1 ${U("K-brands")}${NB}· ≥1 moves`);
   });
 
   it("Who holds: its header's floor sentence, each window's dates, and its limit", () => {
     const H = ledgerOf("2026-08-01", "2026-09-29", { US: () => ({ place: { 3: L("AN1", "Anua toner"), 5: L("MC1", "medicube cream") } }) });
     const html = render(createElement(ShelfConcentration, { data: H }));
-    expect(html).toContain(`Every K${HY}brand, owner, slot and listing count is a floor${NB}(≥).`);
-    expect(html).toContain(`23–29${NB}Sep`);
-    expect(html).toContain(`vs 16–22${NB}Sep`);
-    expect(html).toContain(`one Amazon Best Sellers top${HY}100 list, read once a day${NB}— not a share of sales`);
+    expect(html).toContain(`Every ${U("K-brand")}, owner, slot and listing count is a floor${NB}(≥).`);
+    // In a no-wrap cell already: no span of its own.
+    expect(html).toContain(`whitespace-nowrap text-micro font-normal text-text-faint block">23–29${NB}Sep</span>`);
+    expect(html).toContain(`vs${NB}${U(`16–22${NB}Sep`)}`);
+    expect(html).toContain(`one Amazon Best Sellers ${U("top-100")} list, read once a day${NB}— not a share of sales`);
     // No hyphen of another word turns: "slot-days", "K-beauty" print as written.
     expect(html).toContain("Who holds the K-beauty shelf");
-    expect(html).toMatch(/K‑brand<\/span> <span class="whitespace-nowrap">slot-days/);
+    // A hand-held no-wrap span gets no second one inside it.
+    expect(html).toMatch(/<span class="whitespace-nowrap">K-brand<\/span> <span class="whitespace-nowrap">slot-days/);
+    expect(html).not.toContain('<span class="whitespace-nowrap"><span class="whitespace-nowrap">');
+    // No non-breaking hyphen anywhere on the view: "K-brand" is found by in-page search as typed.
+    expect(html).not.toMatch(/\u2011/);
+  });
+
+  it("Today: a rail name whose only break is before its number stays on one line ('Centellian' / '24' read as a count)", () => {
+    const c24 = (rank: number): ShelfSlot => ({ rank, asin: "B0C24C0001", brand: "Centellian 24", title: "Centellian 24 Madeca Cream" });
+    const html = render(createElement(ShelfGallery, { captures: { DE: ladder("2026-10-21", { 4: c24(4), 7: anua(7) }) }, priors: { DE: ladder("2026-10-20", {}) } }));
+    expect(html).toContain('<span class="block text-data font-semibold text-text truncate" title="Centellian 24">Centellian 24</span>');
+    expect(html).toContain('<span class="block text-data font-semibold text-text line-clamp-2 break-words">Anua</span>');
+  });
+
+  it("an owner's name and its ticker share one no-wrap span wherever the ticker is a component's own text or a button", () => {
+    const src = (f: string) => fs.readFileSync(path.join(process.cwd(), "components/kbeauty", f), "utf8");
+    // The Shelf lede: "APR Corp" / "278470.KS · biggest single climb" at 390.
+    expect(src("ShelfPanel.tsx")).toMatch(/<span className="whitespace-nowrap">\s*<CompanyName id=\{res\.company\.id\}[^>]*>\s*\{res\.company\.nameEn\}\s*<\/CompanyName>\{" "\}\s*<ExposureTicker ticker=\{ticker\} via=\{via\} \/>\s*<\/span>/);
+    // The profile's owner chain ("rolls into CJ Corp" / "001040.KS — 51.2% held" at 320) and the Companies-tab row's.
+    expect(src("ReferenceDrawer.tsx")).toMatch(/<span className="whitespace-nowrap">\s*<CompanyName id=\{s\.company\.id\}[^>]*>\s*\{s\.company\.nameEn\}\s*<\/CompanyName>\s*\{s\.company\.ticker && \(\s*<>\s*\{" "\}\s*<TickerButton /);
+    expect(src("UniverseRows.tsx")).toMatch(/<span className="whitespace-nowrap">\s*<CompanyName id=\{up\.id\}>\{up\.nameEn\}<\/CompanyName>\s*\{up\.ticker && \(\s*<>\s*\{" "\}\s*<TickerButton /);
+  });
+
+  it("Korea's share and the Companies card hold their prose where it is rendered", () => {
+    const src = (f: string) => fs.readFileSync(path.join(process.cwd(), "components/kbeauty", f), "utf8");
+    const body = (s: string, fn: string) => s.slice(s.indexOf(`function ${fn}(`), s.indexOf("\n}\n", s.indexOf(`function ${fn}(`)));
+    const imports = src("ImportSharePanel.tsx");
+    for (const fn of ["MarketBlock", "ImportMethod"]) expect(body(imports, fn), fn).toMatch(/\n  return keepTogetherIn\(/);
+    expect(body(imports, "BlockRows")).toContain("{fell && keepTogetherIn(");
+    const companies = src("CompaniesPanel.tsx");
+    for (const fn of ["DriverCard", "Identity", "StockDetail"]) expect(body(companies, fn), fn).toMatch(/\n  return keepTogetherIn\(/);
+    expect(body(companies, "Section")).toContain("{keepTogetherIn(title)}");
   });
 
   it("a turnover clause holds its date wherever it is printed", () => {
     const html = renderToStaticMarkup(createElement(TurnoverTerm, { text: "The 30-day share spans the market-wide turnover of 8 Oct." }));
-    expect(html).toBe(`The 30-day share spans the market-wide turnover of 8${NB}Oct.`);
+    expect(html).toBe(`The 30-day share spans the market-wide turnover of${NB}8${NB}Oct.`);
   });
 });

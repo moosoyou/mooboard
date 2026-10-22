@@ -138,7 +138,9 @@ function MarketBlock({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
   const [market, ...rest] = m.title.split(" · ");
   const share = pctText(m.latest.korea);
   const figureRest = m.text.figure.slice(share.length);
-  return (
+  // The block's prose with its breaks held (keepTogether): a date, "K-brand", a "·" never starting a line ("12 months to Aug" /
+  // "2025 (19.0%)" split at 1440). The chart and the rows below hold their own.
+  return keepTogetherIn(
     <section className="border-b border-border px-4 pb-4 pt-4" aria-label={`${market}: Korea's share of imports`}>
       <div className="grid gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <div className="min-w-0">
@@ -180,7 +182,7 @@ function MarketBlock({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
         {hasImportChart(m) && <ShareChart m={m} />}
       </div>
       <BlockRows m={m} shelf={shelf} />
-    </section>
+    </section>,
   );
 }
 
@@ -240,7 +242,8 @@ function BlockRows({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
   const { fell, weight, amazon } = rows;
   return (
     <div className="mt-3 space-y-2.5 border-t border-border/60 pt-3 [&>*]:max-w-[110ch]">
-      {fell && (
+      {/* Row B: its dates and marks held together, as row D's are (keepTogether). */}
+      {fell && keepTogetherIn(
         <div>
           <p className="text-micro font-semibold uppercase tracking-wider text-text-faint">{fell.label}</p>
           {fell.spans.map((f) => (
@@ -262,7 +265,7 @@ function BlockRows({ m, shelf }: { m: ImportMarketView; shelf: ShelfRead }) {
               {fell.readsAs}
             </p>
           )}
-        </div>
+        </div>,
       )}
       {/* Row C: growth rates and shares, in the row text's own tone — no level, and no hue. Its tail, a step dimmer, opens the Method. */}
       {weight && (
@@ -332,8 +335,9 @@ function ShareChart({ m }: { m: ImportMarketView }) {
   const mono = "var(--font-mono), monospace";
   return (
     <div className="min-w-0">
-      {/* Every readout stacked, invisible, in the live one's grid cell: the line is as tall as the tallest at this width, so hovering never moves the chart. */}
-      <p className="num grid text-label text-text-dim">
+      {/* Every readout stacked, invisible, in the live one's grid cell: the line is as tall as the tallest at this width, so hovering never moves the chart.
+          Each held as the live one is (keepTogether): a "·" never begins a line, so the stack measures the line the reader sees. */}
+      {keepTogetherIn(<p className="num grid text-label text-text-dim">
         {readouts(m).map((r) => (
           <span key={r} aria-hidden className="invisible col-start-1 row-start-1">
             {r}
@@ -342,7 +346,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
         <span className="col-start-1 row-start-1" aria-live="polite">
           {at ? readout(m, at.point) : ""}
         </span>
-      </p>
+      </p>)}
       <div ref={ref} className="w-full" style={{ height: CHART_H }} onMouseLeave={() => setHoverAt(null)}>
         {geo && (
           <svg
@@ -466,7 +470,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
         <svg width={10} height={10} aria-hidden className="mt-[0.2em] shrink-0">
           <circle cx={5} cy={5} r={3.25} className="fill-panel stroke-text" strokeWidth={1.5} />
         </svg>
-        <span>{windowKey(m)}</span>
+        <span>{keepTogetherIn(windowKey(m))}</span>
       </p>
       {othersKey(m) && (
         <p className="mt-0.5 flex items-start gap-1.5 text-micro text-text-dim">
@@ -474,7 +478,7 @@ function ShareChart({ m }: { m: ImportMarketView }) {
             <line x1={0} x2={10} y1={m.others.length > 1 ? 3 : 5} y2={m.others.length > 1 ? 3 : 5} className="stroke-text-dim" strokeWidth={1.5} />
             {m.others.length > 1 && <line x1={0} x2={10} y1={7.5} y2={7.5} className="stroke-text-dim" strokeWidth={1.5} strokeDasharray={OTHER_DASH} />}
           </svg>
-          <span>{othersKey(m)}</span>
+          <span>{keepTogetherIn(othersKey(m))}</span>
         </p>
       )}
     </div>
@@ -489,7 +493,8 @@ function ShareChart({ m }: { m: ImportMarketView }) {
  * only then does the Method name its source, its attribution, its files, its threshold and its file's cadence.
  */
 export function ImportMethod({ weighed, usWeighed, au }: { weighed: boolean; usWeighed: boolean; au: boolean }) {
-  return (
+  // Every paragraph's breaks held (keepTogether): a date and the word before it ("before 29 Aug 2025"), "Jan–Jul 2025", "K-brand".
+  return keepTogetherIn(
     <footer className="px-4 py-4 text-micro text-text-faint">
       <details id={METHOD_ID}>
         <summary className="cursor-pointer font-semibold uppercase tracking-wider text-text-faint hover:text-text-dim">Method</summary>
@@ -558,14 +563,14 @@ export function ImportMethod({ weighed, usWeighed, au }: { weighed: boolean; usW
               total.
             </p>
           )}
-          {/* Row D's method, Amazon prose: its breaks held as the row's are (keepTogether). */}
-          {keepTogetherIn(<p>
+          {/* Row D's method, Amazon prose. */}
+          <p>
             <b className="font-medium text-text-dim">Amazon top 100</b> K-brand slots in the Amazon Best Sellers Beauty top 100, from the board’s own read once a day: Amazon
             Japan for Japan; Amazon Germany, France and Spain for the EU-27, one line each, never summed; Amazon US for the US. Each line, a floor (≥: {FLOOR_REASONS}),
             is the mean over the days read in the {SHELF_WINDOW_DAYS} days to the store’s newest read day, with their number when fewer, and its change against the{" "}
             {SHELF_WINDOW_DAYS} days ending {SHELF_LOOKBACK_DAYS} days earlier where the Overview shows one. Slots are listings, not units, revenue or market share.{" "}
             {SLOT_CHANGE_CAVEAT}
-          </p>)}
+          </p>
           <p>
             <b className="font-medium text-text-dim">Code</b> Each importer’s customs assign the code; e.g. some Korean sheet masks sit in 3304 in EU data and in 3307 in
             Korea’s, so this is not the Korean exports HS 3304 basis.
@@ -595,6 +600,6 @@ export function ImportMethod({ weighed, usWeighed, au }: { weighed: boolean; usW
           </p>
         </div>
       </details>
-    </footer>
+    </footer>,
   );
 }

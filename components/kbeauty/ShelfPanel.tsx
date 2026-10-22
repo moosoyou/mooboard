@@ -163,17 +163,20 @@ function ShelfLedeBar({
         {res && ownerEstablished(res) && (
           <>
             {" — "}
-            <CompanyName id={res.company.id} className="text-text-dim">
-              {res.company.nameEn}
-            </CompanyName>
             {ticker ? (
-              <>
-                {" "}
+              // The owner's name and its ticker in one no-wrap unit: a no-break space does not hold a button (CompanyName), and
+              // the ticker is ExposureTicker's own text, which keepTogetherIn does not see ("APR Corp" / "278470.KS · …" at 390).
+              <span className="whitespace-nowrap">
+                <CompanyName id={res.company.id} className="text-text-dim">
+                  {res.company.nameEn}
+                </CompanyName>{" "}
                 <ExposureTicker ticker={ticker} via={via} />
-              </>
+              </span>
             ) : (
               <>
-                {" "}
+                <CompanyName id={res.company.id} className="text-text-dim">
+                  {res.company.nameEn}
+                </CompanyName>{" "}
                 <span
                   className={`rounded-full border px-1 text-micro font-semibold tracking-wider ${EXPRESSION_CHIP[res.expression].cls}`}
                   title={

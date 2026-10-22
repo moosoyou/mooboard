@@ -193,6 +193,8 @@ export function ShelfGallery({
           {roster.map((r) => {
             const { ticker, via } = exposureOf(r.res);
             const active = brand === r.brand;
+            // A name whose only break is before its number ("Centellian 24"): see the name's span.
+            const numbered = /^\S+ \d+$/.test(r.brand);
             return (
               <button
                 key={r.brand}
@@ -203,8 +205,13 @@ export function ShelfGallery({
                 className={`flex w-full items-start gap-2 border-b border-border/30 px-3 py-1.5 text-left max-[359px]:gap-1 max-[359px]:pr-2 ${active ? "bg-panel-2" : "hover:bg-panel-2/50"}`}
               >
                 <span className="min-w-0 flex-1">
-                  {/* Two lines before an ellipsis: at 320px the floor mark beside the count cut "medicube" to "medic…". */}
-                  <span className="line-clamp-2 block break-words text-data font-semibold text-text">
+                  {/* Two lines before an ellipsis: at 320px the floor mark beside the count cut "medicube" to "medic…". But one line
+                      for a name whose only break is before its number: "Centellian" / "24" left the number alone on the second
+                      line, where it reads as a count; a no-break space cannot hold it, as the pair is wider than the rail at 320. */}
+                  <span
+                    className={`block text-data font-semibold text-text ${numbered ? "truncate" : "line-clamp-2 break-words"}`}
+                    title={numbered ? r.brand : undefined}
+                  >
                     {r.brand}
                   </span>
                   <span className="mt-px flex flex-wrap items-baseline gap-1 text-meta">
