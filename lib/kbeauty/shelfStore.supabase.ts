@@ -219,29 +219,39 @@ export async function refusedMarkets(date: string, nodes: string[]): Promise<Map
   return refusalsByMarket((data ?? []) as { marketplace: string; error: string | null }[]);
 }
 
+/** One kb_run row as `laneRunsSince` reads it. */
+export interface LaneRunRow {
+  captureDate: string;
+  node: string;
+  marketplace: string;
+  status: string;
+  /** The run row's error ("bot_check p1", "stopped p1: HTTP 503", "skipped: …"); null on an ok row. */
+  error: string | null;
+  /** When the row was written (timestamptz). */
+  capturedAt: string | null;
+}
+
 /**
  * Every run row on `nodes` × `markets` from `from` (a Seoul date) on — the
- * 07:20 run's pause guard counts the 07:00 run's banked lane-days from these.
- * A handful of rows a day; bounded by PostgREST's 1,000-row ceiling, which a
- * week of the 07:00 run's ten Western lanes is far inside. Throws on a failed
- * read, like `refusedMarkets`.
+ * 07:20 run's pause guard counts the 07:00 run's banked lane-days from these,
+ * and the badge pilot's health and today gates read them with their error and
+ * time (badgeGate.ts). A handful of rows a day; bounded by PostgREST's
+ * 1,000-row ceiling, which a week of the 07:00 run's ten Western lanes is far
+ * inside. Throws on a failed read, like `refusedMarkets`.
  */
-export async function laneRunsSince(
-  nodes: string[],
-  markets: string[],
-  from: string,
-): Promise<{ captureDate: string; node: string; marketplace: string; status: string }[]> {
+export async function laneRunsSince(nodes: string[], markets: string[], from: string): Promise<LaneRunRow[]> {
   const { data, error } = await db()
     .from("kb_run")
-    .select("capture_date,node,marketplace,status")
+    .select("capture_date,node,marketplace,status,error,captured_at")
     .in("node", nodes)
     .in("marketplace", markets)
     .gte("capture_date", from)
     .order("capture_date", { ascending: false })
     .limit(PAGE_SIZE);
   if (error) throw new Error(`kb_run lane read failed: ${error.message}`);
-  return ((data ?? []) as { capture_date: string; node: string; marketplace: string; status: string }[]).map((r) => ({
-    captureDate: r.capture_date, node: r.node, marketplace: r.marketplace, status: r.status,
+  const rows = (data ?? []) as { capture_date: string; node: string; marketplace: string; status: string; error: string | null; captured_at: string | null }[];
+  return rows.map((r) => ({
+    captureDate: r.capture_date, node: r.node, marketplace: r.marketplace, status: r.status, error: r.error ?? null, capturedAt: r.captured_at ?? null,
   }));
 }
 
