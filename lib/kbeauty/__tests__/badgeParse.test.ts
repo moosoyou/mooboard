@@ -1,0 +1,242 @@
+import { describe, expect, it } from "vitest";
+import { gunzipSync } from "node:zlib";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  badgeRegion,
+  BADGE_LADDERS,
+  bucketSeen,
+  classifyResponse,
+  evidenceDocument,
+  normalizeText,
+  parseBadge,
+  REGION_CAP,
+  TRIMMED_MARK,
+  trimProductPage,
+  type BadgeMarket,
+} from "../badge";
+import { ASIN, BOT_CHECK_FIXTURES, botCheckFixture, fetched, JP_ASIN, productPage, type PageOpts } from "./badgeFixtures";
+
+/**
+ * B1–B3, B5 — the badge's patterns, the product block, and the trimmed
+ * evidence (badge.ts; build spec §4.2–4.5). Synthetic pages written from the
+ * public descriptions of a product page; no live page was ever requested.
+ */
+
+const us = (badge: string | null, o: PageOpts = {}) => parseBadge(productPage({ badge, ...o }), "US", o.asin ?? ASIN);
+const jp = (badge: string | null, o: PageOpts = {}) => parseBadge(productPage({ market: "JP", badge, ...o }), "JP", o.asin ?? JP_ASIN);
+const line = (text: string) => `<div id="socialProofingAsinFaceout_feature_div"><span>${text}</span></div>`;
+
+describe("B1 — the US pattern: the minimum Amazon's text gives", () => {
+  it.each([
+    ["50+ bought in past month", 50],
+    ["900+ bought in past month", 900],
+    ["1K+ bought in past month", 1_000],
+    ["9K+ bought in past month", 9_000],
+    ["10K+ bought in past month", 10_000],
+    ["100K+ bought in past month", 100_000],
+    ["1,000+ bought in past month", 1_000],
+    ["1k+ bought in past month", 1_000],
+    ["1M+ bought in past month", 1_000_000],
+  ])("%s → %d", (text, floor) => {
+    const p = us(line(text));
+    expect(p).toMatchObject({ page_state: "product", badge_state: "shown", badge_floor: floor, badge_text: text, region_hits: 1 });
+  });
+
+  it("reads the text split across spans and joined by &nbsp;, and 'in the past month'", () => {
+    expect(us(line(`<span class="a-text-bold">1K+&nbsp;bought</span>&nbsp;in&nbsp;past month`))).toMatchObject({ badge_state: "shown", badge_floor: 1_000 });
+    expect(us(line(`<span>2K</span><span>+</span> <span>bought</span> in past month`))).toMatchObject({ badge_state: "shown", badge_floor: 2_000 });
+    expect(us(line("300+ bought in the past month"))).toMatchObject({ badge_state: "shown", badge_floor: 300, badge_text: "300+ bought in the past month" });
+    // Entities, decimal and hex.
+    expect(us(line("5K&#43; bought in past&#x20;month"))).toMatchObject({ badge_state: "shown", badge_floor: 5_000 });
+  });
+
+  it("never guesses: text the pattern does not read exactly is unparsed, never a number and never absent", () => {
+    for (const text of ["Bought in past month: 1K+", "1K bought in past month", "many bought in last month", "1.5+ bought in past month"]) {
+      const p = us(line(text));
+      expect(p.badge_state, text).toBe("unparsed");
+      expect(p.badge_floor).toBeNull();
+    }
+  });
+});
+
+describe("B2 — the Japanese pattern", () => {
+  it.each([
+    ["過去1か月で2000点以上購入されました", 2_000],
+    ["過去1ヶ月で2000点以上購入されました", 2_000],
+    ["過去1ヵ月で2000点以上購入されました", 2_000],
+    ["過去１か月で２０００点以上購入されました", 2_000],
+    ["過去1か月で2万点以上購入されました", 20_000],
+    ["過去1か月で10点以上購入されました", 10],
+    ["過去1か月で300点以上お買い上げ", 300],
+    ["過去1か月で1,000点以上購入されました", 1_000],
+    ["過去 1 か月 で 50 点以上 購入されました", 50],
+  ])("%s → %d", (text, floor) => {
+    expect(jp(line(text))).toMatchObject({ page_state: "product", badge_state: "shown", badge_floor: floor, region_hits: 1 });
+  });
+
+  it("uses plain digits and 万, never K; an unread variant is unparsed", () => {
+    expect(jp(line("過去1か月で2K点以上購入されました")).badge_state).toBe("unparsed");
+    expect(jp(line("過去1か月で多数購入されました")).badge_state).toBe("unparsed");
+  });
+
+  it("never reads Japan's text on a US page, nor the US text on a Japanese one: unparsed", () => {
+    expect(us(line("過去1か月で2000点以上購入されました")).badge_state).toBe("unparsed");
+    expect(jp(line("1K+ bought in past month")).badge_state).toBe("unparsed");
+  });
+});
+
+describe("B3 — the product block, never the whole page", () => {
+  it("does not count a carousel hit after the price block (it is recorded as a page hit only)", () => {
+    const p = us(line("1K+ bought in past month"), { carousel: true });
+    expect(p).toMatchObject({ badge_state: "shown", badge_floor: 1_000, region_hits: 1, page_hits: 3 });
+    const none = us(null, { carousel: true });
+    expect(none).toMatchObject({ badge_state: "absent", region_hits: 0, page_hits: 2 });
+  });
+
+  it("two equal hits → shown; two different → unparsed", () => {
+    expect(us(line("1K+ bought in past month"), { badge2: line("1K+ bought in past month") })).toMatchObject({ badge_state: "shown", badge_floor: 1_000, region_hits: 2 });
+    expect(us(line("1K+ bought in past month"), { badge2: line("2K+ bought in past month") })).toMatchObject({ badge_state: "unparsed", badge_floor: null, region_hits: 2 });
+  });
+
+  it("no hit with the ratings anchor → absent; without it → unparsed (missing is not low)", () => {
+    expect(us(null)).toMatchObject({ badge_state: "absent", badge_floor: null, badge_text: null, region_hits: 0 });
+    expect(us(null, { ratings: false })).toMatchObject({ badge_state: "unparsed", region_hits: 0 });
+  });
+
+  it("another locale's badge text in the block → unparsed", () => {
+    for (const t of ["Más de 1000 comprados el mes pasado", "Über 1000 im letzten Monat gekauft", "plus de 1000 achetés au cours du mois dernier", "1000+ gekocht in de afgelopen maand"]) {
+      expect(us(line(t)).badge_state, t).toBe("unparsed");
+      expect(us(null, { extraBlock: line(t) }).badge_state, t).toBe("unparsed");
+    }
+  });
+
+  it("ends the block at each price-block marker, else 60,000 characters on; never in the reviews", () => {
+    for (const id of ["corePriceDisplay_desktop_feature_div", "corePrice_desktop", "corePrice_feature_div", "apex_desktop"]) {
+      const html = productPage({ priceId: id, carousel: true });
+      const r = badgeRegion(html)!;
+      expect(r.how, id).toBe("price");
+      expect(html.slice(r.end)).toContain(`id="${id}"`);
+      expect(parseBadge(html, "US", ASIN)).toMatchObject({ badge_state: "shown", region_hits: 1 });
+    }
+    const capped = productPage({ priceId: null, filler: 70_000 });
+    const r = badgeRegion(capped)!;
+    expect(r).toMatchObject({ how: "cap" });
+    expect(r.end - r.start).toBe(REGION_CAP);
+    // No price block and reviews before the cap: the block stops at the review markup, and with no hit it is unparsed, never absent.
+    const toReviews = productPage({ priceId: null, badge: null, reviews: true });
+    expect(badgeRegion(toReviews)!.how).toBe("reviews");
+    expect(parseBadge(toReviews, "US", ASIN).badge_state).toBe("unparsed");
+  });
+
+  it("text normalisation: scripts and styles out, tags to spaces, entities decoded, NFKC, whitespace collapsed", () => {
+    expect(normalizeText(`<p>a<script>var b = "1K+ bought in past month";</script>c&amp;d&nbsp;&#x41;</p><style>x{}</style>　ＡＢ１`)).toBe("a c&d A AB1");
+  });
+});
+
+describe("served ASIN and the verdict's variation", () => {
+  it("reads the buy-box input first (id, else name), the canonical link only without it, and records the canonical ASIN", () => {
+    expect(us(null, { buyBoxBy: "name" })).toMatchObject({ served_asin: ASIN, served_from: "buy_box", canonical_asin: ASIN });
+    expect(us(line("1K+ bought in past month"), { buyBox: null })).toMatchObject({ page_state: "product", served_from: "canonical", badge_state: "unparsed" });
+    expect(us(line("1K+ bought in past month"), { canonical: "B0CANONIC1" })).toMatchObject({ page_state: "product", served_from: "buy_box", canonical_asin: "B0CANONIC1", badge_state: "unparsed" });
+    expect(us(line("1K+ bought in past month"), { canonical: null })).toMatchObject({ badge_state: "shown", canonical_asin: null });
+  });
+});
+
+describe("buckets", () => {
+  it("flags a minimum outside Amazon's observed ladders (it is stored as read)", () => {
+    expect(BADGE_LADDERS.US.slice(0, 3)).toEqual([50, 100, 200]);
+    expect(bucketSeen("US", 1_000)).toBe(true);
+    expect(bucketSeen("US", 1_500)).toBe(false);
+    expect(bucketSeen("JP", 10)).toBe(true);
+    expect(bucketSeen("JP", 20_000)).toBe(true);
+    expect(bucketSeen("JP", 1_100)).toBe(false);
+  });
+});
+
+/** Every product page shape the tests build, for B5. */
+function fixtures(): { name: string; html: string; market: BadgeMarket; asin: string }[] {
+  const out: { name: string; html: string; market: BadgeMarket; asin: string }[] = [];
+  const add = (name: string, o: PageOpts) => out.push({ name, html: productPage(o), market: o.market ?? "US", asin: o.market === "JP" ? JP_ASIN : ASIN });
+  add("US shown", {});
+  add("US shown, carousel, reviews", { carousel: true, reviews: true });
+  add("US absent, carousel", { badge: null, carousel: true });
+  add("US unparsed, no anchor", { badge: null, ratings: false });
+  add("US two different", { badge2: line("2K+ bought in past month") });
+  add("US script marker", { scriptMarker: true });
+  add("US canonical only", { buyBox: null });
+  add("US canonical differs", { canonical: "B0CANONIC1" });
+  add("US another variation", { buyBox: "B0OTHERVAR" });
+  add("US capped block", { priceId: null, filler: 70_000, carousel: true });
+  add("US block cut at reviews", { priceId: null, badge: null, reviews: true });
+  add("US other locale", { extraBlock: line("comprados el mes pasado") });
+  for (const id of ["corePrice_desktop", "corePrice_feature_div", "apex_desktop"]) add(`US ends at ${id}`, { priceId: id, carousel: true });
+  add("JP shown", { market: "JP" });
+  add("JP 万", { market: "JP", badge: line("過去1か月で2万点以上購入されました"), carousel: true, reviews: true });
+  add("JP absent", { market: "JP", badge: null });
+  return out;
+}
+
+const B5_FIELDS = ["page_state", "served_asin", "served_from", "canonical_asin", "badge_state", "badge_text", "badge_floor", "region_hits"] as const;
+
+describe("B5 — the trimmed evidence re-parses to the same answer", () => {
+  it("agrees with the whole page on every field but page_hits and the diagnostic marker, on every fixture", () => {
+    for (const f of fixtures()) {
+      const whole = parseBadge(f.html, f.market, f.asin);
+      const trimmed = trimProductPage(f.html);
+      const again = parseBadge(trimmed, f.market, f.asin);
+      for (const k of B5_FIELDS) expect(again[k], `${f.name}: ${k}`).toEqual(whole[k]);
+      expect(trimmed.startsWith(TRIMMED_MARK), f.name).toBe(true);
+      // Trimming a trimmed page changes nothing it reads.
+      const twice = parseBadge(trimProductPage(trimmed), f.market, f.asin);
+      for (const k of B5_FIELDS) expect(twice[k], `${f.name} (trimmed twice): ${k}`).toEqual(whole[k]);
+    }
+  });
+
+  it("keeps no review markup and no reviewer's name, and is far smaller than the page", () => {
+    for (const f of fixtures()) {
+      const trimmed = trimProductPage(f.html);
+      expect(trimmed, f.name).not.toMatch(/customerReviews|cm-cr/);
+      expect(trimmed, f.name).not.toContain("Jane Q. Reviewer");
+      expect(trimmed, f.name).not.toMatch(/<script/i);
+    }
+    // Everything outside the block is cut to the title, the canonical link, the ASIN input and the context around each badge-like text.
+    const page = productPage({ carousel: true, reviews: true }).replace("</body>", `<div id="footer">${"<p>footer</p>".repeat(10_000)}</div></body>`);
+    expect(page.length).toBeGreaterThan(100_000);
+    expect(trimProductPage(page).length).toBeLessThan(10_000);
+    // A block with no price marker is cut at 60,000 characters.
+    const big = productPage({ extraBlock: `<div>${"x".repeat(200_000)}</div>`, priceId: "apex_desktop" });
+    expect(trimProductPage(big).length).toBeLessThan(REGION_CAP + 5_000);
+  });
+
+  it("stores a 3xx as its status line and headers, with no Set-Cookie and no body", () => {
+    const page = fetched(undefined, { status: 301, headers: { location: "/Some-Slug/dp/B0TESTUS01?ref=x", server: "Server" } });
+    const doc = evidenceDocument(page, classifyResponse(page, "US", ASIN));
+    expect(doc).toContain("status: 301");
+    expect(doc).toContain("location: /Some-Slug/dp/B0TESTUS01?ref=x");
+    expect(doc).not.toMatch(/set-cookie/i);
+    // badgeFetch drops Set-Cookie before it reaches the evidence; a header map that still had one is filtered here too.
+    const leaky = fetched(undefined, { status: 302, headers: { location: "/x", "set-cookie": "session-id=1" } });
+    expect(evidenceDocument(leaky, classifyResponse(leaky, "US", ASIN))).not.toMatch(/set-cookie|session-id/i);
+  });
+
+  it("keeps every other non-product answer whole, under a comment naming the request and the status", () => {
+    for (const name of BOT_CHECK_FIXTURES) {
+      const body = botCheckFixture(name);
+      const page = fetched(body, { status: 503 });
+      const c = classifyResponse(page, "US", ASIN);
+      expect(c.page_state).toBe("bot_check");
+      const doc = evidenceDocument(page, c);
+      expect(doc.endsWith(body)).toBe(true);
+      expect(doc).toContain("status: 503");
+    }
+  });
+
+  it("re-parses the repo's banked best-seller pages as no product page at all (no title): never a badge", () => {
+    const dir = path.resolve(__dirname, "../fixtures/amazon");
+    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".html.gz") && !x.includes("trimmed"))) {
+      const html = gunzipSync(fs.readFileSync(path.join(dir, f))).toString("utf8");
+      expect(parseBadge(html, "US", ASIN).page_state, f).toMatch(/short_page|bot_check/);
+    }
+  });
+});
