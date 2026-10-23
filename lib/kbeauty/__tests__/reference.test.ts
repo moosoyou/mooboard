@@ -1856,9 +1856,14 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
     expect(K_BRAND_DEFINITION.startsWith(`${K_BRAND_SHORT} `)).toBe(true);
     expect(read("components/kbeauty/ShelfHistoryPanel.tsx")).toContain("<span>{K_BRAND_SHORT}</span>");
     expect(read("components/kbeauty/ShelfHistoryPanel.tsx")).not.toContain("Korean-founded brands now owned abroad included");
+    // Scoped to what is a floor: K-brand and owner counts, and the Track record's K-brand shares (of every listing's slots or
+    // points). The Track record's listing counts count untitled listings too, and an owner's share of attributed slot-days
+    // prints bare, so the unscoped "Shelf counts, and the shares built from them" said more than the board does.
     expect(ABOUT_THE_DATA.find((s) => s.id === "signals")!.limits).toContain(
-      "Shelf counts, and the shares built from them, are always floors, marked ≥: untitled slots, brands outside the map and titles the matcher misses are never counted; equity-accounted owners are named and never counted.",
+      "Shelf counts of K-brands and their owners, listings and slots are always floors, marked ≥, as are the Track record's K-brand shares (of all listings' top-10 slots or rank points): untitled slots, brands outside the map and titles the matcher misses are never counted as K-brands; equity-accounted owners are named and never counted. " +
+        "The Track record's counts of listings — top-10 overlap, stayers, spikers, occasional and top-10 listings — count every listing, untitled included, and are not floors.",
     );
+    expect(ABOUT_THE_DATA.find((s) => s.id === "signals")!.limits.join(" ")).not.toMatch(/Shelf counts(,| are)|shares built from them/);
   });
 
   it("says a listing is one ASIN, and that ratings counts are Amazon's global per-family counts, never a market's sales", () => {
@@ -1947,7 +1952,7 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
     expect(SHELF_TRACK_RECORD).toBe("Shelf\u00a0·\u00a0Track record");
     expect(RATINGS_TITLE).toBe("Amazon's star rating and global ratings count for this listing's variation family, as this store shows them; they can differ by store — never this market's sales");
     // Today points at Shelf · Track record in the words that view prints (its lede's), not the Reference's terms.
-    expect(snapshotLine("07:00 KST")).toBe("One read a day at 07:00 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (how often each listing held a slot over the last 30 days of reads, and how high) is in Shelf · Track record.");
+    expect(snapshotLine("07:00 KST")).toBe("One read a day at 07:00 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (how often each listing held a slot over the last 30 days of reads, and how high) is in Shelf\u00a0·\u00a0Track record.");
     for (const t of [RANK_SHORT, SLOT_CHANGE_CAVEAT, MOVE_CAVEAT, RATINGS_TITLE]) expect(t).not.toMatch(/unit sales|velocity|\bdemand\b|best-sell/i);
     expect([atLeast(12), atLeast(0), atLeast(16.04, 1)]).toEqual(["≥12", "0", "≥16.0"]);
     // A decimal floor rounds DOWN: half-up printed the 8–14 Oct mean 35.2857 as "≥35.3", more than the reads hold.

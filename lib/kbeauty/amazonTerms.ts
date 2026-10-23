@@ -142,10 +142,11 @@ export const RATINGS_TITLE = "Amazon's star rating and global ratings count for 
  * Point 3, for a view of one read (Shelf · Today, the Overview's Shelf tile): `time` is the read time, "07:00 KST".
  * It points at the view that sets a read beside its track record, Shelf · Track record, in the words that view prints
  * (its lede, `SNAPSHOT_RECORD_LINE`: how often each listing held a slot, and how high) — not "presence" or "top-10
- * days", which only the Reference's reading of it names.
+ * days", which only the Reference's reading of it names. The view's name is `SHELF_TRACK_RECORD`, held on both sides of
+ * "·" as the slot definition holds it, so a phone never breaks it as "Shelf ·" / "Track record.".
  */
 export function snapshotLine(time: string): string {
-  return `One read a day at ${time}: a snapshot of a ranking Amazon recalculates about hourly. The track record (how often each listing held a slot over the last 30 days of reads, and how high) is in Shelf · Track record.`;
+  return `One read a day at ${time}: a snapshot of a ranking Amazon recalculates about hourly. The track record (how often each listing held a slot over the last 30 days of reads, and how high) is in ${SHELF_TRACK_RECORD}.`;
 }
 
 /**

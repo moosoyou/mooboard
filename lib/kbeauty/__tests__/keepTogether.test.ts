@@ -277,7 +277,7 @@ describe("the Amazon prose as rendered holds its breaks", () => {
     expect(html).toContain(`≥1 ${U("K-brands")}${NB}· ≥1 listings in 1 market`);
     expect(html).toContain(`${U("K-brand")} listings in the Amazon Best Sellers top${NB}100`);
     expect(html).toContain(`DE${NB}21${NB}Oct`);
-    expect(html).toContain(`(how often each listing held a slot over the last${NB}30${NB}days of reads, and how high) is in Shelf${NB}· Track record.`);
+    expect(html).toContain(`(how often each listing held a slot over the last${NB}30${NB}days of reads, and how high) is in Shelf${NB}·${NB}Track record.`);
     expect(html).toContain(`Beauty${NB}· top${NB}100${NB}· <span class="whitespace-nowrap">DE${NB}21${NB}Oct</span>`);
     // Not the listing itself: an Amazon title is not the board's prose, and is printed as read.
     expect(html).toContain("Anua Heartleaf 77% Soothing Toner");

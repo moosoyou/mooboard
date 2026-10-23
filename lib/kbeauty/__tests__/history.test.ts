@@ -507,7 +507,7 @@ describe("ownerRead names the entity a claim actually belongs to", () => {
     expect(r.cannot).not.toMatch(/top-10 days/);
     expect(read("components/kbeauty/ShelfHistoryPanel.tsx")).toContain("${mk.top10Days} top-10 listing-days");
     // Shelf · Today points at the Track record in the words that view prints (its lede: how often each listing held a slot, and how high).
-    expect(snapshotLine("07:20 KST")).toBe("One read a day at 07:20 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (how often each listing held a slot over the last 30 days of reads, and how high) is in Shelf · Track record.");
+    expect(snapshotLine("07:20 KST")).toBe("One read a day at 07:20 KST: a snapshot of a ranking Amazon recalculates about hourly. The track record (how often each listing held a slot over the last 30 days of reads, and how high) is in Shelf\u00a0·\u00a0Track record.");
     expect(snapshotLine("07:00 KST")).not.toMatch(/presence|top-10 days/);
     expect(snapshotLine("07:00 KST")).not.toMatch(/listing-days|Shelf · History/);
   });

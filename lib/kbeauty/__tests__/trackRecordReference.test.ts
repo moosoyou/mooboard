@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ABOUT_THE_DATA, DERIVED_SIGNALS, MARKET_WIDE_TURNOVER_RULE, TRACK_RECORD_LEAVES_OUT, TRACK_RECORD_READINGS } from "../aboutData";
+import { ABOUT_THE_DATA, DERIVED_SIGNALS, MARKET_WIDE_TURNOVER_RULE, SHELF_FLOORS_LIMIT, TRACK_RECORD_LEAVES_OUT, TRACK_RECORD_READINGS } from "../aboutData";
 import { FLOOR_REASONS, LISTING_DEFINITION, RANK_POINTS_LINE, RANK_SHORT, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, SNAPSHOT_RECORD_LINE, TRACK_RECORD_LIMIT, snapshotLine } from "../amazonTerms";
 import { trackCacheControl } from "../cachePolicy";
 import { BREAK_SCOPE } from "../historyText";
 import { TRACK_WINDOW_DAYS } from "../trackRecord";
-import { NO_LANE } from "../trackRecordText";
+import { GLANCE_COLUMNS, NO_LANE } from "../trackRecordText";
 
 /**
  * Shelf · Track record in the Reference and across the board (T12, T18): the
@@ -93,17 +93,28 @@ describe("T18 — the Reference", () => {
     expect(all.filter((t) => t.includes("read in two halves"))).toEqual([MARKET_WIDE_TURNOVER_RULE[1]]);
     expect(all.filter((t) => t.includes("The Track record does so"))).toEqual([MARKET_WIDE_TURNOVER_RULE[1]]);
     expect(MARKET_WIDE_TURNOVER_RULE[1].split("market-wide").length - 1).toBe(0);
-    for (const added of [...TRACK_RECORD_READINGS, ...TRACK_RECORD_LEAVES_OUT, TRACK_RECORD_LIMIT])
+    for (const added of [...TRACK_RECORD_READINGS, ...TRACK_RECORD_LEAVES_OUT, TRACK_RECORD_LIMIT, SHELF_FLOORS_LIMIT])
       for (const c of [FLOOR_REASONS, SLOT_CHANGE_CAVEAT, RANK_SHORT, LISTING_DEFINITION]) expect(added).not.toContain(c);
     // RANK_POINTS_LINE: under the brand table, and once in the Reference.
     expect(all.filter((t) => t.includes(RANK_POINTS_LINE))).toHaveLength(1);
+  });
+
+  it("says which shelf figures are floors: K-brand and owner counts and the Track record's K-brand shares, never its listing counts", () => {
+    // The one floor line in Derived signals, which the Track record's "How this is counted →" opens.
+    expect(DERIVED_SIGNALS.limits.filter((t) => t.includes("floors, marked ≥"))).toEqual([SHELF_FLOORS_LIMIT]);
+    // Untitled slots are left out of the K-brand count only: the share of top-10 slots counts them in its denominator (the readings).
+    expect(SHELF_FLOORS_LIMIT).toContain("are never counted as K-brands;");
+    expect(TRACK_RECORD_READINGS[0]).toContain("all top-10 slot-days over the reads counted, untitled ones included");
+    // Every count of listings the glance prints after Reads is named as exact, in the glance's own words.
+    for (const c of GLANCE_COLUMNS.slice(2)) expect(SHELF_FLOORS_LIMIT).toContain(c.head.toLowerCase());
+    expect(SHELF_FLOORS_LIMIT).toContain("count every listing, untitled included, and are not floors.");
   });
 
   it("points the slot definition and Today's snapshot line at the Track record, in its own figures", () => {
     // Named by what the view prints (its lede: how often each listing held a slot, and how high), not "presence" or "top-10
     // days", which the view never prints and only the Reference's reading names.
     expect(SLOT_DEFINITION).toContain("how consistently a listing holds a slot over many reads (in Shelf\u00a0·\u00a0Track record, how often it held one over the last 30 days of reads, and how high) is its track record");
-    expect(snapshotLine("07:00 KST")).toContain("(how often each listing held a slot over the last 30 days of reads, and how high) is in Shelf · Track record.");
+    expect(snapshotLine("07:00 KST")).toContain("(how often each listing held a slot over the last 30 days of reads, and how high) is in Shelf\u00a0·\u00a0Track record.");
     expect(SNAPSHOT_RECORD_LINE).toContain("how often each listing held a slot in the top 100, and how high");
     for (const s of [SLOT_DEFINITION, snapshotLine("07:00 KST")]) expect(s).not.toMatch(/presence|top-10 days/);
     // "Held a slot" is the one phrase, in the Listing definition the readings point to as well.
@@ -150,7 +161,7 @@ describe("T12 — one name per concept across the board", () => {
     const amazonLines = all.filter((t) => /track record/i.test(t));
     for (const t of amazonLines)
       expect(
-        [amazon.feeds, amazon.cadence, SLOT_DEFINITION, MARKET_WIDE_TURNOVER_RULE[1], DERIVED_SIGNALS.feeds, TRACK_RECORD_LIMIT, ...TRACK_RECORD_READINGS, ...TRACK_RECORD_LEAVES_OUT].includes(t),
+        [amazon.feeds, amazon.cadence, SLOT_DEFINITION, MARKET_WIDE_TURNOVER_RULE[1], DERIVED_SIGNALS.feeds, TRACK_RECORD_LIMIT, SHELF_FLOORS_LIMIT, ...TRACK_RECORD_READINGS, ...TRACK_RECORD_LEAVES_OUT].includes(t),
         t,
       ).toBe(true);
   });

@@ -944,6 +944,19 @@ export const TRACK_RECORD_LEAVES_OUT: readonly string[] = [
 ];
 
 /**
+ * Derived signals' one floor line, scoped to what is a floor. A floor undercounts K-brands: untitled slots, brands
+ * outside the map and matcher misses never count as one. So K-brand and owner counts are floors, and so are the Track
+ * record's two K-brand shares, whose denominator is every listing (all top-10 slots, all rank points). Not every shelf
+ * figure is: the Track record's counts of listings (its glance columns after Reads, trackRecord.ts foldLane) count every
+ * listing, untitled included, and print bare; and an owner's share of attributed K-brand slot-days (Who holds, On
+ * Amazon) is a ratio of two floors, printed bare. The unscoped "Shelf counts, and the shares built from them" covered
+ * both (to 2026-10-23).
+ */
+export const SHELF_FLOORS_LIMIT =
+  "Shelf counts of K-brands and their owners, listings and slots are always floors, marked ≥, as are the Track record's K-brand shares (of all listings' top-10 slots or rank points): untitled slots, brands outside the map and titles the matcher misses are never counted as K-brands; equity-accounted owners are named and never counted. " +
+  "The Track record's counts of listings — top-10 overlap, stayers, spikers, occasional and top-10 listings — count every listing, untitled included, and are not floors.";
+
+/**
  * Release 2's "Derived signals" entry — every definition, threshold and guard
  * behind Breadth and concentration, Volume and unit value, Who holds the
  * K-beauty shelf, On Amazon · last 30 days and Concentration, READ FROM THE
@@ -976,7 +989,7 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     `The named destination contributing most is named only when World rose more than ${pctOf(FLAT_YOY)} and every destination was drawn; Rest of world, a residual of many countries, is never the one named, however large its bar; when it added at least as much as the named destination (to 0.1pp), the sentence gives its pp beside it.`,
     `The Overview's year to date gives up to ${YTD_ADDED_MOST} named destinations that added most to World's growth, in pp of World's year-earlier total; Rest of world, a residual, is never one of them — its pp follows in brackets when it added and would rank among them: at least as much as the last one given (to 0.1pp), or fewer than ${YTD_ADDED_MOST} given.`,
     `Two kinds of window, each named where it is shown. Calendar windows of ${SHELF_WINDOW_DAYS} days — the reads in the ${SHELF_WINDOW_DAYS} days to a date — are read by the Overview, Korea's share and Who holds the K-beauty shelf (the ${SHELF_WINDOW_DAYS} days to the newest read day against the ${SHELF_WINDOW_DAYS} days before them), so a day not read shortens a window rather than reaching further back. Read-count windows of ${SHELF_WINDOW_DAYS} reads — the last ${SHELF_WINDOW_DAYS} reads against the ${SHELF_WINDOW_DAYS} before them, which can cover more than ${SHELF_WINDOW_DAYS} days where a day was not read — are read by the History strips (means), the owner scorecard and the owner cards (medians), so the two kinds can cover different days, and each prints its dates.`,
-    "Shelf counts, and the shares built from them, are always floors, marked ≥: untitled slots, brands outside the map and titles the matcher misses are never counted; equity-accounted owners are named and never counted.",
+    SHELF_FLOORS_LIMIT,
     "Customer shares are as filed: 'none at 10% or more' only where the note says so; a percentage derived from a ₩ amount uses the same filing's revenue on the same basis.",
     TRACK_RECORD_LIMIT,
     "Nothing is combined into a composite figure or estimated: each reading stands on its own, and a record sets a reading only against its own series' history.",

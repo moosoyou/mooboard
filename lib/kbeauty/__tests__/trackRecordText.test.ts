@@ -65,10 +65,10 @@ describe("§3 — the exact lines", () => {
     expect(T.GLANCE_COLUMNS.map((c) => c.head)).toContain(T.classWord("OCCASIONAL"));
     // The newness test counts one market's reads of the list (a lane's), never the list's across its markets.
     expect(T.LEGEND.spiker).toBe("in the latest top 20, and either occasional or first held a slot within that market's last 7 reads of the list");
-    expect(T.LEGEND.kBrand.startsWith(K_BRAND_SHORT)).toBe(true);
     // "Brand · owner:", then the definition as a whole sentence (no dash before a capital).
     expect(T.LEGEND.brandOwner).toBe("Brand · owner:");
-    expect(T.LEGEND.kBrand).toContain("Blue marks an owner you can buy; dashed, IPO pending; private owners are grey; no owner is shown where the parent is not established.");
+    // Word for word, as every other legend constant: the K-brand definition's first sentence, then the owner marks.
+    expect(T.LEGEND.kBrand).toBe(`${K_BRAND_SHORT} Blue marks an owner you can buy; dashed, IPO pending; private owners are grey; no owner is shown where the parent is not established.`);
   });
 
   it("heads the glance, labels it once, and dates a lane whose latest read is older than the newest shown", () => {
