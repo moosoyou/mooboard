@@ -165,8 +165,8 @@ export interface HaltEvent {
   text: string;
   /** h2 only: the slot it happened in (its ISO week is a week with a stop: gate 9). */
   slot?: SlotRef;
-  /** h2 only: which of its five kinds (see `haltEvents`), so the report can name each item's own event. */
-  part?: "i" | "ii" | "iii" | "iv" | "v";
+  /** h2 only: which of its six kinds (see `haltEvents`), so the report can name each item's own event. */
+  part?: "i" | "ii" | "iii" | "iv" | "v" | "vi";
   /** h2 (ii) and (iv): the request's sequence number in its run. */
   seq?: number;
   /** h1 and h3: the pilot day whose next morning it read. */
@@ -217,7 +217,12 @@ const key = (...xs: (string | number)[]) => xs.join("|");
  *      SQL v3.5 dates them the same way. (iii) and (iv) are never this
  *      invocation's own nor a slot still in progress; (v) an end row that
  *      lost an evidence page (`evidence_missing` > 0: a failed write, which
- *      stops its run), at its written_at.
+ *      stops its run), at its written_at; (vi) a slot holding more attempt
+ *      rows than its end row (not a stopped one: that is i) says it requested
+ *      — another invocation's lost-claim close took the slot's end row while a
+ *      run of it was asking, so that run's own end row, and any stop only it
+ *      would have recorded, was refused (final round 1) — at the later of the
+ *      end row's written_at and the slot's last attempted_at.
  *  h3  a pilot day whose next-morning 07:00 US rows (Beauty, Facial skin
  *      care) were not in kb_run by 09:00 KST that morning, read once 09:00 KST
  *      has passed; at 09:00 KST that morning. Fixed then (review round 5): a
@@ -304,6 +309,27 @@ export function haltEvents(input: HaltInputs, now: Date): HaltEvent[] {
       : `${a.marketplace} request ${a.seq} (${a.asin}) of ${a.run_date} has no recorded answer`;
     push("h2", unfinishedAt(a.attempted_at), text, { slot: a, part: "iv", seq: a.seq });
   }
+  // h2 (vi) — a slot holding more attempt rows than its end row says it requested. No run writes such an end row:
+  // a completed, partial or stood-down end row's `requested` is its attempt rows, and a stopped one is (i) already.
+  // It is what another invocation's lost-claim close leaves when it lands while a run of the same slot is asking:
+  // that run's own end row is then refused (the slot's key is taken), with any stop or lost evidence page only it
+  // would have recorded. Dated when the later of the two rows was written (an unreadable time: now).
+  const attemptsOf = new Map<string, AttemptRow[]>();
+  for (const a of input.attempts) attemptsOf.set(key(a.marketplace, a.run_date), [...(attemptsOf.get(key(a.marketplace, a.run_date)) ?? []), a]);
+  for (const r of input.runs) {
+    if (r.phase !== "end" || r.status === "stopped") continue;
+    const mine = attemptsOf.get(key(r.marketplace, r.run_date)) ?? [];
+    const said = r.requested ?? 0;
+    if (mine.length <= said) continue;
+    const times = [r.written_at, ...mine.map((a) => a.attempted_at)];
+    const at = times.some((x) => !Number.isFinite(ms(x))) ? "unreadable" : times.reduce((x, y) => (ms(y) > ms(x) ? y : x));
+    push(
+      "h2",
+      at,
+      `the ${r.marketplace} slot of ${r.run_date} holds ${mine.length} attempt row${mine.length === 1 ? "" : "s"}, but its end row (${r.status ?? "no status"}) says ${said} requested: another invocation closed the slot while its run was asking, so that run's own end row (and any stop it recorded) was not written`,
+      { slot: r, part: "vi" },
+    );
+  }
   return out.sort((a, b) => ms(a.at) - ms(b.at) || a.text.localeCompare(b.text));
 }
 
@@ -380,13 +406,22 @@ export function pilotWeek(attempts: readonly AttemptRow[], week: string): number
  * lost its end row is still a halt until the owner switches on, but it does
  * not cancel the ramp before the pilot has begun. From the first request day
  * on, every event counts, a stood-down slot's included.
+ *
+ * A pilot week is an ISO week holding an attempt row (`pilotWeek`), so the
+ * freeze is the cap of the last pilot week begun by the event's ISO week — its
+ * own when that week holds attempts. A halt in a week that never held one (a
+ * Wednesday stopped before its first request, which also stops that week) is
+ * not a pilot week of its own and freezes at the pilot week before it (final
+ * round 1): W45 asks 5, W46 stops before asking, W47 asks 5 again, never 10.
  */
 export function weekCap(k: number, attempts: readonly AttemptRow[], events: readonly HaltEvent[]): number {
   const ramp = (n: number) => BADGE_RAMP[Math.min(Math.max(n, 1), BADGE_PILOT_WEEKS) - 1];
   const firstDay = attempts.reduce<string | null>((d, a) => (d == null || a.run_date < d ? a.run_date : d), null);
   const first = firstDay == null ? undefined : events.find((e) => e.date >= firstDay);
   if (!first) return ramp(k);
-  return Math.min(ramp(k), ramp(pilotWeek(attempts, isoWeek(first.date))));
+  const by = isoWeek(first.date);
+  const begun = new Set(attempts.map((a) => a.iso_week).filter((w) => w <= by)).size;
+  return Math.min(ramp(k), ramp(Math.max(1, begun)));
 }
 
 /* ── Gate 10: health ─────────────────────────────────────────────────── */
@@ -574,7 +609,8 @@ export function badgeGate(input: GateInputs): GateVerdict {
   if (attempts.some((a) => a.marketplace === market && a.iso_week === clock.isoWeek)) return no(9, "read this week", at);
   // A stop this week, in either market — whatever recorded it: a stopped end
   // row, an answer that was not a product page, a request with no recorded
-  // answer, a slot that never finished, a lost evidence page (any h2 event of a
+  // answer, a slot that never finished, a lost evidence page, a slot whose end
+  // row another invocation wrote while it ran (any h2 event of a
   // slot in this ISO week, resumed or not). An end row lost with its run must
   // not let the rest of the week run once the owner has switched on again.
   const weekStop = events.find((e) => e.kind === "h2" && e.slot && isoWeek(e.slot.run_date) === clock.isoWeek);

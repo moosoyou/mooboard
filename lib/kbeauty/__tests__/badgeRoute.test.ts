@@ -597,7 +597,7 @@ describe("B8 — the run loop (store, request and clock mocked)", () => {
     db.obs = db.attempts.map((a) => ({ ...a, page_state: "product", requested_at: a.attempted_at }));
     db.runs = weeks.flatMap((d) => [
       { marketplace: "US", run_date: d, phase: "start", iso_week: isoWeek(d), slot: "wed", status: null, stop_state: null, written_at: `${d}T10:05:00Z` },
-      { marketplace: "US", run_date: d, phase: "end", iso_week: isoWeek(d), slot: "wed", status: "completed", stop_state: null, written_at: `${d}T10:06:00Z` },
+      { marketplace: "US", run_date: d, phase: "end", iso_week: isoWeek(d), slot: "wed", status: "completed", stop_state: null, requested: 1, written_at: `${d}T10:06:00Z` },
     ]);
     stubFetch((asin) => {
       vi.setSystemTime(Date.now() + 60_000);

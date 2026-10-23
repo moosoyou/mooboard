@@ -490,8 +490,9 @@ export function groupHalts(halts: readonly ReportHalt[], runs: readonly RunRecor
     if (h.kind === "h2" && h.slot) {
       k = `h2|${h.slot.marketplace}|${h.slot.run_date}`;
       cause = "stop";
-      const end = runs.find((r) => r.phase === "end" && r.status === "stopped" && r.marketplace === h.slot!.marketplace && r.run_date === h.slot!.run_date);
-      where = `${h.slot.marketplace} ${h.slot.run_date}${end ? `, ${end.stop_state ?? "no stop state"}` : ", its end row missing"}`;
+      const end = runs.find((r) => r.phase === "end" && r.marketplace === h.slot!.marketplace && r.run_date === h.slot!.run_date);
+      // A slot's end row that did not stop (h2 vi: another invocation's, written while the slot's run was asking) is named, never called missing.
+      where = `${h.slot.marketplace} ${h.slot.run_date}${!end ? ", its end row missing" : end.status === "stopped" ? `, ${end.stop_state ?? "no stop state"}` : `, its end row ${end.status ?? "with no status"}`}`;
     } else if (h.kind === "h1") {
       k = `h1|${h.pilotDay ?? h.date}`;
       cause = "refusal the morning after";
@@ -723,7 +724,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     );
   if (f.partial.length)
     s.push(
-      `<p class="warn">Runs that ended partial — the 180 s time budget, counted from the slot's start (the gates' and the selection's reads included), ran out. Not a stop and not a halt (spec §6): a partial run neither halts nor holds the ramp, and the next slot runs on its own at the next step. To review first, switch off outside the slot window. ${f.partial
+      `<p class="warn">Runs that ended partial — the 180 s time budget, counted from the slot's start (the gates' and the selection's reads included), ran out. Not a stop and not a halt (spec §6): a partial run neither halts nor holds the ramp, and the next slot runs on its own at its week's cap (the ramp's next step, unless an earlier halt has frozen it). To review first, switch off outside the slot window. ${f.partial
         .map(
           (r) =>
             `${esc(r.marketplace)} ${esc(r.run_date)}, ${r.requested} of ${r.selected} requested${r.started ? `, the slot started at ${esc(r.started)}` : ""}${r.first && r.last ? `, the first request at ${esc(r.first)} and the last at ${esc(r.last)} (a fixed 6 s pause between two)` : ""}`,

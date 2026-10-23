@@ -144,6 +144,21 @@ describe("the report's facts", () => {
     expect(r.html).toContain("3 halts: 1 refusal the morning after (the morning after 2026-11-04), 1 missing morning (2026-11-12, the morning after 2026-11-11), 1 stop (US 2026-11-18, bot_check)");
   });
 
+  it("safety: a slot whose end row another invocation wrote while its run was asking (h2 vi) is a stop, named by that end row — never 'its end row missing'", () => {
+    const p = pilot();
+    // US 11 Nov: the slot's only end row is a lost-claim close (stood down, 0 requested), though its 10 attempts were asked.
+    p.runs = p.runs.map((r) =>
+      r.phase === "end" && r.marketplace === "US" && r.run_date === "2026-11-11"
+        ? { ...r, status: "stood_down", reason: "the claim could not be confirmed (its start row may exist); nothing was asked", selected: 0, requested: 0, pages_ok: 0, badges_shown: 0, pilot_week: null, week_cap: null, written_at: "2026-11-11T10:05:02Z" }
+        : r,
+    );
+    const r = buildBadgeReport(p);
+    const vi = r.facts.halts.filter((h) => h.part === "vi");
+    expect(vi.map((h) => [h.slot?.run_date, h.at])).toEqual([["2026-11-11", "2026-11-11T10:05:10.000Z"]]);
+    expect(r.facts.haltGroups.map((g) => [g.cause, g.where])).toContainEqual(["stop", "US 2026-11-11, its end row stood_down"]);
+    expect(r.html).toContain("the US slot of 2026-11-11 holds 10 attempt rows, but its end row (stood_down) says 0 requested");
+  });
+
   it("safety: the stop is a halt not yet resumed; the stopped run is listed with its stored answer; the mornings after against the 7 days before", () => {
     expect(facts.stops.map((r) => [r.marketplace, r.run_date, r.stop_state])).toEqual([["US", "2026-11-18", "bot_check"]]);
     expect(facts.halts.length).toBeGreaterThan(0);
@@ -341,7 +356,7 @@ describe("the report's facts", () => {
     expect(r.facts.partial).toEqual([{ marketplace: "US", run_date: "2026-11-11", selected: 10, requested: 7, started: "2026-11-11T10:05:00Z", first: "2026-11-11T10:05:01Z", last: "2026-11-11T10:05:07Z" }]);
     // The budget counts from the slot's start, not from slow answers; a partial run gates nothing, so the owner is told how to review first.
     expect(r.html).toContain("Runs that ended partial — the 180 s time budget, counted from the slot's start (the gates' and the selection's reads included), ran out.");
-    expect(r.html).toContain("a partial run neither halts nor holds the ramp, and the next slot runs on its own at the next step. To review first, switch off outside the slot window.");
+    expect(r.html).toContain("a partial run neither halts nor holds the ramp, and the next slot runs on its own at its week's cap (the ramp's next step, unless an earlier halt has frozen it). To review first, switch off outside the slot window.");
     expect(r.html).not.toMatch(/answers were slow|before the next switch-on/);
     expect(r.html).toContain("US 2026-11-11, 7 of 10 requested, the slot started at 2026-11-11T10:05:00Z, the first request at 2026-11-11T10:05:01Z and the last at 2026-11-11T10:05:07Z");
     expect(r.facts.haltGroups.map((g) => g.where)).toEqual(["US 2026-11-18, bot_check"]);

@@ -67,7 +67,13 @@ export const maxDuration = 300;
  *     its start row, so the slot is closed with a stood-down end row at once
  *     ("the claim could not be confirmed"): a start row left without one would
  *     halt the pilot and stop its ISO week (review round 5). A later
- *     invocation that finds this slot's end row already there asks nothing;
+ *     invocation that finds this slot's end row already there asks nothing
+ *     (it has written only its own start row, which that end row closes).
+ *     Should that end row land while another invocation of the slot is
+ *     already asking, the asking run's own end row is refused (the key is
+ *     taken), with any stop only it would have recorded; the gates then read
+ *     the slot's attempt rows outnumbering that end row's count as a halt and
+ *     a week stop (h2 vi, badgeGate.ts, final round 1);
  *   6–12 the switch, the halt (and another slot still running), the pilot's
  *     weeks and cap, the week, health, today, and any read that failed
  *     (badgeGate.ts);
