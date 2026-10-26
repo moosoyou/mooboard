@@ -25,10 +25,8 @@ const db = vi.hoisted(() => ({
   runs: [] as Row[],
   attempts: [] as Row[],
   obs: [] as Row[],
-  evidence: new Map<string, string>(),
   claimError: null as null | { code: string; message: string },
   refuseObs: false,
-  refuseEvidence: false,
   /** Called before each attempt is accepted; return a message to refuse it. */
   attemptGate: null as null | ((row: Row) => string | null),
   calls: [] as string[],
@@ -68,13 +66,6 @@ const store = vi.hoisted(() => {
       log("putBadgeObs");
       if (db.refuseObs) return { ok: false, code: "23514", message: "violates check constraint" };
       db.obs.push(row);
-      return { ok: true };
-    }),
-    putBadgeEvidence: vi.fn(async (path: string, html: string) => {
-      log("putBadgeEvidence");
-      if (db.refuseEvidence) return { ok: false, code: "", message: "storage down" };
-      if (db.evidence.has(path)) return { ok: false, code: "", message: "The resource already exists" };
-      db.evidence.set(path, html);
       return { ok: true };
     }),
     readControl: vi.fn(async () => {
@@ -203,7 +194,7 @@ beforeEach(() => {
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   Object.assign(db, {
     control: { enabled: true, updated_at: "2026-10-30T00:00:00.000Z" },
-    runs: [], attempts: [], obs: [], evidence: new Map(), claimError: null, refuseObs: false, refuseEvidence: false, attemptGate: null,
+    runs: [], attempts: [], obs: [], claimError: null, refuseObs: false, attemptGate: null,
     calls: [], read: boardRead("2026-11-04"), laneRuns: healthy, refused: new Map(), failRead: null, mornings: bankedMornings,
   });
   for (const f of Object.values(store)) f.mockClear();
@@ -452,22 +443,26 @@ describe("B6 — the route's own gates: auth, production only, the env switch, t
 /* ── B8: the run loop ────────────────────────────────────────────────── */
 
 describe("B8 — the run loop (store, request and clock mocked)", () => {
-  it("one attempt row before each request, one request per ASIN, in track-record order, a fixed 6,000 ms apart; the rows and evidence in order", async () => {
+  it("one attempt row before each request, one request per ASIN, in track-record order, a fixed 6,000 ms apart; the rows in order, and no page kept", async () => {
     const r = await cron();
-    expect(r.body).toMatchObject({ pilot: "completed", market: "US", date: "2026-11-04", pilotWeek: 1, cap: 5, selected: 5, requested: 5, pagesOk: 5, evidenceMissing: 0 });
+    expect(r.body).toMatchObject({ pilot: "completed", market: "US", date: "2026-11-04", pilotWeek: 1, cap: 5, selected: 5, requested: 5, pagesOk: 5 });
     expect(r.body).not.toHaveProperty("stopState");
     expect(calls.map((c) => c.url)).toEqual([1, 2, 3, 4, 5].map((n) => `https://www.amazon.com/dp/${asinOf("US", n)}`));
     expect(calls.slice(1).map((c, i) => c.at - calls[i].at)).toEqual([BADGE_PAUSE_MS, BADGE_PAUSE_MS, BADGE_PAUSE_MS, BADGE_PAUSE_MS]);
-    // Per request: the attempt, then the request, then the observation, then the evidence.
-    const loop = db.calls.filter((c) => ["insertAttempt", "putBadgeObs", "putBadgeEvidence"].includes(c));
-    expect(loop).toEqual(Array.from({ length: 5 }, () => ["insertAttempt", "putBadgeObs", "putBadgeEvidence"]).flat());
+    // Per request: the attempt, then the request, then the observation — and no other write (no page is kept).
+    const loop = db.calls.filter((c) => !c.startsWith("read") && !["claimRun", "endRun", "laneRunsSince", "refusedMarkets", "getHistory"].includes(c));
+    expect(loop).toEqual(Array.from({ length: 5 }, () => ["insertAttempt", "putBadgeObs"]).flat());
     expect(db.attempts.map((a) => [a.seq, a.asin, a.iso_week])).toEqual([1, 2, 3, 4, 5].map((n) => [n, asinOf("US", n), "2026-W45"]));
     expect(db.obs.map((o) => [o.seq, o.page_state, o.badge_state, o.badge_floor, o.record_rank, o.latest_rank])).toEqual([1, 2, 3, 4, 5].map((n) => [n, "product", "shown", 1000, n, n]));
-    expect([...db.evidence.keys()]).toEqual([1, 2, 3, 4, 5].map((n) => `badge/US/2026-11-04/0${n}-${asinOf("US", n)}.html.gz`));
-    expect(endOf()).toMatchObject({ status: "completed", stop_state: null, selected: 5, requested: 5, pages_ok: 5, badges_shown: 5, evidence_missing: 0, pilot_week: 1, week_cap: 5, region: "icn1", slot: "wed", iso_week: "2026-W45" });
+    // Of each page's text, the product title and the badge's own words only.
+    expect(db.obs.map((o) => [o.page_title, o.badge_text, o.reason_code, o.final_host, o.final_path])).toEqual(
+      [1, 2, 3, 4, 5].map((n) => ["Test Brand Snail Mucin 96% Power Repairing Essence", "1K+ bought in past month", "one_floor", "www.amazon.com", `/dp/${asinOf("US", n)}`]),
+    );
+    expect(db.obs.every((o) => !("evidence_path" in o))).toBe(true);
+    expect(endOf()).toMatchObject({ status: "completed", stop_state: null, selected: 5, requested: 5, pages_ok: 5, badges_shown: 5, pilot_week: 1, week_cap: 5, region: "icn1", slot: "wed", iso_week: "2026-W45" });
     expect((endOf()!.selection as { available: number }).available).toBe(20);
     // The response carries counts and states, never a badge value.
-    expect(Object.keys(r.body).sort()).toEqual(["cap", "date", "elapsedMs", "evidenceMissing", "market", "pagesOk", "pilot", "pilotWeek", "reason", "requested", "selected", "states"]);
+    expect(Object.keys(r.body).sort()).toEqual(["cap", "date", "elapsedMs", "market", "pagesOk", "pilot", "pilotWeek", "reason", "requested", "selected", "states"]);
     expect(r.body.states).toEqual({ product: 5 });
     expect(JSON.stringify(r.body)).not.toMatch(/bought|badge/i);
   });
@@ -487,14 +482,14 @@ describe("B8 — the run loop (store, request and clock mocked)", () => {
       db.runs = [];
       db.attempts = [];
       db.obs = [];
-      db.evidence = new Map();
       stubFetch((asin, n) => (n === 3 ? answer(asin) : new Response(productPage({ asin }), { status: 200 })));
       const r = await cron();
       expect(r.body, state).toMatchObject({ pilot: "stopped", stopState: state, requested: 3, pagesOk: 2, reason });
       expect(calls, state).toHaveLength(3);
       expect(endOf(), state).toMatchObject({ status: "stopped", stop_state: state, requested: 3, pages_ok: 2, reason });
-      expect(db.obs.at(-1), state).toMatchObject({ seq: 3, page_state: state });
-      expect([...db.evidence.keys()].at(-1), state).toBe("badge/US/2026-11-04/03-B0US000003.failed.html.gz");
+      // The stopping answer is on record as its row alone: its state and reason code, no text of it.
+      expect(db.obs.at(-1), state).toMatchObject({ seq: 3, page_state: state, page_title: null, badge_text: null });
+      expect(typeof db.obs.at(-1)!.reason_code, state).toBe("string");
     }
   });
 
@@ -558,41 +553,24 @@ describe("B8 — the run loop (store, request and clock mocked)", () => {
     expect(isDatabaseAnswer("57P04"), "57P04").toBe(true);
   });
 
-  it("an observation write refused → no further request, and the stopped / store_write end row is written (the evidence still kept)", async () => {
+  it("an observation write refused — the whole record of its answer, as a failed evidence write was — stops the run at once: no further request, the stopped / store_write end row, the other market halted", async () => {
     db.refuseObs = true;
+    const r = await cron();
+    expect(r.body).toMatchObject({ pilot: "stopped", stopState: "store_write", requested: 1, pagesOk: 1 });
+    expect(r.body.reason).toBe("the observation of request 1 (B0US000001, product) could not be written: violates check constraint");
+    expect(calls).toHaveLength(1);
+    expect(endOf()).toMatchObject({ status: "stopped", stop_state: "store_write", requested: 1 });
+    db.refuseObs = false;
+    const jp = await cron({ market: "JP", at: "2026-11-04T10:30:00Z" });
+    expect(jp.body).toMatchObject({ pilot: "stood down", reason: expect.stringMatching(/^halted: (the US run of 2026-11-04 stopped \(store_write\)|US request 1 \(B0US000001\) of 2026-11-04 has no recorded answer) on 2026-11-04; review, then switch on again$/) });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("an observation write whose answer was lost (not confirmed) is a stop too, after its one request", async () => {
+    store.putBadgeObs.mockImplementationOnce(async () => ({ ok: false, code: "", message: "unexpected answer (HTTP 404): the write was not confirmed" }));
     const r = await cron();
     expect(r.body).toMatchObject({ pilot: "stopped", stopState: "store_write", requested: 1 });
     expect(calls).toHaveLength(1);
-    expect(endOf()).toMatchObject({ status: "stopped", stop_state: "store_write" });
-    expect(db.evidence.size).toBe(1);
-  });
-
-  it("an evidence upload refused → a failed write: the run stops at once (store_write, counted as evidence missing), no further request; the other market is halted", async () => {
-    db.refuseEvidence = true;
-    const r = await cron();
-    expect(r.body).toMatchObject({ pilot: "stopped", stopState: "store_write", requested: 1, pagesOk: 1, evidenceMissing: 1 });
-    expect(r.body.reason).toBe("the evidence page of request 1 (B0US000001, product) could not be stored: storage down");
-    expect(calls).toHaveLength(1);
-    expect(endOf()).toMatchObject({ status: "stopped", stop_state: "store_write", requested: 1, evidence_missing: 1 });
-    // The observation was written first: what came back is on record.
-    expect(db.obs).toHaveLength(1);
-    db.refuseEvidence = false;
-    const jp = await cron({ market: "JP", at: "2026-11-04T10:30:00Z" });
-    expect(jp.body).toMatchObject({ pilot: "stood down", reason: expect.stringMatching(/^halted: the US run of 2026-11-04 (stopped \(store_write\)|could not store 1 evidence page) on 2026-11-04; review, then switch on again$/) });
-    expect(calls).toHaveLength(1);
-  });
-
-  it("a non-product answer whose evidence could not be stored either: stopped on the answer, the lost page named in the reason", async () => {
-    stubFetch((asin, n) => (n === 2 ? new Response("x", { status: 503 }) : new Response(productPage({ asin }), { status: 200 })));
-    db.refuseEvidence = false;
-    store.putBadgeEvidence.mockImplementationOnce(async (path: string, html: string) => {
-      db.evidence.set(path, html);
-      return { ok: true };
-    });
-    store.putBadgeEvidence.mockImplementationOnce(async () => ({ ok: false, code: "", message: "storage down" }));
-    const r = await cron();
-    expect(r.body).toMatchObject({ pilot: "stopped", stopState: "http_refusal", requested: 2, evidenceMissing: 1, reason: "HTTP 503 on request 2 (B0US000002); its evidence page could not be stored either (storage down)" });
-    expect(calls).toHaveLength(2);
   });
 
   it("an unexpected failure inside the loop ends 'stopped' / error with the counts so far — the end row says how many requests were made", async () => {
@@ -603,9 +581,8 @@ describe("B8 — the run loop (store, request and clock mocked)", () => {
         asked.push(asin);
         return { requestUrl: `https://www.amazon.com/dp/${asin}`, url: `https://www.amazon.com/dp/${asin}`, status: 200, headers: {}, body: productPage({ asin }) };
       },
-      putObs: async () => ({ ok: true }),
-      putEvidence: (path) => {
-        if (path.includes("/02-")) throw new Error("storage client crashed");
+      putObs: (row) => {
+        if (row.seq === 2) throw new Error("store client crashed");
         return Promise.resolve({ ok: true });
       },
       now: () => Date.parse("2026-11-04T10:05:00Z"),

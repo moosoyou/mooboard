@@ -1,4 +1,4 @@
-import { badgeFloorText, bucketSeen, continuesRun, evidencePath, parseBadge, type BadgeMarket, type PageState } from "./badge";
+import { badgeFloorText, badgeVerdict, bucketSeen, continuesRun, rereadBadgeText, type BadgeMarket, type BadgeState, type PageState, type RegionEnd, type VerdictInput, type VerdictReason } from "./badge";
 import { haltEvents, seoulDate, slotsInProgress, unrequestedAttempts, type AttemptRow, type GateReading, type HaltEvent, type MorningRun } from "./badgeGate";
 import type { SelectionBasis } from "./badgeSelect";
 import { refusalOf } from "./collector";
@@ -29,6 +29,12 @@ import { turnoverText, type TurnoverSubject } from "./historyText";
  * one count: every table of badge figures, and every count of them, is per
  * market. US runs are read in parts at each market-wide turnover; Japan is
  * never labelled.
+ *
+ * NO PAGE IS KEPT, so none is linked or read here: each answer is its
+ * observation row (status, final host and path, the body's length and
+ * sha256, the verdict, its reason code and the parse's counts; of the page's
+ * text only the product title and a shown badge's strict match). The parser
+ * check works from that row alone.
  */
 
 /* ── Rows ────────────────────────────────────────────────────────────── */
@@ -46,7 +52,8 @@ export interface RunRecord {
   requested: number;
   pages_ok: number;
   badges_shown: number;
-  evidence_missing: number;
+  /** A count the database keeps (always 0 since owner SQL v3.8: no page is kept, so none can be lost); the gates still read it. */
+  evidence_missing?: number;
   pilot_week: number | null;
   week_cap: number | null;
   gate: GateReading | null;
@@ -63,23 +70,32 @@ export interface ObsRecord {
   requested_at: string;
   http_status: number | null;
   page_state: string;
+  reason_code: string | null;
+  final_host: string | null;
+  final_path: string | null;
+  body_length: number | null;
+  body_sha256: string | null;
   served_asin: string | null;
   served_from: string | null;
   canonical_asin: string | null;
   redirect_to: string | null;
   bot_marker: string | null;
+  page_title: string | null;
   badge_state: string | null;
   badge_text: string | null;
   badge_floor: number | null;
   region_hits: number | null;
   page_hits: number | null;
+  unread_hits: number | null;
+  other_locale: boolean | null;
+  ratings_anchor: boolean | null;
+  region_end: string | null;
   record_rank: number;
   latest_rank: number | null;
   presence: number | string;
   reads: number;
   top10_days: number;
   window_to: string;
-  evidence_path: string | null;
 }
 
 export interface ReportInput {
@@ -95,10 +111,6 @@ export interface ReportInput {
   /** `${market}|${asin}` → the board's title, for the K mark. */
   titles: Readonly<Record<string, string | null>>;
   attribute: (title: string, market: string) => string | null;
-  /** Evidence path → the stored page (null when it could not be read). */
-  evidence: Readonly<Record<string, string | null>>;
-  /** Evidence path → where the report links it (a local text file). */
-  evidenceLinks?: Readonly<Record<string, string>>;
 }
 
 /* ── Words ───────────────────────────────────────────────────────────── */
@@ -128,9 +140,12 @@ export const NO_REVENUE =
 /** What the quoted text is: the parser's match, not a copy of the page. */
 export const MATCHED_TEXT_NOTE =
   "The quoted text is the badge text as the parser matched it, normalised (full-width digits read as plain ones): the whole US badge, and Japan's up to its verb (購入, お買い上げ or 売れ; what follows it, such as されました, is not part of the match).";
-/** The parser check's page counts: shown, never compared. */
-export const PAGE_COUNTS_NOTE =
-  "The page counts are shown, not compared: at the run they count the whole page; the kept page holds the block (its copy cut before a video card, a Q&A block or review markup) and a window around each badge-like text above the reviews, at most 10, so a hit inside the block appears twice in it, one outside the block (a carousel's) once, and one near a video card, a Q&A block or review markup, or past the tenth window, not at all.";
+/** What is kept of each answer: no page, only its record (owner SQL v3.8). */
+export const RECORD_NOTE =
+  "No page is kept: each answer is its observation row alone — the status, the final host and path, the body's length and sha256, the verdict, its reason code and the parse's counts; of the page's text, only the product title (the seller's) and, on a shown badge, the badge text as the parser matched it. Nothing is stored in Storage.";
+/** What the parser check can and cannot do without a page. */
+export const PARSER_NOTE =
+  "With no page kept, the check re-reads what the row holds: a shown badge's matched text by today's strict pattern (it must read the whole text as one hit, to the same minimum), and the verdict and its reason by today's rules over the counts recorded at the run (the block's hits, badge-like texts the pattern did not read, another locale's text, the ratings anchor, how the block ended, which input named the variation); the block's hits are also held to be no more than the page's. It cannot catch a change of Amazon's markup the parse did not count: that shows as unparsed verdicts at the run.";
 /** The two markets, each in its own table and its own count. */
 const MARKETS = ["US", "JP"] as const;
 
@@ -264,7 +279,8 @@ export interface ReportFacts {
   changes: BucketChange[];
   /** Runs that served another variation for a listing: never compared (the badge is that variation's). */
   otherVariation: { market: string; asin: string; date: string; served: string | null; cell: string }[];
-  parser: { path: string; asin: string; market: string; date: string; atRun: string; now: string; agrees: boolean }[];
+  /** Each product page's (or another variation's) row re-read (`recheck`): what the run recorded, what today's rules make of it, and why not when they differ. */
+  parser: { asin: string; market: string; date: string; atRun: string; now: string; agrees: boolean; why: string[] }[];
   unseenBuckets: { market: string; asin: string; date: string; floor: number; text: string | null }[];
   /** Per run (one market each): track record #1–5 against #16–20, each cell a floor with its matched text. */
   separation: { market: string; date: string; label: string | null; reads: number | null; top: (string | null)[]; bottom: (string | null)[] }[];
@@ -287,15 +303,62 @@ const cellOf = (o: ObsRecord): string => {
   if (o.badge_state === "shown" && o.badge_floor != null) return prefix + badgeFloorText(o.badge_floor, o.badge_text);
   return prefix + (o.badge_state === "absent" ? "absent (no badge)" : "unparsed");
 };
-type ParserFields = Pick<ObsRecord, "page_state" | "served_asin" | "badge_state" | "badge_text" | "badge_floor" | "region_hits" | "page_hits">;
-/** One read of a kept page for the parser check: its verdict, a minimum as a floor with its matched text (never a bare count), its hits. */
-const parserRead = (r: ParserFields, where: "on the page" | "in the kept page"): string => {
-  const prefix = r.page_state === "other_asin" ? `another variation (${r.served_asin}): ` : "";
-  const verdict = !ok(r.page_state)
-    ? r.page_state
-    : prefix + (r.badge_state === "shown" && r.badge_floor != null ? `shown ${badgeFloorText(r.badge_floor, r.badge_text)}` : (r.badge_state ?? "no verdict"));
-  return `${verdict} · ${r.region_hits ?? "–"} in the block / ${r.page_hits ?? "–"} ${where}`;
+/** The floors' reading a stored reason code implies (the counts do not hold the minimums themselves). */
+const floorsOf = (reason: string | null): VerdictInput["floors"] =>
+  reason === "one_floor" ? "one" : reason === "floors_differ" ? "differ" : reason === "not_whole" ? "not_whole" : null;
+
+/**
+ * The parser check over one stored row, with no page (owner SQL v3.8): today's
+ * verdict over the counts recorded at the run (`badgeVerdict`), and a shown
+ * badge's matched text re-read by today's strict pattern (`rereadBadgeText`).
+ * It agrees when both give what the run recorded — the verdict, its reason
+ * and the minimum — and the block's hits are no more than the page's.
+ */
+export function recheck(o: ObsRecord): { verdict: { badge_state: BadgeState; reason: VerdictReason } | null; reread: number | null; agrees: boolean; why: string[] } {
+  const why: string[] = [];
+  const counts =
+    o.region_hits != null && o.page_hits != null && o.unread_hits != null && o.other_locale != null && o.ratings_anchor != null && o.region_end != null
+      ? { region_hits: Number(o.region_hits), page_hits: Number(o.page_hits), unread_hits: Number(o.unread_hits), other_locale: o.other_locale === true, ratings_anchor: o.ratings_anchor === true, region_end: o.region_end as RegionEnd }
+      : null;
+  if (!counts) return { verdict: null, reread: null, agrees: false, why: ["the row holds no parse counts"] };
+  const verdict = badgeVerdict({
+    served_from: o.served_from === "buy_box" || o.served_from === "canonical" ? o.served_from : null,
+    served_asin: o.served_asin,
+    canonical_asin: o.canonical_asin,
+    ...counts,
+    // A row with hits names how their minimums read in its reason; any other reason with hits cannot be read back (a disagreement).
+    floors: floorsOf(o.reason_code) ?? (counts.region_hits > 0 ? "not_whole" : null),
+  });
+  if (verdict.badge_state !== o.badge_state) why.push(`the counts now give ${verdict.badge_state}`);
+  if (verdict.reason !== o.reason_code) why.push(`the counts now give the reason ${verdict.reason}`);
+  if (counts.region_hits > counts.page_hits) why.push("more hits in the block than on the page");
+  let reread: number | null = null;
+  if (o.badge_state === "shown") {
+    reread = o.badge_text ? rereadBadgeText(o.badge_text, o.marketplace as BadgeMarket) : null;
+    if (reread == null) why.push("today's pattern does not read the kept text whole");
+    else if (reread !== Number(o.badge_floor)) why.push(`the kept text now reads ≥${reread.toLocaleString("en-US")}`);
+  } else if (o.badge_text != null || o.badge_floor != null) why.push("a badge text or minimum kept with no shown badge");
+  return { verdict, reread, agrees: why.length === 0, why };
+}
+
+/** One row as the parser check prints it: the verdict (a minimum as a floor with its matched text, never a bare count), its reason, its hits. */
+const recordedRead = (o: ObsRecord): string => {
+  const prefix = o.page_state === "other_asin" ? `another variation (${o.served_asin}): ` : "";
+  const verdict = o.badge_state === "shown" && o.badge_floor != null ? `shown ${badgeFloorText(o.badge_floor, o.badge_text)}` : (o.badge_state ?? "no verdict");
+  return `${prefix}${verdict} (${o.reason_code ?? "no reason"}) · ${o.region_hits ?? "–"} in the block / ${o.page_hits ?? "–"} on the page · ${o.unread_hits ?? "–"} unread`;
 };
+const recheckedRead = (o: ObsRecord, r: ReturnType<typeof recheck>): string => {
+  if (!r.verdict) return "–";
+  const text = o.badge_state !== "shown" ? "" : r.reread != null ? ` · the kept text re-reads ${badgeFloorText(r.reread, o.badge_text)}` : " · the kept text is not read whole";
+  return `${r.verdict.badge_state} (${r.verdict.reason})${text}`;
+};
+
+/** What a row records of an answer, in one line: status, final address, the body's length and hash (its first 12 hex digits), reason code. */
+export function recordLine(o: Pick<ObsRecord, "page_state" | "http_status" | "final_host" | "final_path" | "body_length" | "body_sha256" | "reason_code">): string {
+  const where = o.final_host ? ` from ${o.final_host}${o.final_path ?? ""}` : "";
+  const body = o.body_length != null && o.body_sha256 ? `, ${Number(o.body_length).toLocaleString("en-US")} bytes, sha256 ${o.body_sha256.slice(0, 12)}…` : ", no body read";
+  return `${o.page_state} (${o.reason_code ?? "no reason"}), ${o.http_status != null ? `HTTP ${o.http_status}` : "no status"}${where}${body}`;
+}
 
 export function reportFacts(input: ReportInput): ReportFacts {
   const now = input.generatedAt;
@@ -452,20 +515,13 @@ export function reportFacts(input: ReportInput): ReportFacts {
     .sort((a, b) => a.marketplace.localeCompare(b.marketplace) || a.run_date.localeCompare(b.run_date) || a.seq - b.seq)
     .map((o) => ({ market: o.marketplace, asin: o.asin, date: o.run_date, served: o.served_asin, cell: cellOf(o) }));
 
-  // The parser check: each stored product page re-parsed by today's parser.
-  const parser: ReportFacts["parser"] = [];
-  for (const o of input.obs) {
-    if (!o.evidence_path || !ok(o.page_state)) continue;
-    const page = input.evidence[o.evidence_path];
-    if (page == null) continue;
-    const p = parseBadge(page, o.marketplace as BadgeMarket, o.asin);
-    const atRun = parserRead(o, "on the page");
-    const nowRead = parserRead(p, "in the kept page");
-    parser.push({
-      path: o.evidence_path, asin: o.asin, market: o.marketplace, date: o.run_date, atRun, now: nowRead,
-      agrees: p.page_state === o.page_state && p.badge_state === o.badge_state && p.badge_floor === o.badge_floor && p.region_hits === o.region_hits,
+  // The parser check: each product page's row (or another variation's) re-read by today's rules — no page is kept.
+  const parser: ReportFacts["parser"] = input.obs
+    .filter((o) => ok(o.page_state))
+    .map((o) => {
+      const r = recheck(o);
+      return { asin: o.asin, market: o.marketplace, date: o.run_date, atRun: recordedRead(o), now: recheckedRead(o, r), agrees: r.agrees, why: r.why };
     });
-  }
   const unseenBuckets = input.obs
     .filter((o) => o.badge_floor != null && !bucketSeen(o.marketplace as BadgeMarket, o.badge_floor))
     .map((o) => ({ market: o.marketplace, asin: o.asin, date: o.run_date, floor: o.badge_floor!, text: o.badge_text }));
@@ -563,18 +619,6 @@ export function pendingLine(pending: readonly ReportHalt[], control: ReportInput
   return `Halt events newer than the switch's last change: ${pending.length} (newest: ${esc(newest.text)}, ${esc(newest.at)}). Switching on lifts all of them; review each under Halts first.`;
 }
 
-/** Where a request's stored page would be when its observation was never written: the .failed path first, then the product one. */
-export function answerPaths(a: { marketplace: string; run_date: string; seq: number; asin: string }): string[] {
-  const m = a.marketplace as BadgeMarket;
-  return [evidencePath(m, a.run_date, a.seq, a.asin, false), evidencePath(m, a.run_date, a.seq, a.asin, true)];
-}
-
-/** Every stored page the report may link for a request with no observation (the report script reads each, if there). */
-export function unansweredEvidencePaths(attempts: readonly AttemptRow[], obs: readonly { marketplace: string; run_date: string; seq: number }[]): string[] {
-  const seen = new Set(obs.map((o) => `${o.marketplace}|${o.run_date}|${o.seq}`));
-  return attempts.filter((a) => !seen.has(`${a.marketplace}|${a.run_date}|${a.seq}`)).flatMap(answerPaths);
-}
-
 /** The reads a run's lane rested on (the same for every listing of the run); null with no observation. */
 function runReads(rows: readonly ObsRecord[]): number | null {
   const reads = rows.map((o) => Number(o.reads)).filter(Number.isFinite);
@@ -610,7 +654,6 @@ const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "�
 
 export function buildBadgeReport(input: ReportInput): { html: string; facts: ReportFacts } {
   const f = reportFacts(input);
-  const link = (p: string | null) => (p && input.evidenceLinks?.[p] ? `<a href="${esc(input.evidenceLinks[p])}">stored page</a>` : p ? esc(p) : "–");
   const kOf = (market: string, asin: string) => {
     const t = input.titles[`${market}|${asin}`];
     const b = t ? input.attribute(t, market) : null;
@@ -618,7 +661,6 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
   };
   const ends = input.runs.filter((r) => r.phase === "end").sort((a, b) => a.run_date.localeCompare(b.run_date) || a.marketplace.localeCompare(b.marketplace));
   const s: string[] = [];
-  const linked = (p: string | null | undefined) => (p && input.evidenceLinks?.[p] ? p : null);
   /** Whether an item's own halt event (an h2 of that part, slot and request) has been lifted, as the Halts table's Resumed column says. */
   const heldState = (part: HaltEvent["part"], slot: { marketplace: string; run_date: string }, seq?: number) => {
     const h = f.halts.find((x) => x.kind === "h2" && x.part === part && x.slot?.marketplace === slot.marketplace && x.slot.run_date === slot.run_date && (seq == null || x.seq === seq));
@@ -626,10 +668,10 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     return h.resumedAt ? ` — resumed ${esc(h.resumedAt)}` : h.offSince ? ` — <b>not resumed</b> (switched off since ${esc(h.offSince)})` : " — <b>not resumed</b>";
   };
   /**
-   * What stopped a run, as stored. An observation is linked only when its state
-   * is the run's stop state; a request with no observation (a failed write, the
-   * loop's own failure) is linked by where its page would be; a refused attempt
-   * made no request at all.
+   * What stopped a run, as recorded (no page is kept): the observation whose
+   * state is the run's stop state, as its row records it; a request with no
+   * observation (a failed write, the loop's own failure) named as such; a
+   * refused attempt made no request at all.
    */
   const stopAnswer = (r: RunRecord): string => {
     if (r.stop_state === "attempt_refused") {
@@ -640,33 +682,25 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     }
     const mine = input.obs.filter((x) => x.marketplace === r.marketplace && x.run_date === r.run_date).sort((a, b) => b.seq - a.seq);
     const match = mine.find((o) => o.page_state === r.stop_state);
-    if (match) {
-      const p = linked(match.evidence_path);
-      return p ? link(p) : `request ${match.seq} (${esc(match.asin)}): its page is not stored (see the reason)`;
-    }
+    if (match) return `request ${match.seq} (${esc(match.asin)}): ${esc(recordLine(match))}`;
     const unanswered = input.attempts
       .filter((a) => a.marketplace === r.marketplace && a.run_date === r.run_date && !mine.some((o) => o.seq === a.seq))
       .sort((a, b) => b.seq - a.seq)[0];
-    if (unanswered) {
-      const p = answerPaths(unanswered).map(linked).find((x) => x != null);
-      return p
-        ? `${link(p)} — request ${unanswered.seq} (${esc(unanswered.asin)}), whose observation was never written`
-        : `request ${unanswered.seq} (${esc(unanswered.asin)}): no observation and no stored page (see the reason)`;
-    }
-    if (r.stop_state === "store_write" && mine[0]) return `request ${mine[0].seq} (${esc(mine[0].asin)}) was recorded (${esc(mine[0].page_state)}); its page could not be stored (see the reason)`;
+    if (unanswered) return `request ${unanswered.seq} (${esc(unanswered.asin)}): its observation was never written, so nothing of its answer is on record (see the reason)`;
     return "no answer on record (see the reason)";
   };
 
   s.push(`<h1>Badge pilot — private report</h1>
 <p class="lede">Generated ${esc(input.generatedAt.toISOString())}. Nothing here is public, and nothing in it is shown on the board. The switch is <b>${input.control ? (input.control.enabled ? "on" : "off") : "unreadable"}</b>${input.control ? `, last changed ${esc(input.control.updated_at)}` : ""}.</p>
 <p class="${f.pendingHalts.length || f.offHeld.length ? "warn" : "note"}">${pendingLine(f.pendingHalts, input.control, f.offHeld)}</p>
-<p class="scope">${esc(BESIDE_SCOPE)} ${esc(MARKET_SCOPE.US)} ${esc(MARKET_SCOPE.JP)} A US figure and a Japanese figure are never compared: every table of badge figures, and every count of them, is per market. ${esc(MATCHED_TEXT_NOTE)} ${esc(NO_REVENUE)}</p>`);
+<p class="scope">${esc(BESIDE_SCOPE)} ${esc(MARKET_SCOPE.US)} ${esc(MARKET_SCOPE.JP)} A US figure and a Japanese figure are never compared: every table of badge figures, and every count of them, is per market. ${esc(MATCHED_TEXT_NOTE)} ${esc(NO_REVENUE)}</p>
+<p class="note">${esc(RECORD_NOTE)}</p>`);
 
   // Run log.
   s.push(`<h2>Run log</h2>`);
   s.push(
     table(
-      ["Date", "Market", "Slot", "Status", "What stopped it", "Reason", "Pilot week · cap", "Selected", "Requested", "Product pages", "Evidence missing", "Health (as read)", "Refused today", "Region"],
+      ["Date", "Market", "Slot", "Status", "What stopped it", "Reason", "Pilot week · cap", "Selected", "Requested", "Product pages", "Health (as read)", "Refused today", "Region"],
       ends.map((r) => {
         const g = r.gate;
         const health = g
@@ -674,7 +708,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
           : "–";
         return [
           esc(r.run_date), esc(r.marketplace), esc(r.slot), esc(r.status), esc(r.stop_state ?? ""), esc(r.reason ?? ""),
-          r.pilot_week != null ? `${r.pilot_week} · ${r.week_cap}` : "–", String(r.selected), String(r.requested), String(r.pages_ok), String(r.evidence_missing),
+          r.pilot_week != null ? `${r.pilot_week} · ${r.week_cap}` : "–", String(r.selected), String(r.requested), String(r.pages_ok),
           esc(health), esc(g?.refusedToday ? Object.entries(g.refusedToday).map(([m, k]) => `${m}: ${k}`).join(", ") || "none" : "–"), esc(r.region ?? ""),
         ];
       }),
@@ -747,11 +781,6 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
             `${esc(r.marketplace)} ${esc(r.run_date)}, ${r.requested} of ${r.selected} requested${r.started ? `, the slot started at ${esc(r.started)}` : ""}${r.first && r.last ? `, the first request at ${esc(r.first)} and the last at ${esc(r.last)} (a fixed 6 s pause between two)` : ""}`,
         )
         .join("; ")}.</p>`,
-    );
-  const lost = ends.filter((r) => r.evidence_missing > 0);
-  if (lost.length)
-    s.push(
-      `<p class="warn">Evidence pages that could not be stored (each halted the pilot until the switch was next changed after it; the Resumed column under Halts): ${lost.map((r) => `${esc(r.marketplace)} ${esc(r.run_date)}: ${r.evidence_missing}${heldState("v", r)}`).join("; ")}.</p>`,
     );
 
   // Coverage.
@@ -828,15 +857,15 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
 
   // Parser check: one table per market (a US figure and a Japanese one never share a column).
   s.push(
-    `<h2>Parser check</h2><p class="note">Each kept product page re-read by today's parser, against what was read at the run; a minimum prints as a floor with the badge text as matched. ${esc(FLOOR_NOTE)} Only the verdict, the minimum and the hits in the product block are compared. ${esc(PAGE_COUNTS_NOTE)}</p>`,
+    `<h2>Parser check</h2><p class="note">Each product page's row (another variation's included) re-read by today's rules, against what was read at the run; a minimum prints as a floor with the badge text as matched. ${esc(FLOOR_NOTE)} ${esc(PARSER_NOTE)}</p>`,
   );
   for (const market of MARKETS) {
     const rows = f.parser.filter((p) => p.market === market);
     s.push(`<h3>${market}: parser check</h3>`);
     s.push(
       rows.length
-        ? table(["Date", "Listing", "At the run", "Now", "Agrees", "Page"], rows.map((p) => [esc(p.date), esc(p.asin), esc(p.atRun), esc(p.now), p.agrees ? "yes" : "<b>no</b>", link(p.path)]))
-        : `<p>No kept ${market} product page.</p>`,
+        ? table(["Date", "Listing", "At the run", "Now", "Agrees"], rows.map((p) => [esc(p.date), esc(p.asin), esc(p.atRun), esc(p.now), p.agrees ? "yes" : `<b>no</b> — ${esc(p.why.join("; "))}`]))
+        : `<p>No ${market} product page recorded.</p>`,
     );
     const unseen = f.unseenBuckets.filter((u) => u.market === market);
     if (unseen.length) s.push(`<p class="warn">${market}: minimums in a bucket not seen before (stored as read): ${unseen.map((u) => `${esc(u.asin)} ${esc(u.date)} ${esc(badgeFloorText(u.floor, u.text))}`).join("; ")}.</p>`);

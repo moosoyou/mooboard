@@ -1,13 +1,4 @@
-import {
-  classifyResponse,
-  continuesRun,
-  evidenceDocument,
-  evidencePath,
-  type BadgeMarket,
-  type Classified,
-  type FetchedPage,
-  type PageState,
-} from "./badge";
+import { classifyResponse, continuesRun, type BadgeMarket, type Classified, type FetchedPage, type PageState, type ReasonCode, type RegionEnd } from "./badge";
 import type { GateReading } from "./badgeGate";
 import type { SelectedAsin, SelectionBasis } from "./badgeSelect";
 
@@ -22,37 +13,38 @@ import type { SelectedAsin, SelectionBasis } from "./badgeSelect";
  *     180 s gone since the run began → end "partial"; nothing more is asked
  *     insert the attempt row          → refused, or not confirmed: end "stopped" (attempt_refused), no request
  *     fetch the page                  — exactly one HTTP request
- *     classify it; insert the observation → refused: end "stopped" (store_write), no further request
- *     upload the evidence (never overwriting) → counted when it fails
+ *     classify it; insert the observation → refused, or not confirmed: end "stopped" (store_write), no further request
  *     not a product page (nor another variation's) → end "stopped" (its state), no further request
- *     the evidence upload failed      → end "stopped" (store_write), no further request
  *     wait BADGE_PAUSE_MS
  *   end "completed"
  *
- * THE STOP RULE. A stop records what it can (the observation, then the
- * evidence), makes no further request, and ends the run "stopped" with what
- * stopped it. The route writes that end row; any stopped end row halts the
- * pilot, both markets, until the owner reviews it and switches on again
- * (badgeGate.ts, h2), and no more slots run that ISO week. There is no retry
- * and no other path: nothing is asked of Amazon again because a write failed.
+ * THE STOP RULE. A stop records what it can (the observation), makes no
+ * further request, and ends the run "stopped" with what stopped it. The route
+ * writes that end row; any stopped end row halts the pilot, both markets,
+ * until the owner reviews it and switches on again (badgeGate.ts, h2), and no
+ * more slots run that ISO week. There is no retry and no other path: nothing
+ * is asked of Amazon again because a write failed.
  *
- * A FAILED EVIDENCE WRITE IS A STOP (review round 2, option A). The build
- * spec's §6 and B8 said a failed upload is counted and the run goes on; every
- * failed write now stops the run at once instead, as every other abnormal
- * answer does, so a Storage outage costs at most one request with no page kept
- * — not the rest of the week's cap. Its end row is "stopped" / store_write,
- * with the count in evidence_missing.
+ * NO PAGE IS KEPT (replacing the evidence copy once kept in Storage). The
+ * observation row is the whole record of an answer (badge.ts, `Classified`:
+ * counts, a hash, the verdict and its reason code; of the page's text only
+ * the product title and a shown badge's strict match). Nothing is uploaded
+ * anywhere. The rule a failed evidence upload had (review round 2: a failed
+ * write stops the run at once) is the observation's: a write that is refused
+ * or not confirmed stops the run, so an outage costs at most one request
+ * with no record.
  */
 
 /** A fixed pause between two requests: about 8 a minute at most. Never adjusted, never varied. */
 export const BADGE_PAUSE_MS = 6_000;
 /**
  * No new request once this much of the run has gone. maxDuration is 300 s, and
- * the last iteration can still take the store's three 15 s writes and the
- * request's 20 s, then the fixed pause before the budget check that ends the
- * loop, then the end row's 15 s: 180 + 45 + 20 + 6 + 15 = 266 s (pinned in
- * badgePins.test.ts). The gates' and the selection's reads must come back
- * within the same 180 s (route.ts), so a stand-down's end row lands by 195 s.
+ * the last iteration can still take the store's two 15 s writes (the attempt
+ * and the observation) and the request's 20 s, then the fixed pause before the
+ * budget check that ends the loop, then the end row's 15 s: 180 + 30 + 20 + 6
+ * + 15 = 251 s (pinned in badgePins.test.ts). The gates' and the selection's
+ * reads must come back within the same 180 s (route.ts), so a stand-down's
+ * end row lands by 195 s.
  * The budget counts from the slot's start, not its first request: the gates'
  * and the selection's reads are inside it. Twenty requests at the fixed pause
  * take about 2–3 minutes, so a run that reaches it — slow reads before the
@@ -91,7 +83,6 @@ export interface RunDeps {
   insertAttempt(row: AttemptInsert): Promise<WriteOutcome>;
   fetchPage(market: BadgeMarket, asin: string): Promise<FetchedPage>;
   putObs(row: ObsInsert): Promise<WriteOutcome>;
-  putEvidence(path: string, html: string): Promise<WriteOutcome>;
   /** Milliseconds since the epoch. */
   now(): number;
   sleep(ms: number): Promise<void>;
@@ -115,6 +106,13 @@ export interface AttemptInsert {
   asin: string;
 }
 
+/**
+ * One observation: the whole record of an answer. Every field is a status, a
+ * code, a count, a flag, an ASIN, a host and path, a hash or the board's own
+ * figures — except two pieces of text: `page_title` (the product title, on a
+ * product page or another variation's) and `badge_text` (the strict pattern's
+ * match, on a shown badge only). No page text, no HTML, nothing else.
+ */
 export interface ObsInsert {
   marketplace: string;
   asin: string;
@@ -123,23 +121,32 @@ export interface ObsInsert {
   requested_at: string;
   http_status: number | null;
   page_state: PageState;
+  reason_code: ReasonCode;
+  final_host: string | null;
+  final_path: string | null;
+  body_length: number | null;
+  body_sha256: string | null;
   served_asin: string | null;
   served_from: string | null;
   canonical_asin: string | null;
   redirect_to: string | null;
   bot_marker: string | null;
+  page_title: string | null;
   badge_state: string | null;
   badge_text: string | null;
   badge_floor: number | null;
   region_hits: number | null;
   page_hits: number | null;
+  unread_hits: number | null;
+  other_locale: boolean | null;
+  ratings_anchor: boolean | null;
+  region_end: RegionEnd | null;
   record_rank: number;
   latest_rank: number;
   presence: number;
   reads: number;
   top10_days: number;
   window_to: string;
-  evidence_path: string | null;
 }
 
 export interface RunInsert {
@@ -156,7 +163,6 @@ export interface RunInsert {
   requested: number;
   pages_ok: number;
   badges_shown: number;
-  evidence_missing: number;
   pilot_week: number | null;
   week_cap: number | null;
   gate: GateReading | null;
@@ -171,7 +177,8 @@ export function attemptRow(k: SlotKey, seq: number, asin: string): AttemptInsert
 /** Presence at three decimals, as the column holds it (never rounded below a stayer's 0.8). */
 const presence3 = (p: number) => Math.min(1, Math.floor(p * 1000 + 1e-9) / 1000);
 
-export function obsRow(k: SlotKey, seq: number, a: SelectedAsin, requestedAt: string, c: Classified, evidence: string | null): ObsInsert {
+/** The observation row, field by field from the classified answer (never its `detail`, which is for the end row's reason). */
+export function obsRow(k: SlotKey, seq: number, a: SelectedAsin, requestedAt: string, c: Classified): ObsInsert {
   return {
     marketplace: k.market,
     asin: a.asin,
@@ -180,23 +187,32 @@ export function obsRow(k: SlotKey, seq: number, a: SelectedAsin, requestedAt: st
     requested_at: requestedAt,
     http_status: c.http_status,
     page_state: c.page_state,
+    reason_code: c.reason_code,
+    final_host: c.final_host,
+    final_path: c.final_path,
+    body_length: c.body_length,
+    body_sha256: c.body_sha256,
     served_asin: c.served_asin,
     served_from: c.served_from,
     canonical_asin: c.canonical_asin,
     redirect_to: c.redirect_to,
     bot_marker: c.bot_marker,
+    page_title: c.page_title,
     badge_state: c.badge_state,
-    badge_text: c.badge_text,
+    badge_text: c.badge_state === "shown" ? c.badge_text : null,
     badge_floor: c.badge_floor,
     region_hits: c.region_hits,
     page_hits: c.page_hits,
+    unread_hits: c.unread_hits,
+    other_locale: c.other_locale,
+    ratings_anchor: c.ratings_anchor,
+    region_end: c.region_end,
     record_rank: a.recordRank,
     latest_rank: a.latestRank,
     presence: presence3(a.presence),
     reads: a.reads,
     top10_days: a.top10Days,
     window_to: a.windowTo,
-    evidence_path: evidence,
   };
 }
 
@@ -205,7 +221,7 @@ export function startRow(k: SlotKey, region: string | null): RunInsert {
   return {
     marketplace: k.market, run_date: k.date, phase: "start", iso_week: k.isoWeek, slot: k.slot,
     status: null, stop_state: null, reason: null, node: "beauty",
-    selected: 0, requested: 0, pages_ok: 0, badges_shown: 0, evidence_missing: 0,
+    selected: 0, requested: 0, pages_ok: 0, badges_shown: 0,
     pilot_week: null, week_cap: null, gate: null, selection: null, region,
   };
 }
@@ -218,7 +234,6 @@ export interface EndFields {
   requested?: number;
   pages_ok?: number;
   badges_shown?: number;
-  evidence_missing?: number;
   /** Set once the ramp gate has passed. */
   pilotWeek?: number;
   cap?: number;
@@ -240,7 +255,6 @@ export function endRow(k: SlotKey, region: string | null, f: EndFields): RunInse
     requested: f.requested ?? 0,
     pages_ok: f.pages_ok ?? 0,
     badges_shown: f.badges_shown ?? 0,
-    evidence_missing: f.evidence_missing ?? 0,
     ...ramp,
     gate: f.gate ?? null,
     selection: f.selection ?? null,
@@ -257,7 +271,6 @@ export interface RunOutcome {
   requested: number;
   pages_ok: number;
   badges_shown: number;
-  evidence_missing: number;
   /** page_state → count, for the cron's response (no badge values). */
   states: Partial<Record<PageState, number>>;
 }
@@ -268,7 +281,7 @@ export interface RunOutcome {
  * invocation began (the time budget counts from it).
  */
 export async function runSlot(k: SlotKey, selected: readonly SelectedAsin[], startedAt: number, deps: RunDeps): Promise<RunOutcome> {
-  const out: RunOutcome = { status: "completed", stop_state: null, reason: null, requested: 0, pages_ok: 0, badges_shown: 0, evidence_missing: 0, states: {} };
+  const out: RunOutcome = { status: "completed", stop_state: null, reason: null, requested: 0, pages_ok: 0, badges_shown: 0, states: {} };
   const stop = (state: StopState, reason: string): RunOutcome => ({ ...out, status: "stopped", stop_state: state, reason });
 
   try {
@@ -292,11 +305,10 @@ export async function runSlot(k: SlotKey, selected: readonly SelectedAsin[], sta
       out.requested++;
 
       let c: Classified;
-      let page: FetchedPage;
       const requestedAt = new Date(deps.now()).toISOString();
       try {
-        page = await deps.fetchPage(k.market, a.asin);
-        c = classifyResponse(page, k.market, a.asin);
+        // The page is read here and dropped: only its classification is recorded.
+        c = classifyResponse(await deps.fetchPage(k.market, a.asin), k.market, a.asin);
       } catch (e) {
         // Never expected (the request hands back failures as values): stop, with no observation — the attempt without one halts the pilot.
         return stop("error", `unexpected failure on request ${seq} (${a.asin}): ${e instanceof Error ? e.name : "error"}`);
@@ -306,16 +318,11 @@ export async function runSlot(k: SlotKey, selected: readonly SelectedAsin[], sta
       if (ok) out.pages_ok++;
       if (ok && c.badge_state === "shown") out.badges_shown++;
 
-      const path = evidencePath(k.market, k.date, seq, a.asin, ok);
-      const obs = await deps.putObs(obsRow(k, seq, a, requestedAt, c, path)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
-      // The evidence is kept whatever happened to the observation: it is the record of what came back.
-      const ev = await deps.putEvidence(path, evidenceDocument(page, c)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
-      if (!ev.ok) out.evidence_missing++;
-      const lost = ev.ok ? "" : `; its evidence page could not be stored either (${ev.message ?? "no message"})`;
-      if (!obs.ok) return stop("store_write", `the observation of request ${seq} (${a.asin}, ${c.page_state}) could not be written: ${obs.message ?? "no message"}${lost}`);
-      if (!ok) return stop(c.page_state as StopState, `${c.detail} on request ${seq} (${a.asin})${lost}`);
-      // A failed write is a stop like any other: nothing more is asked while a page cannot be kept (no request is retried for it).
-      if (!ev.ok) return stop("store_write", `the evidence page of request ${seq} (${a.asin}, ${c.page_state}) could not be stored: ${ev.message ?? "no message"}`);
+      // The observation is the whole record of the answer (no page is kept). A failed write is a stop like any other:
+      // nothing more is asked while an answer cannot be recorded (no request is retried for it).
+      const obs = await deps.putObs(obsRow(k, seq, a, requestedAt, c)).catch((e: unknown) => ({ ok: false, message: String(e) }) as WriteOutcome);
+      if (!obs.ok) return stop("store_write", `the observation of request ${seq} (${a.asin}, ${c.page_state}) could not be written: ${obs.message ?? "no message"}`);
+      if (!ok) return stop(c.page_state as StopState, `${c.detail} on request ${seq} (${a.asin})`);
     }
   } catch (e) {
     // Never expected: every write and the request hand back failures as values. Stop with the counts so far — the

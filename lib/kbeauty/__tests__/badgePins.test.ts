@@ -54,14 +54,15 @@ describe("B9 — the schedule", () => {
     }
     // Twenty requests at the fixed pause fit the time budget, with each request's timeout.
     expect(19 * BADGE_PAUSE_MS + 20 * 2_000).toBeLessThan(BADGE_TIME_BUDGET_MS);
-    // The last iteration after the budget's edge — the attempt, the request, the observation and the evidence (the
-    // store's 15 s timeout on each write) — then the fixed pause before the budget check that ends the loop, then the
-    // end row: all inside maxDuration (266 s of 300), so the end row is never lost to it.
+    // The last iteration after the budget's edge — the attempt, the request and the observation (the store's 15 s
+    // timeout on each write; no page is kept, so there is no third write) — then the fixed pause before the budget
+    // check that ends the loop, then the end row: all inside maxDuration (251 s of 300), so the end row is never lost to it.
     const maxDuration = Number(/export const maxDuration = (\d+);/.exec(read(ROUTE))![1]);
     expect(maxDuration).toBe(300);
     expect(SUPABASE_FETCH_TIMEOUT_MS).toBe(15_000);
-    const worst = BADGE_TIME_BUDGET_MS + 3 * SUPABASE_FETCH_TIMEOUT_MS + FETCH_TIMEOUT_MS + BADGE_PAUSE_MS + SUPABASE_FETCH_TIMEOUT_MS;
-    expect(worst).toBe(266_000);
+    const worst = BADGE_TIME_BUDGET_MS + 2 * SUPABASE_FETCH_TIMEOUT_MS + FETCH_TIMEOUT_MS + BADGE_PAUSE_MS + SUPABASE_FETCH_TIMEOUT_MS;
+    expect(worst).toBe(251_000);
+    expect(read("lib/kbeauty/badgeRun.ts")).toContain("180 + 30 + 20 + 6\n * + 15 = 251 s");
     expect(worst).toBeLessThan(maxDuration * 1_000);
     // The gates' and the selection's reads are held to the same budget (the route's deadline), then the end row.
     expect(read(ROUTE)).toContain("const due = startedAt + BADGE_TIME_BUDGET_MS;");
@@ -226,13 +227,15 @@ describe("B9 — nothing public reaches the pilot", () => {
   it("the private report is read-only: it never requests a product page and never writes", () => {
     const src = read("scripts/kbeauty-badge-report.mjs");
     expect(src).not.toMatch(/badgeFetch|fetchProductPage|(?<![\w.$])fetch\s*\(/);
-    expect(src).not.toMatch(/\.(insert|upsert|update|delete|upload|remove)\(|claimRun|insertAttempt|endRun|putBadge/);
+    expect(src).not.toMatch(/\.(insert|upsert|update|delete|upload|download|remove)\(|claimRun|insertAttempt|endRun|putBadge|readBadgeEvidence/);
     expect(src).toMatch(/never the repo/i);
     // The output path is checked before anything is read.
     const report = src.slice(src.indexOf("async function report("));
     expect(report.indexOf("outsideRepo(")).toBeGreaterThan(0);
     expect(report.indexOf("outsideRepo(")).toBeLessThan(report.indexOf("readControl()"));
-    // Stored pages are written as plain text, never as pages a browser would run.
-    expect(src).toMatch(/`\$\{p\}\.txt`/);
+    // No page is kept, so none is read, written beside the report or linked: the report file is its only output.
+    expect(src.match(/fs\.writeFileSync\(/g) ?? []).toHaveLength(1);
+    expect(src).toContain("fs.writeFileSync(out, html);");
+    expect(src).not.toMatch(/mkdirSync|evidence/);
   });
 });

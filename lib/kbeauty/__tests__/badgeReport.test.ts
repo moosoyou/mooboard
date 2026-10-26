@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { badgeFloorText, classifyResponse, evidenceDocument, isoWeek, type BadgeMarket, type FetchedPage } from "../badge";
+import { badgeFloorText, classifyResponse, isoWeek, type BadgeMarket, type FetchedPage } from "../badge";
 import type { AttemptRow, MorningRun } from "../badgeGate";
 import {
-  answerPaths,
   BESIDE_SCOPE,
   buildBadgeReport,
   comparable,
@@ -11,10 +10,12 @@ import {
   MARKET_SCOPE,
   MATCHED_TEXT_NOTE,
   NO_REVENUE,
-  PAGE_COUNTS_NOTE,
   pairLabel,
+  PARSER_NOTE,
+  recheck,
+  RECORD_NOTE,
+  recordLine,
   runLabel,
-  unansweredEvidencePaths,
   type ObsRecord,
   type ReportInput,
   type RunRecord,
@@ -27,9 +28,9 @@ import { botCheckFixture, fetched, productPage } from "./badgeFixtures";
 /**
  * The private maintainer report (badgeReport.ts; the build spec's §8 and
  * §10), on a synthetic pilot: the parts at market-wide turnovers, the safety
- * and reach facts, the per-listing tables, the parser check — and the
- * framing: floors with the matched badge text, no US and Japanese figure in
- * one column or one count, no revenue.
+ * and reach facts, the per-listing tables, the parser check (from each row
+ * alone: no page is kept) — and the framing: floors with the matched badge
+ * text, no US and Japanese figure in one column or one count, no revenue.
  */
 
 const event = (date: string): MarketEvent => ({ kind: "market_event", date, from: date, markets: ["US", "UK", "ES"], churn: { US: 0.4, UK: 0.4, ES: 0.4 } });
@@ -66,7 +67,6 @@ function pilot(): ReportInput {
   const runs: RunRecord[] = [];
   const attempts: AttemptRow[] = [];
   const obs: ObsRecord[] = [];
-  const evidence: Record<string, string | null> = {};
   const add = (market: BadgeMarket, date: string, week: number, cap: number, answer: (asin: string, n: number) => FetchedPage, reads = 30) => {
     const k = key(market, date);
     runs.push({ ...startRow(k, "icn1"), written_at: `${date}T10:05:00Z` } as unknown as RunRecord);
@@ -81,9 +81,7 @@ function pilot(): ReportInput {
       const page = answer(asin, seq);
       const c = classifyResponse(page, market, asin);
       const okPage = c.page_state === "product" || c.page_state === "other_asin";
-      const p = `badge/${market}/${date}/${String(seq).padStart(2, "0")}-${asin}${okPage ? "" : ".failed"}.html.gz`;
-      obs.push({ ...obsRow(k, seq, { asin, recordRank: seq, latestRank: seq + 2, presence: 0.9, present: 27, reads, top10Days: Math.max(0, 12 - seq), windowTo: date, title: null }, `${date}T10:05:${String(seq).padStart(2, "0")}Z`, c, p) });
-      evidence[p] = evidenceDocument(page, c);
+      obs.push({ ...obsRow(k, seq, { asin, recordRank: seq, latestRank: seq + 2, presence: 0.9, present: 27, reads, top10Days: Math.max(0, 12 - seq), windowTo: date, title: null }, `${date}T10:05:${String(seq).padStart(2, "0")}Z`, c) });
       if (okPage) pagesOk++;
       if (c.badge_state === "shown") shown++;
       if (!okPage) {
@@ -116,8 +114,6 @@ function pilot(): ReportInput {
     events: OCT8,
     titles: { "US|B0US000001": "medicube Zero Pore Pad", "US|B0US000002": "Filler product", "JP|B0JP000001": "メディキューブ ゼロ毛穴パッド" },
     attribute,
-    evidence,
-    evidenceLinks: Object.fromEntries(Object.keys(evidence).map((p) => [p, `report.html.evidence/${p}.txt`])),
   };
 }
 
@@ -176,7 +172,7 @@ describe("the report's facts", () => {
     expect(r.html).not.toContain("No JP run made a request.");
   });
 
-  it("safety: the stop is a halt not yet resumed; the stopped run is listed with its stored answer; the mornings after against the 7 days before", () => {
+  it("safety: the stop is a halt not yet resumed; the stopped run is listed with its answer as recorded (no page); the mornings after against the 7 days before", () => {
     expect(facts.stops.map((r) => [r.marketplace, r.run_date, r.stop_state])).toEqual([["US", "2026-11-18", "bot_check"]]);
     expect(facts.halts.length).toBeGreaterThan(0);
     expect(facts.halts.every((h) => !h.resumed)).toBe(true);
@@ -184,7 +180,7 @@ describe("the report's facts", () => {
     const jp = facts.mornings.find((m) => m.day === "2026-11-04" && m.market === "JP")!;
     expect(jp).toMatchObject({ read: 2, skipped: 0, banked: 0, refused: 2, late: [], before: { days: 7, read: 14, banked: 14, refusedDays: 0 } });
     expect(facts.mornings.find((m) => m.day === "2026-11-04" && m.market === "US")).toMatchObject({ read: 2, skipped: 0, banked: 2, refused: 0, late: [] });
-    expect(html).toContain('href="report.html.evidence/badge/US/2026-11-18/04-B0US000004.failed.html.gz.txt"');
+    expect(html).toMatch(/request 4 \(B0US000004\): bot_check \(status_marker\), HTTP 503 from www\.amazon\.com\/dp\/B0US000004, [0-9,]+ bytes, sha256 [0-9a-f]{12}…/);
   });
 
   it("reach and fill per market; Japan apart", () => {
@@ -212,7 +208,7 @@ describe("the report's facts", () => {
     expect(jp.top[0]).toBe('≥2,000 ("過去1か月で2000点以上購入")');
   });
 
-  it("the parser check re-reads every stored product page and agrees; no bucket outside the ladders", () => {
+  it("the parser check re-reads every product page's row and agrees; no bucket outside the ladders", () => {
     expect(facts.parser.length).toBe(18 + 5);
     expect(facts.parser.every((p) => p.agrees)).toBe(true);
     expect(facts.unseenBuckets).toEqual([]);
@@ -332,7 +328,7 @@ describe("the report's facts", () => {
     const a2 = { ...a1, seq: 2, asin: "B0JP000002", attempted_at: `${date}T10:30:08Z` };
     const product = classifyResponse(fetched(productPage({ market: "JP", asin: a1.asin }), { market: "JP", asin: a1.asin }), "JP", a1.asin);
     p.attempts = [...p.attempts, a1, a2];
-    p.obs = [...p.obs, obsRow(k, 1, { asin: a1.asin, recordRank: 1, latestRank: 1, presence: 0.9, present: 27, reads: 13, top10Days: 3, windowTo: date, title: null }, a1.attempted_at, product, `badge/JP/${date}/01-B0JP000001.html.gz`) as unknown as ObsRecord];
+    p.obs = [...p.obs, obsRow(k, 1, { asin: a1.asin, recordRank: 1, latestRank: 1, presence: 0.9, present: 27, reads: 13, top10Days: 3, windowTo: date, title: null }, a1.attempted_at, product) as unknown as ObsRecord];
     const reason = "attempt 2 (B0JP000002) could not be confirmed (its row may exist); no request was made: TimeoutError: The operation was aborted due to timeout";
     p.runs = [
       ...p.runs,
@@ -379,14 +375,38 @@ describe("the report's facts", () => {
     expect(r.facts.haltGroups.map((g) => g.where)).toEqual(["US 2026-11-18, bot_check"]);
   });
 
-  it("explains the parser check's page counts: shown, not compared (a block hit twice in the kept page, a carousel hit once)", () => {
-    expect(html).toContain(PAGE_COUNTS_NOTE.replace(/&/g, "&amp;").replace(/'/g, "&#39;"));
-    expect(PAGE_COUNTS_NOTE).toContain("a hit inside the block appears twice in it, one outside the block (a carousel's) once, and one near a video card, a Q&A block or review markup, or past the tenth window, not at all");
-    expect(facts.parser[0]).toMatchObject({
-      atRun: 'shown ≥1,000 ("1K+ bought in past month") · 1 in the block / 1 on the page',
-      now: 'shown ≥1,000 ("1K+ bought in past month") · 1 in the block / 2 in the kept page',
-      agrees: true,
+  it("no page is kept, so none is linked or read: the report says what each answer's record holds, and the parser check works from the row alone", () => {
+    expect(html).toContain(RECORD_NOTE.replace(/'/g, "&#39;"));
+    expect(html).toContain(PARSER_NOTE.replace(/'/g, "&#39;"));
+    expect(html).not.toMatch(/stored page|evidence|\.txt|<a\b/i);
+    expect(facts.parser[0]).toEqual({
+      asin: "B0US000001", market: "US", date: "2026-11-04",
+      atRun: 'shown ≥1,000 ("1K+ bought in past month") (one_floor) · 1 in the block / 1 on the page · 0 unread',
+      now: 'shown (one_floor) · the kept text re-reads ≥1,000 ("1K+ bought in past month")',
+      agrees: true, why: [],
     });
+    const jp = facts.parser.find((x) => x.market === "JP")!;
+    expect(jp.now).toBe('shown (one_floor) · the kept text re-reads ≥2,000 ("過去1か月で2000点以上購入")');
+    const absent = facts.parser.find((x) => x.date === "2026-11-04" && x.asin === "B0US000005")!;
+    expect(absent).toMatchObject({ atRun: "absent (no_hit) · 0 in the block / 0 on the page · 0 unread", now: "absent (no_hit)", agrees: true });
+  });
+
+  it("the parser check disagrees, and says why, when today's rules read a row otherwise", () => {
+    const p = pilot();
+    const o = p.obs.find((x) => x.marketplace === "US" && x.run_date === "2026-11-04" && x.seq === 1)!;
+    // A minimum the kept text does not give; a count today's rules read as unparsed; more hits in the block than on the page.
+    expect(recheck({ ...o, badge_floor: 2_000 })).toMatchObject({ agrees: false, why: ["the kept text now reads ≥1,000"] });
+    expect(recheck({ ...o, unread_hits: 1 })).toMatchObject({ agrees: false, why: ["the counts now give unparsed", "the counts now give the reason unread_text"] });
+    expect(recheck({ ...o, region_hits: 2, page_hits: 1 }).why).toEqual(["more hits in the block than on the page"]);
+    expect(recheck({ ...o, badge_text: "1K+ bought in past month, said Jane" })).toMatchObject({ agrees: false, why: ["today's pattern does not read the kept text whole"] });
+    const absent = p.obs.find((x) => x.marketplace === "US" && x.run_date === "2026-11-04" && x.seq === 5)!;
+    expect(recheck({ ...absent, badge_text: "1K+ bought in past month" }).why).toEqual(["a badge text or minimum kept with no shown badge"]);
+    expect(recheck({ ...o, region_end: null })).toMatchObject({ agrees: false, why: ["the row holds no parse counts"] });
+    // The report prints the disagreement with its reason.
+    Object.assign(o, { badge_floor: 2_000 });
+    const r = buildBadgeReport(p);
+    expect(r.facts.parser.filter((x) => !x.agrees)).toHaveLength(1);
+    expect(r.html).toContain("<b>no</b> — the kept text now reads ≥1,000");
   });
 
   it("an unfinished slot and a request never recorded are named, each with whether its own halt has been resumed (a list over the whole pilot, in the past tense)", () => {
@@ -542,7 +562,7 @@ describe("bucket changes are one variation's: another variation served is never 
   });
 });
 
-describe("the stops table links what stopped the run, and only that", () => {
+describe("the stops table names what stopped the run, from its record alone (no page is kept)", () => {
   const stopRow = (market: BadgeMarket, date: string, stop_state: string, reason: string, requested: number, extra: Record<string, unknown> = {}) => [
     { ...(startRow(key(market, date), null) as unknown as RunRecord), written_at: `${date}T10:05:00Z` },
     {
@@ -553,14 +573,14 @@ describe("the stops table links what stopped the run, and only that", () => {
   ];
   const stopsTable = (html: string) => html.slice(html.indexOf("<h3>Stops</h3>"), html.indexOf("<h2>Coverage</h2>"));
 
-  it("a refused attempt made no request: no page is linked", () => {
+  it("a refused attempt made no request", () => {
     const p = pilot();
     p.runs = [...p.runs, ...stopRow("JP", "2026-11-11", "attempt_refused", "attempt 1 (B0JP000001) refused: kb_badge: switched off", 0)];
     const t = stopsTable(buildBadgeReport(p).html);
     expect(t).toContain("no request (the database refused the attempt; see the reason)");
   });
 
-  it("an observation that could not be written: the request's own stored page (.failed or not), never the previous request's", () => {
+  it("an observation that could not be written: named as never written — never the previous request's record", () => {
     const p = pilot();
     const date = "2026-11-11";
     const k = key("JP", date);
@@ -569,34 +589,17 @@ describe("the stops table links what stopped the run, and only that", () => {
     const a2 = { ...a1, seq: 2, asin: "B0JP000002", attempted_at: `${date}T10:30:08Z` };
     const product = classifyResponse(fetched(productPage({ market: "JP", asin: a1.asin }), { market: "JP", asin: a1.asin }), "JP", a1.asin);
     p.attempts = [...p.attempts, a1, a2];
-    p.obs = [...p.obs, obsRow(k, 1, sel(a1.asin, 1), a1.attempted_at, product, `badge/JP/${date}/01-B0JP000001.html.gz`) as unknown as ObsRecord];
-    const failed = answerPaths(a2)[0];
-    expect(failed).toBe(`badge/JP/${date}/02-B0JP000002.failed.html.gz`);
-    expect(unansweredEvidencePaths(p.attempts, p.obs)).toEqual([failed, `badge/JP/${date}/02-B0JP000002.html.gz`]);
-    p.evidence = { ...p.evidence, [`badge/JP/${date}/01-B0JP000001.html.gz`]: "x", [failed]: "<!-- bot check -->" };
-    p.evidenceLinks = { ...p.evidenceLinks, [`badge/JP/${date}/01-B0JP000001.html.gz`]: "r/01.txt", [failed]: "r/02.failed.txt" };
+    p.obs = [...p.obs, obsRow(k, 1, sel(a1.asin, 1), a1.attempted_at, product) as unknown as ObsRecord];
     p.runs = [...p.runs, ...stopRow("JP", date, "store_write", "the observation of request 2 (B0JP000002, bot_check) could not be written: timeout", 2)];
     const t = stopsTable(buildBadgeReport(p).html);
-    expect(t).toContain('<a href="r/02.failed.txt">stored page</a> — request 2 (B0JP000002), whose observation was never written');
-    expect(t).not.toContain("r/01.txt");
-    // Nothing stored for it either: said so, nothing linked.
-    p.evidenceLinks = { ...p.evidenceLinks, [failed]: undefined as never };
-    const t2 = stopsTable(buildBadgeReport(p).html);
-    expect(t2).toContain("request 2 (B0JP000002): no observation and no stored page (see the reason)");
-    expect(t2).not.toContain("r/01.txt");
+    expect(t).toContain("request 2 (B0JP000002): its observation was never written, so nothing of its answer is on record (see the reason)");
+    expect(t).not.toContain("request 1 (B0JP000001)");
   });
 
-  it("an evidence page that could not be stored: the request is named as recorded, its page not stored", () => {
-    const p = pilot();
-    const date = "2026-11-11";
-    const k = key("JP", date);
-    const a1 = { marketplace: "JP", run_date: date, iso_week: isoWeek(date), seq: 1, asin: "B0JP000001", attempted_at: `${date}T10:30:01Z` };
-    const product = classifyResponse(fetched(productPage({ market: "JP", asin: a1.asin }), { market: "JP", asin: a1.asin }), "JP", a1.asin);
-    p.attempts = [...p.attempts, a1];
-    p.obs = [...p.obs, obsRow(k, 1, { asin: a1.asin, recordRank: 1, latestRank: 1, presence: 0.9, present: 27, reads: 13, top10Days: 3, windowTo: date, title: null }, a1.attempted_at, product, `badge/JP/${date}/01-B0JP000001.html.gz`) as unknown as ObsRecord];
-    p.runs = [...p.runs, ...stopRow("JP", date, "store_write", "the evidence page of request 1 (B0JP000001, product) could not be stored: storage down", 1, { evidence_missing: 1 })];
-    const t = stopsTable(buildBadgeReport(p).html);
-    expect(t).toContain("request 1 (B0JP000001) was recorded (product); its page could not be stored (see the reason)");
+  it("the stopping answer, as its row records it: state and reason code, status, address, the body's length and hash — no page, no text of it", () => {
+    const o = { page_state: "http_refusal", reason_code: "refusal_status", http_status: 503, final_host: "www.amazon.co.jp", final_path: "/dp/B0JP000003", body_length: 2_345, body_sha256: "0123456789abcdef".repeat(4) };
+    expect(recordLine(o)).toBe("http_refusal (refusal_status), HTTP 503 from www.amazon.co.jp/dp/B0JP000003, 2,345 bytes, sha256 0123456789ab…");
+    expect(recordLine({ ...o, page_state: "timeout", reason_code: "no_response", http_status: null, final_host: null, final_path: null, body_length: null, body_sha256: null })).toBe("timeout (no_response), no status, no body read");
+    expect(recordLine({ ...o, page_state: "redirect", reason_code: "redirect", http_status: 301, body_length: null, body_sha256: null })).toBe("redirect (redirect), HTTP 301 from www.amazon.co.jp/dp/B0JP000003, no body read");
   });
 });
-

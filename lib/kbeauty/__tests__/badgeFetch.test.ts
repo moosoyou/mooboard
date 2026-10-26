@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -162,6 +163,11 @@ describe("requestOnce — one request per call, whatever the answer (a local ser
     });
     expect(hits).toHaveLength(1);
     expect(zipped.body).toBe(jp);
+    // The body's length and sha256 are the bytes as received (compressed here), never the body itself.
+    const wire = gzipSync(Buffer.from(jp, "utf8"));
+    expect(zipped.bodyBytes).toBe(wire.length);
+    expect(zipped.bodySha256).toBe(createHash("sha256").update(wire).digest("hex"));
+    expect(plain).toMatchObject({ bodyBytes: Buffer.byteLength(html, "utf8"), bodySha256: createHash("sha256").update(html, "utf8").digest("hex") });
     // A coding it cannot undo is an unread body (an error, a stop), never a guessed text.
     const odd = await ask((_req, res) => {
       res.writeHead(200, { "content-encoding": "zstd" });

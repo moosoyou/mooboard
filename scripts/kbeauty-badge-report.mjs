@@ -1,17 +1,17 @@
 /**
  * "Bought in past month" badge pilot — the PRIVATE maintainer report, and the
- * read-only gate check. READ-ONLY: it never writes a row, never uploads,
- * never requests a page from Amazon, and prints no key.
+ * read-only gate check. READ-ONLY: it never writes a row, never touches
+ * Storage, never requests a page from Amazon, and prints no key.
  *
  *   node --env-file=.env.local scripts/kbeauty-badge-report.mjs [--out /path/report.html]
- *       Reads the pilot's four tables, its evidence pages (kb-raw badge/…), the
- *       kb_run rows around each pilot day and the Beauty list's history (for
- *       the market-wide turnovers and the K mark), and writes an HTML report
- *       (lib/kbeauty/badgeReport.ts) to --out — by default a file in the
- *       system's temporary folder, and NEVER the repo: a path inside it is
- *       refused. The stored pages are written beside it as plain text (so no
- *       page of Amazon's can run, or load anything, when opened) and linked.
- *       The owner sees it as that file, or as a PRIVATE claude.ai artifact.
+ *       Reads the pilot's four tables, the kb_run rows around each pilot day
+ *       and the Beauty list's history (for the market-wide turnovers and the
+ *       K mark), and writes an HTML report (lib/kbeauty/badgeReport.ts) to
+ *       --out — by default a file in the system's temporary folder, and
+ *       NEVER the repo: a path inside it is refused. The pilot keeps no page
+ *       (owner SQL v3.8), so there is none to read, write beside it or link:
+ *       the parser check works from each observation row alone. The owner
+ *       sees the report as that file, or as a PRIVATE claude.ai artifact.
  *
  *   node --env-file=.env.local scripts/kbeauty-badge-report.mjs --gates [--date YYYY-MM-DD]
  *       What the slot's gates read for that Seoul date (default today), for
@@ -88,7 +88,7 @@ const plus = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_00
 const message = (e) => (e instanceof Error ? e.message : String(e));
 const settle = (p) => p.then((value) => ({ ok: true, value }), (e) => ({ ok: false, error: message(e) }));
 
-/** A path inside the repo is refused: the report and its stored pages never land in it. */
+/** A path inside the repo is refused: the report never lands in it. */
 function outsideRepo(p) {
   const abs = path.resolve(p);
   const rel = path.relative(ROOT, abs);
@@ -215,22 +215,6 @@ async function report(m, outArg) {
   const kbRuns = around.length ? await m.store.readRunsOn(["US", "JP"], around) : [];
   const board = await boardRead(m, 150);
 
-  // The stored pages, as plain text beside the report: every observation's, and — for a request whose observation was
-  // never written (a failed write, the loop's own failure) — the page where its answer would have been kept, if it was.
-  const evidence = {};
-  const evidenceLinks = {};
-  const dir = `${out}.evidence`;
-  const paths = [...new Set([...obs.value.map((o) => o.evidence_path).filter(Boolean), ...m.report.unansweredEvidencePaths(attempts.value, obs.value)])];
-  for (const p of paths) {
-    const page = await m.store.readBadgeEvidence(p);
-    evidence[p] = page;
-    if (page == null) continue;
-    const file = path.join(dir, `${p}.txt`);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, page);
-    evidenceLinks[p] = path.relative(path.dirname(out), file);
-  }
-
   const { html, facts } = m.report.buildBadgeReport({
     generatedAt,
     control: control.value,
@@ -241,12 +225,10 @@ async function report(m, outArg) {
     events: board.ledger.marketEvents ?? [],
     titles: board.titles,
     attribute: board.attribute,
-    evidence,
-    evidenceLinks,
   });
   fs.writeFileSync(out, html);
   console.log(`Wrote ${out}`);
-  console.log(`  runs ${runs.value.filter((r) => r.phase === "end").length}, attempt rows ${attempts.value.length}, observations ${obs.value.length}, stored pages ${Object.values(evidence).filter((x) => x != null).length}`);
+  console.log(`  runs ${runs.value.filter((r) => r.phase === "end").length}, attempt rows ${attempts.value.length}, observations ${obs.value.length} (no page is kept)`);
   console.log(
     `  halts ${facts.haltGroups.length} (${facts.halts.length} event${facts.halts.length === 1 ? "" : "s"}), stops ${facts.stops.length}, partial runs ${facts.partial.length}, requests with no recorded answer ${facts.attemptsWithoutObs.length}, attempt rows with no request ${facts.attemptsNotRequested.length}, parser disagreements ${facts.parser.filter((p) => !p.agrees).length}`,
   );

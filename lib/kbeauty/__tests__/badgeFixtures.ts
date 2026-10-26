@@ -112,3 +112,56 @@ export function fetched(body: string | undefined, o: Partial<FetchedPage> & { ma
   const { market: _m, asin: _a, ...rest } = o;
   return { requestUrl: url, status: 200, headers: { "content-type": "text/html" }, url, body, ...rest };
 }
+
+/** The text no record may hold: a person's words or name, planted in every private page shape below. */
+export const PRIVATE_TEXT = /PRIVATE-|Jane Q\. Reviewer|friend's advice|for my mom|My honest take/;
+
+/**
+ * The page shapes in which four review rounds found that a kept copy of the
+ * page could still hold a person's words or name — a review (with and
+ * without id="customerReviews"), a reviewer's profile name in a block with no
+ * price marker, a customer's video card and its creator, a Q&A answer and its
+ * answerer, upper-case review hooks, a script left open — each with
+ * "PRIVATE-" text planted. No page is kept now; the record of each must hold
+ * none of it (badgeParse.test.ts, badgeRecord.test.ts).
+ */
+export function privatePages(): { name: string; html: string; shown: number | null }[] {
+  const out: { name: string; html: string; shown: number | null }[] = [];
+  // Final round 2: one long review, "bought" in its middle, under a reviews section with or without its usual id.
+  const filler = (tag: string) => `${tag} My skin was dry and flaky through the winter and nothing seemed to help with it at all. `.repeat(22);
+  const body = `${filler("Before:")}PRIVATE-REVIEW-SENTENCE I bought this after a friend's advice. ${filler("After:")}`;
+  const reviews = (anchor: string) =>
+    `<div id="customer-reviews_feature_div">${anchor}<div id="cm-cr-dp-review-list"><div data-hook="review"><span class="a-profile-name">Jane Q. Reviewer</span><div data-hook="review-collapsed"><span>${body}</span></div></div></div></div>`;
+  const longDescription = `<div id="productDescription_feature_div">${"<p>A gentle essence with snail secretion filtrate for daily hydration and repair. </p>".repeat(800)}</div>`;
+  for (const [name, anchor] of Object.entries({ "id=customerReviews": `<div id="customerReviews"></div>`, "name=customerReviews only": `<a name="customerReviews"></a>`, "no anchor": "" }))
+    out.push({ name: `review, ${name}`, html: productPage({ carousel: true }).replace("</body>", `${longDescription}${reviews(anchor)}\n</body>`), shown: 1_000 });
+  // Final round 3: a customer's "bought" above the reviews, in a video card, a Q&A answer, bare prose, upper-case hooks, an open script.
+  const description = `<div id="productDescription_feature_div">${"<p>A gentle essence with snail secretion filtrate for daily hydration and repair. </p>".repeat(80)}</div>`;
+  const r3: Record<string, string> = {
+    "video card": `<div id="vse-cards-vw-dp"><div class="vse-video-title">Customer Review: I bought this</div><span class="vse-creator">PRIVATE-CREATOR-NAME</span></div>`,
+    "Q&A answer": `<div id="ask-btf_feature_div"><div class="a-section askTeaserQuestions"><span>Answer: I bought this for my mom and she loves it</span><span class="a-color-tertiary">By PRIVATE-CREATOR-NAME on March 3, 2023</span></div></div>`,
+    "bare prose": `<div><span>I bought this for my mom and she loves it</span><span>By PRIVATE-CREATOR-NAME on March 3, 2023</span></div>`,
+    "upper-case review": `<DIV DATA-HOOK="REVIEW"><SPAN CLASS="A-PROFILE-NAME">PRIVATE-CREATOR-NAME</SPAN> I bought this, 2K+ bought it too</DIV>`,
+    "unclosed script": `<script>var a = 1; <div>2K+ bought in past month, PRIVATE-CREATOR-NAME</div>`,
+  };
+  for (const [name, shape] of Object.entries(r3)) out.push({ name: `after the block: ${name}`, html: productPage({ carousel: true }).replace("</body>", `${description}${shape}\n</body>`), shown: 1_000 });
+  // Final round 4 and probe P-D: no price marker, so the block runs on to a video card, a Q&A block or a profile name.
+  const head = `<html><head><title>T</title><link rel="canonical" href="https://www.amazon.com/X/dp/${ASIN}"></head><body><input type="hidden" id="ASIN" name="ASIN" value="${ASIN}">`;
+  const block = `<span id="productTitle">Prod</span><div id="averageCustomerReviews"><a href="#customerReviews">4.5</a></div><span>2K+ bought in past month</span>`;
+  const pad = (n: number) => `<p>${"x".repeat(n)}</p>`;
+  const r4: Record<string, string> = {
+    "video card": `<div id="vse-related-videos"><span class="vse-creator">PRIVATE-CREATOR-NAME</span></div>`,
+    "video cards": `<div id="vse-cards-vw-dp"><div class="vse-video-title">My honest take</div><span class="vse-creator">PRIVATE-CREATOR-NAME</span></div>`,
+    "Q&A answer": `<div id="ask-btf_feature_div"><span>By PRIVATE-CREATOR-NAME on March 3, 2023</span></div>`,
+    "Q&A teaser": `<div class="a-section askTeaserQuestions"><span>Answer: great</span><span>By PRIVATE-CREATOR-NAME on March 3, 2023</span></div>`,
+    "upper-case review hook": `<DIV DATA-HOOK="REVIEW"><SPAN>PRIVATE-CREATOR-NAME</SPAN></DIV>`,
+  };
+  for (const [name, shape] of Object.entries(r4))
+    for (const tail of [3_000, 70_000]) out.push({ name: `no price marker, ${name}, ${tail}`, html: `${head}${block}${pad(8_000)}${shape}${pad(tail)}<div id="customerReviews"></div></body></html>`, shown: 2_000 });
+  out.push({
+    name: "no price marker, a reviewer's name in the block (probe P-D)",
+    html: `${head}<span id="productTitle">Snail Mucin</span><div id="averageCustomerReviews">4.5</div><div class="a-section"><span class="a-profile-name">Jane Q. Reviewer</span><span>Top review from the United States: PRIVATE-REVIEW</span></div></body></html>`,
+    shown: null,
+  });
+  return out;
+}

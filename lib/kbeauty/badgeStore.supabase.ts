@@ -1,16 +1,16 @@
 import "server-only";
 
-import { gzipSync, gunzipSync } from "node:zlib";
 import { getSupabaseAdmin } from "@/lib/biopharma/supabaseClient";
 import type { AttemptRow, MorningRun, ObsState, RunRow } from "./badgeGate";
-import { RAW_BUCKET } from "./rawStore.supabase";
 import { PAGE_SIZE, pageAll, type PageAnswer, type PageRun } from "./storePaging";
 
 /**
  * "Bought in past month" badge pilot (PRIVATE) — its store: the four tables of
- * the owner SQL (scripts/kbeauty-badge-pilot.sql) and its evidence pages in
- * the private kb-raw bucket under badge/…. Server-only, and the ONLY module
- * that names those tables (pinned by badgePins.test.ts).
+ * the owner SQL (scripts/kbeauty-badge-pilot.sql), and nothing else. Server-
+ * only, and the ONLY module that names those tables (pinned by
+ * badgePins.test.ts). It keeps NO page: it never touches Storage (no upload,
+ * no download, no bucket), and the observation row is the whole record of an
+ * answer (badgeRun.ts, `ObsInsert`).
  *
  * WHAT THE APP MAY DO, and the database holds it to it: SELECT the switch
  * (kb_badge_control) and INSERT and SELECT the other three — no UPDATE,
@@ -20,13 +20,13 @@ import { PAGE_SIZE, pageAll, type PageAnswer, type PageRun } from "./storePaging
  * slot left unfinished included) is newer than the switch's last change and
  * the ISO week holds no stop; a request is made only once that insert has
  * succeeded. The switch's note is read-only, so only the owner's on/off
- * statements move that change. Evidence is uploaded with `upsert: false`, so the
- * record of a stop can never be overwritten. The rows' written_at is stamped
- * by the database, never sent from here.
+ * statements move that change. No row can be changed or removed by the app,
+ * so the record of a stop can never be overwritten. The rows' written_at is
+ * stamped by the database, never sent from here.
  *
  * Writes report their failure as a value (the run loop decides: a refused
- * attempt, a refused observation and an evidence upload that fails each stop
- * the run); reads throw, and the route answers a read it
+ * attempt and an observation that is refused or not confirmed each stop the
+ * run); reads throw, and the route answers a read it
  * could not make by standing the market down ("could not read …").
  *
  * AN ANSWER IS TAKEN ONLY IN POSTGREST'S OWN SHAPE (final review round 1).
@@ -199,21 +199,6 @@ export async function endRun(row: Record<string, unknown>): Promise<WriteResult>
   }
 }
 
-/** One answer's evidence, gzipped, to kb-raw at `path` (badge/…), never overwriting. */
-export async function putBadgeEvidence(path: string, html: string): Promise<WriteResult> {
-  if (!path.startsWith("badge/")) return { ok: false, code: "", message: `not a badge evidence path: ${path}` };
-  try {
-    const { data, error } = await db()
-      .storage.from(RAW_BUCKET)
-      .upload(path, gzipSync(Buffer.from(html, "utf8")), { contentType: "application/gzip", upsert: false });
-    if (error) return { ok: false, code: "", message: error.message };
-    // Storage answers an upload with the key it stored; a 2xx without one is not its answer (not confirmed).
-    return typeof data?.fullPath === "string" && data.fullPath !== "" ? { ok: true } : { ok: false, code: "", message: "unexpected answer (no stored key): the upload was not confirmed" };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
 /* ── The maintainer report's reads (read-only) ───────────────────────── */
 
 /** Every observation, every column — for the private report. */
@@ -240,14 +225,6 @@ export async function readAllRuns(): Promise<Record<string, unknown>[]> {
       .order("phase", { ascending: true })
       .range(from, to),
   );
-}
-
-/** One evidence page, unzipped; null when it is not there. */
-export async function readBadgeEvidence(path: string): Promise<string | null> {
-  if (!path.startsWith("badge/")) return null;
-  const { data, error } = await db().storage.from(RAW_BUCKET).download(path);
-  if (error || !data) return null;
-  return gunzipSync(Buffer.from(await data.arrayBuffer())).toString("utf8");
 }
 
 /** kb_run rows of a market (any list) on the given dates — the report's safety section. */

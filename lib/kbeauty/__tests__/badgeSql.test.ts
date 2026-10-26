@@ -1,17 +1,18 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { PGlite } from "@electric-sql/pglite";
 import { classifyResponse, isoWeek, type BadgeMarket, type Classified, type FetchedPage } from "../badge";
 import { BADGE_RAMP } from "../badgeGate";
 import { attemptRow, endRow, obsRow, runSlot, startRow, type EndFields, type RunDeps, type SlotKey, type StopState } from "../badgeRun";
 import type { SelectedAsin } from "../badgeSelect";
-import { BOT_CHECK_FIXTURES, botCheckFixture, fetched, productPage } from "./badgeFixtures";
+import { BOT_CHECK_FIXTURES, botCheckFixture, fetched, PRIVATE_TEXT, privatePages, productPage } from "./badgeFixtures";
 
 /**
  * B10 — the owner SQL (scripts/kbeauty-badge-pilot.sql), loaded whole into an
- * in-process Postgres (PGlite) with stub roles and a stub storage.buckets,
- * then every row the classifier and the run loop can write inserted as
+ * in-process Postgres (PGlite) with stub roles — and, since v3.8, no Storage
+ * schema at all: the pilot keeps no page — then every row the classifier and the run loop can write inserted as
  * service_role through the app's own row builders: each must be accepted, and
  * every forbidden one refused. No Supabase database is touched. B11's SQL half
  * (the ISO week) is here too.
@@ -22,6 +23,10 @@ const STUBS = `
   create role anon nologin;
   create role authenticated nologin;
   create role service_role nologin bypassrls;
+`;
+/** v3.7 (the copy that ran before v3.8, kept as a test fixture) read Storage's bucket table in its final check. */
+const V37 = gunzipSync(fs.readFileSync(path.resolve(__dirname, "data/kbeauty-badge-pilot-v3.7.sql.gz"))).toString("utf8");
+const STORAGE_STUB = `
   create schema storage;
   create table storage.buckets (id text primary key, public boolean not null default false);
   insert into storage.buckets (id, public) values ('kb-raw', false);
@@ -166,7 +171,7 @@ describe("B10 — the owner SQL loads, and its final check says what its comment
     );
     expect(Object.keys(expected)).toHaveLength(18);
     expect(final).toEqual(expected);
-    expect(final).toMatchObject({ tables_present: 4, named_rules: 41, pilot_switched_on: false, evidence_bucket_private: true, rows_stamp_their_time: true, functions_locked: true });
+    expect(final).toMatchObject({ tables_present: 4, named_rules: 45, pilot_switched_on: false, no_page_kept: true, rows_stamp_their_time: true, functions_locked: true });
   });
 
   it("a second load changes nothing and returns the same row — and never switches a pilot that is on back off", async () => {
@@ -181,9 +186,9 @@ describe("B10 — the owner SQL loads, and its final check says what its comment
     const v3 = SQL.replace(/check \(\(\n    \(pilot_week is null/, "check (\n    (pilot_week is null")
       .replace("and selected <= week_cap and requested <= week_cap)) is true);", "and selected <= week_cap and requested <= week_cap));")
       .replace(/check \(\(\n    \(badge_state = 'shown'/, "check (\n    (badge_state = 'shown'")
-      .replace("and badge_floor is null)) is true),", "and badge_floor is null)),");
+      .replace("and badge_floor is null and badge_text is null)) is true),", "and badge_floor is null and badge_text is null)),");
     expect(v3).not.toBe(SQL);
-    expect(v3).not.toMatch(/\) is true\);\n|badge_floor is null\)\) is true/);
+    expect(v3).not.toMatch(/\) is true\);\n|badge_text is null\)\) is true/);
     const old = new PGlite();
     await old.exec(STUBS);
     await old.exec(v3);
@@ -193,6 +198,24 @@ describe("B10 — the owner SQL loads, and its final check says what its comment
     const up = await old.exec(SQL);
     expect(up.at(-1)!.rows[0]).toEqual({ ...final, pilot_switched_on: false });
     refused(await as(old, "service_role", `insert into ${T.run} (marketplace, run_date, phase, iso_week, slot, status, selected, requested) values ('US', '2026-10-07', 'end', '2026-W41', 'wed', 'completed', 5, 5)`), "after the upgrade", /kb_badge_run_ramp/);
+  });
+
+  it("v3.8 run over v3.7 (the copy before it) upgrades in place and returns the same row; v3.8 itself never reads Storage", async () => {
+    expect(V37).toContain("badge pilot (PRIVATE), v3.7");
+    const old = new PGlite();
+    await old.exec(STUBS + STORAGE_STUB);
+    const before = (await old.exec(V37)).at(-1)!.rows[0] as Record<string, unknown>;
+    expect(before).toMatchObject({ named_rules: 41, evidence_bucket_private: true });
+    const up = await old.exec(SQL);
+    expect(up.at(-1)!.rows[0]).toEqual(final);
+    // And again over itself.
+    expect((await old.exec(SQL)).at(-1)!.rows[0]).toEqual(final);
+    // This file names no Storage table (the fresh load above had none to read).
+    expect(SQL).not.toMatch(/storage\.|kb-raw'/);
+    // no_page_kept reads the rule itself: v3.7's evidence rule (a badge/ path allowed) reads false.
+    await old.exec(`alter table public.kb_badge_obs drop constraint kb_badge_obs_evidence, add constraint kb_badge_obs_evidence check (evidence_path is null or evidence_path ~ '^badge/')`);
+    const finalCheck = SQL.slice(SQL.lastIndexOf("\nselect\n"));
+    expect(((await old.query(finalCheck)).rows[0] as Record<string, unknown>).no_page_kept).toBe(false);
   });
 
   it("the switch stamps its own time on every update", async () => {
@@ -259,7 +282,7 @@ describe("B10 — every row the app writes is accepted", () => {
           const body = page.body?.replaceAll(US_ASIN, a.asin).replaceAll("B0TESTJP01", a.asin);
           const c: Classified = classifyResponse({ ...page, ...(body != null ? { body } : {}) }, market, a.asin);
           seen.add(`${c.page_state}|${c.http_status ?? "null"}|${c.badge_state ?? "-"}|${c.bot_marker ?? "-"}|${c.served_from ?? "-"}`);
-          const row = obsRow(k, seq, { ...a, windowTo: date }, `${date}T10:05:0${seq % 10}Z`, c, `badge/${market}/${date}/${String(seq).padStart(2, "0")}-${a.asin}${c.page_state === "product" || c.page_state === "other_asin" ? "" : ".failed"}.html.gz`);
+          const row = obsRow(k, seq, { ...a, windowTo: date }, `${date}T10:05:0${seq % 10}Z`, c);
           accepted(await insert(db, T.obs, { ...row }), `obs ${s.name}`);
         }
         const end = endRow(k, "icn1", { status: "completed", selected: cap, requested: cap, pages_ok: cap, badges_shown: 0, pilotWeek: w + 1, cap, gate: { mode: "own_7_days" }, selection: { node: "beauty", window: { from: "2026-10-06", to: date }, reads: 30, minReads: 14, available: 20, availableAsins: [], cap } });
@@ -294,9 +317,9 @@ describe("B10 — every row the app writes is accepted", () => {
       ["completed", { status: "completed", selected: 20, requested: 20, pages_ok: 20, badges_shown: 14, pilotWeek: 3, cap: 20 }],
       ["completed, a frozen cap", { status: "completed", selected: 10, requested: 10, pages_ok: 10, badges_shown: 4, pilotWeek: 4, cap: 10 }],
       ["completed, fewer stayers than the cap", { status: "completed", selected: 3, requested: 3, pages_ok: 3, badges_shown: 0, pilotWeek: 2, cap: 10 }],
-      ["partial", { status: "partial", reason: "time budget: 4 of 20 requested", selected: 20, requested: 4, pages_ok: 4, badges_shown: 2, evidence_missing: 1, pilotWeek: 3, cap: 20 }],
+      ["partial", { status: "partial", reason: "time budget: 4 of 20 requested", selected: 20, requested: 4, pages_ok: 4, badges_shown: 2, pilotWeek: 3, cap: 20 }],
       ...(["redirect", "bot_check", "http_refusal", "not_found", "short_page", "timeout", "error", "off_site", "store_write"] as StopState[]).map(
-        (s) => [`stopped ${s}`, { status: "stopped", stop_state: s, reason: `${s} on request 3 (B0TESTUS03)`, selected: 5, requested: 3, pages_ok: 2, badges_shown: 1, evidence_missing: s === "store_write" ? 0 : 1, pilotWeek: 1, cap: 5 }] as [string, EndFields],
+        (s) => [`stopped ${s}`, { status: "stopped", stop_state: s, reason: `${s} on request 3 (B0TESTUS03)`, selected: 5, requested: 3, pages_ok: 2, badges_shown: 1, pilotWeek: 1, cap: 5 }] as [string, EndFields],
       ),
       ["stopped attempt_refused at request 1", { status: "stopped", stop_state: "attempt_refused", reason: "attempt 1 (B0TESTUS01) refused: kb_badge: switched off", selected: 5, requested: 0, pilotWeek: 1, cap: 5 }],
       ["stopped attempt_refused mid-run", { status: "stopped", stop_state: "attempt_refused", reason: "attempt 3 refused", selected: 10, requested: 2, pages_ok: 2, pilotWeek: 2, cap: 10 }],
@@ -326,7 +349,6 @@ describe("B10 — every row the app writes is accepted", () => {
         return answer(asin);
       },
       putObs: (row) => insert(db, T.obs, { ...row }),
-      putEvidence: async () => ({ ok: true }),
       now: () => Date.parse(`${date}T10:35:00Z`),
       sleep: async () => undefined,
     });
@@ -358,7 +380,6 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
         return answer(asin, requests.length);
       },
       putObs: async (row) => (++obs === opts.failObs ? { ok: false, message: "simulated" } : insert(db, T.obs, { ...row })),
-      putEvidence: async () => ({ ok: true }),
       now: () => Date.parse(`${date}T10:05:00Z`),
       sleep: async () => undefined,
     };
@@ -373,7 +394,7 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     const chosen = sel(market, cap, date);
     const out = await runSlot(k, chosen, Date.parse(`${date}T10:05:00Z`), d);
     accepted(
-      await insert(db, T.run, { ...endRow(k, "icn1", { status: out.status, stop_state: out.stop_state, reason: out.reason, selected: chosen.length, requested: out.requested, pages_ok: out.pages_ok, badges_shown: out.badges_shown, evidence_missing: out.evidence_missing, pilotWeek: week, cap }) }),
+      await insert(db, T.run, { ...endRow(k, "icn1", { status: out.status, stop_state: out.stop_state, reason: out.reason, selected: chosen.length, requested: out.requested, pages_ok: out.pages_ok, badges_shown: out.badges_shown, pilotWeek: week, cap }) }),
       `end ${market} ${date} (${out.status})`,
     );
     return { out, requests };
@@ -443,11 +464,11 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     const asin = `B0HALTUS01`;
     const bot = classifyResponse(fetched(botCheckFixture("JP-face-2026-10-06-p1"), { status: 503, asin }), "US", asin);
     await clock(d2, "2026-11-04 10:05:31+00");
-    accepted(await ins(T.obs, { ...obsRow(usKey, 1, { ...pick("US", 1), asin, windowTo: "2026-11-04" }, "2026-11-04T10:05:01Z", bot, null) }), "the US bot check");
+    accepted(await ins(T.obs, { ...obsRow(usKey, 1, { ...pick("US", 1), asin, windowTo: "2026-11-04" }, "2026-11-04T10:05:01Z", bot) }), "the US bot check");
     // The JP run's first request is answered (a product page) …
     const jpAsin = "B0HALTJP01";
     const jpPage = classifyResponse(fetched(productPage({ market: "JP", asin: jpAsin }), { market: "JP", asin: jpAsin }), "JP", jpAsin);
-    accepted(await ins(T.obs, { ...obsRow(jpKey, 1, { ...pick("JP", 1), asin: jpAsin, windowTo: "2026-11-04" }, "2026-11-04T10:05:30Z", jpPage, null) }), "JP #1 answered");
+    accepted(await ins(T.obs, { ...obsRow(jpKey, 1, { ...pick("JP", 1), asin: jpAsin, windowTo: "2026-11-04" }, "2026-11-04T10:05:30Z", jpPage) }), "JP #1 answered");
     // … and its next request is refused at once — and the US run's own next one.
     refused(await ins(T.attempt, a(jpKey, 2)), "JP #2 after the US stop", /kb_badge: halted/);
     refused(await ins(T.attempt, a(usKey, 2)), "US #2 after its own stop", /kb_badge: halted/);
@@ -468,7 +489,7 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     const answered = (k: SlotKey, seq: number) => {
       const asin = a(k, seq).asin;
       const c = classifyResponse(fetched(productPage({ market: k.market, asin }), { market: k.market, asin }), k.market, asin);
-      return ins(T.obs, { ...obsRow(k, seq, { ...pick(k.market, seq), asin, windowTo: k.date }, `${k.date}T10:35:00Z`, c, null) });
+      return ins(T.obs, { ...obsRow(k, seq, { ...pick(k.market, seq), asin, windowTo: k.date }, `${k.date}T10:35:00Z`, c) });
     };
     accepted(await answered(jp46, 1), "JP W46 #1 answered");
     // A stopped end row halts too (the US slot of W46), and the switch-on statement lifts it; its week stays stopped.
@@ -486,7 +507,8 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     accepted(await answered(jp47, 1), "JP W47 #1 answered");
     await clock(d2, "2026-11-18 10:35:20+00");
     accepted(await ins(T.run, { ...startRow(jp47, null) }), "JP start");
-    accepted(await ins(T.run, { ...endRow(jp47, null, { status: "completed", selected: 3, requested: 1, pages_ok: 1, evidence_missing: 1, pilotWeek: 3, cap: 20 }) }), "JP end, an evidence page lost");
+    // (No page is kept since v3.8, so the app never writes one; the database's rule stays, and holds.)
+    accepted(await ins(T.run, { ...endRow(jp47, null, { status: "completed", selected: 3, requested: 1, pages_ok: 1, pilotWeek: 3, cap: 20 }), evidence_missing: 1 }), "JP end, an evidence page lost");
     refused(await ins(T.attempt, a(jp47, 2)), "after a lost evidence page", /kb_badge: halted/);
     await switchOn(d2);
     refused(await ins(T.attempt, a(jp47, 2)), "after the switch-on, the same week", /kb_badge: 2026-W47 had a stop/);
@@ -508,7 +530,7 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     // Under 6 minutes on, it may still be in flight: not a stop.
     await clock(d3, "2026-11-04 10:10:59+00");
     accepted(await ins(T.attempt, a(jp45, 1)), "JP #1 while the US request may still be answered");
-    accepted(await ins(T.obs, { ...obsRow(jp45, 1, { ...pick("JP", 1), asin: "B0WEEKJP01", windowTo: "2026-11-04" }, "2026-11-04T10:10:59Z", classifyResponse(fetched(productPage({ market: "JP", asin: "B0WEEKJP01" }), { market: "JP", asin: "B0WEEKJP01" }), "JP", "B0WEEKJP01"), null) }), "JP #1 answered");
+    accepted(await ins(T.obs, { ...obsRow(jp45, 1, { ...pick("JP", 1), asin: "B0WEEKJP01", windowTo: "2026-11-04" }, "2026-11-04T10:10:59Z", classifyResponse(fetched(productPage({ market: "JP", asin: "B0WEEKJP01" }), { market: "JP", asin: "B0WEEKJP01" }), "JP", "B0WEEKJP01")) }), "JP #1 answered");
     // Past 6 minutes, the unanswered request (and the slot that never ended) halt the pilot (v3.4) and stop the week,
     // whatever the switch says (v3.3).
     await clock(d3, "2026-11-04 10:11:01+00");
@@ -522,7 +544,7 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     accepted(await ins(T.run, { ...startRow(us46, null) }), "US start, never ended");
     await clock(d3, "2026-11-11 10:10:00+00");
     accepted(await ins(T.attempt, a(jp46, 1)), "JP #1 within 6 minutes of the US start");
-    accepted(await ins(T.obs, { ...obsRow(jp46, 1, { ...pick("JP", 1), asin: "B0WEEKJP01", windowTo: "2026-11-11" }, "2026-11-11T10:10:00Z", classifyResponse(fetched(productPage({ market: "JP", asin: "B0WEEKJP01" }), { market: "JP", asin: "B0WEEKJP01" }), "JP", "B0WEEKJP01"), null) }), "JP W46 #1 answered");
+    accepted(await ins(T.obs, { ...obsRow(jp46, 1, { ...pick("JP", 1), asin: "B0WEEKJP01", windowTo: "2026-11-11" }, "2026-11-11T10:10:00Z", classifyResponse(fetched(productPage({ market: "JP", asin: "B0WEEKJP01" }), { market: "JP", asin: "B0WEEKJP01" }), "JP", "B0WEEKJP01")) }), "JP W46 #1 answered");
     await clock(d3, "2026-11-11 10:11:01+00");
     refused(await ins(T.attempt, a(jp46, 2)), "JP #2 once the US slot is 6 minutes unfinished", /kb_badge: halted/);
     await switchOn(d3);
@@ -604,7 +626,6 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
         return fetched(productPage({ asin }), { asin });
       },
       putObs: (row) => insert(d, T.obs, { ...row }),
-      putEvidence: async () => ({ ok: true }),
       now: () => Date.parse(`${date}T10:05:00Z`),
       sleep: async () => undefined,
     };
@@ -673,7 +694,7 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
     const bot = classifyResponse(fetched(botCheckFixture("JP-face-2026-10-06-p1"), { status: 503, asin: "B0STAMPUS1" }), "US", "B0STAMPUS1");
     await clock(d4, "2026-11-04 10:05:02+00");
     // As the inserting role: a bot check backdated to 2000, a stopped end row backdated too.
-    accepted(await insert(d4, T.obs, { ...obsRow(k, 1, { ...pick("US", 1), asin: "B0STAMPUS1", windowTo: "2026-11-04" }, "2026-11-04T10:05:01Z", bot, null), written_at: "2000-01-01T00:00:00Z" }), "a backdated observation");
+    accepted(await insert(d4, T.obs, { ...obsRow(k, 1, { ...pick("US", 1), asin: "B0STAMPUS1", windowTo: "2026-11-04" }, "2026-11-04T10:05:01Z", bot), written_at: "2000-01-01T00:00:00Z" }), "a backdated observation");
     accepted(await insert(d4, T.run, { ...startRow(k, null), written_at: "2000-01-01T00:00:00Z" }), "a backdated start row");
     accepted(await insert(d4, T.run, { ...endRow(k, null, { status: "stopped", stop_state: "bot_check", reason: "x", selected: 5, requested: 1, pilotWeek: 1, cap: 5 }), written_at: "2099-01-01T00:00:00Z" }), "a future-dated end row");
     const times = await d4.query<{ t: Date }>(`select written_at as t from ${T.obs} union all select written_at from ${T.run}`);
@@ -798,7 +819,7 @@ describe("B10 — the database refuses what the pilot must never write", () => {
     for (let s = 1; s <= 5; s++) {
       const asin = `B0REFUSE${String(s).padStart(2, "0")}`;
       const c = classifyResponse(fetched(productPage({ asin }), { asin }), "US", asin);
-      accepted(await insert(db, T.obs, { ...obsRow(k45, s, { ...pick("US", s), asin, windowTo: "2026-11-04" }, "2026-11-04T10:05:01Z", c, null) }), `W45 #${s} answered`);
+      accepted(await insert(db, T.obs, { ...obsRow(k45, s, { ...pick("US", s), asin, windowTo: "2026-11-04" }, "2026-11-04T10:05:01Z", c) }), `W45 #${s} answered`);
     }
     await clock(db, "2026-11-07 10:05:00+00");
     refused(await insert(db, T.attempt, a("2026-11-07", 1)), "Saturday after a Wednesday run", /already ran on another day of 2026-W45/);
@@ -833,21 +854,23 @@ describe("B10 — the database refuses what the pilot must never write", () => {
     const productFor = (asin: string) => classifyResponse(fetched(productPage({ asin }), { asin }), "US", asin);
     const product = productFor("B0REFUSE01");
     expect(product).toMatchObject({ page_state: "product", badge_state: "shown" });
-    const row = (c: Classified, seq = 1, asin = "B0REFUSE01") => ({ ...obsRow(k, seq, { ...sel, asin }, "2026-11-04T10:05:01Z", c, null) });
+    const row = (c: Classified, seq = 1, asin = "B0REFUSE01") => ({ ...obsRow(k, seq, { ...sel, asin }, "2026-11-04T10:05:01Z", c) });
     refused(await insert(db, T.obs, row(productFor("B0NOATTEMP"), 9, "B0NOATTEMP")), "no attempt", /kb_badge_obs_attempt/);
     refused(await insert(db, T.obs, row({ ...product, served_from: "canonical" })), "shown from canonical", /kb_badge_obs_shown_variation/);
     refused(await insert(db, T.obs, row({ ...product, page_state: "bot_check", bot_marker: null, badge_state: null, badge_text: null, badge_floor: null })), "bot check without marker", /kb_badge_obs_marker/);
     refused(await insert(db, T.obs, row({ ...product, bot_marker: "waf" })), "waf on product", /kb_badge_obs_marker/);
     refused(await insert(db, T.obs, row({ ...product, badge_floor: 0 })), "a floor under 1", /kb_badge_obs_floor/);
-    refused(await insert(db, T.obs, row({ ...product, page_state: "timeout", http_status: 504, badge_state: null, badge_text: null, badge_floor: null, served_asin: null, served_from: null })), "timeout with a status", /kb_badge_obs_status/);
+    refused(await insert(db, T.obs, row({ ...product, page_state: "timeout", http_status: 504, badge_state: null, badge_text: null, badge_floor: null, served_asin: null, served_from: null, reason_code: "no_response", page_title: null, region_hits: null, page_hits: null, unread_hits: null, other_locale: null, ratings_anchor: null, region_end: null })), "timeout with a status", /kb_badge_obs_status/);
     refused(await insert(db, T.obs, { ...row(product), presence: 0.79 }), "not a stayer", /kb_badge_obs_select/);
     refused(await insert(db, T.obs, { ...row(product), latest_rank: null }), "not on today's read", /kb_badge_obs_select/);
     refused(await insert(db, T.obs, { ...row(product), evidence_path: "beauty/US/x.html.gz" }), "evidence outside badge/", /kb_badge_obs_evidence/);
+    // v3.8: no page is kept, so no observation may name one — not even where v3.7 kept them.
+    refused(await insert(db, T.obs, { ...row(product), evidence_path: "badge/US/2026-11-04/01-B0REFUSE01.html.gz" }), "an evidence path", /kb_badge_obs_evidence/);
     // v3.1: a page with no verdict carrying a minimum was let through as NULL by v3's rule.
     const bot = classifyResponse(fetched(botCheckFixture("JP-face-2026-10-06-p1"), { status: 503, asin: "B0REFUSE01" }), "US", "B0REFUSE01");
     refused(await insert(db, T.obs, { ...row(bot), badge_floor: 1000, badge_text: "1K+ bought in past month" }), "a minimum on a bot check", /kb_badge_obs_floor/);
     // The same row, proper, is accepted (for a request of W46: W45's were answered above).
-    accepted(await insert(db, T.obs, { ...obsRow(key("US", "2026-11-11"), 1, sel, "2026-11-11T10:05:01Z", product, null) }), "the proper row");
+    accepted(await insert(db, T.obs, { ...obsRow(key("US", "2026-11-11"), 1, sel, "2026-11-11T10:05:01Z", product) }), "the proper row");
   });
 
   it("run rows the rules forbid: a stopped run naming nothing, a stood-down run that asked, a cap above the ramp, a Tuesday", async () => {
@@ -877,6 +900,82 @@ describe("B10 — the database refuses what the pilot must never write", () => {
     refused(await as(db, "service_role", `insert into ${T.control} (id, enabled) values (2, true)`), "insert on the switch", /permission denied/);
     for (const f of ["kb_badge_clock()", "kb_badge_attempt_gate()", "kb_badge_control_touch()", "kb_badge_stamp()"])
       refused(await as(db, "service_role", `select public.${f}`), `execute ${f}`, /permission denied|trigger functions can only be called as triggers/);
+  });
+}, 120_000);
+
+describe("B10 — v3.8: no page text is kept, and the database holds the record to it", () => {
+  let db: Db;
+  const k = key("US", "2026-11-04");
+  const sel = (seq: number, asin: string) => ({ ...pick("US", seq), asin, windowTo: "2026-11-04" });
+  beforeAll(async () => {
+    ({ db } = await load());
+    // The gate is not under test here (its own tests are above): every attempt row this test's observations point at is let in.
+    await db.exec("alter table public.kb_badge_attempt disable trigger kb_badge_attempt_gate");
+    for (let seq = 1; seq <= 20; seq++)
+      accepted(await insert(db, T.attempt, { ...attemptRow(k, seq, `B0PRIVAT${String(seq).padStart(2, "0")}`) }), `attempt ${seq}`);
+  }, 60_000);
+
+  it("the observation table's text columns: every one a code, an ASIN, a date, a host and path or a hash — but the product title and the badge text", async () => {
+    const { rows } = await db.query<{ column_name: string }>(
+      `select column_name from information_schema.columns where table_schema = 'public' and table_name = 'kb_badge_obs' and data_type = 'text' order by column_name`,
+    );
+    expect(rows.map((r) => r.column_name)).toEqual([
+      "asin", "badge_state", "badge_text", "body_sha256", "bot_marker", "canonical_asin", "evidence_path", "final_host", "final_path", "marketplace",
+      "page_state", "page_title", "reason_code", "redirect_to", "region_end", "served_asin", "served_from",
+    ]);
+  });
+
+  it("every private page shape of four review rounds: its row is accepted, and nothing stored holds a person's words or name", async () => {
+    const pages = privatePages();
+    expect(pages.length).toBeLessThanOrEqual(20);
+    for (const [i, f] of pages.entries()) {
+      const seq = i + 1;
+      const asin = `B0PRIVAT${String(seq).padStart(2, "0")}`;
+      const html = f.html.replaceAll("B0TESTUS01", asin);
+      const c = classifyResponse(fetched(html, { asin }), "US", asin);
+      accepted(await insert(db, T.obs, { ...obsRow(k, seq, sel(seq, asin), "2026-11-04T10:05:01Z", c) }), f.name);
+    }
+    const { rows } = await db.query<Record<string, unknown>>("select * from public.kb_badge_obs");
+    expect(rows).toHaveLength(pages.length);
+    expect(JSON.stringify(rows)).not.toMatch(PRIVATE_TEXT);
+    for (const r of rows) {
+      expect(r.evidence_path).toBeNull();
+      if (r.badge_state !== "shown") expect(r.badge_text).toBeNull();
+    }
+  });
+
+  it("refuses an evidence path, a badge text with no shown badge or in words not the badge's own, a title off a product page, a reason that does not fit, missing counts, an address with a query", async () => {
+    const asin = "B0PRIVAT20";
+    const product = classifyResponse(fetched(productPage({ asin }), { asin }), "US", asin);
+    expect(product).toMatchObject({ page_state: "product", badge_state: "shown", reason_code: "one_floor" });
+    const row = (c: Partial<Classified>) => ({ ...obsRow(k, 20, sel(20, asin), "2026-11-04T10:05:01Z", { ...product, ...c }) });
+    const no = async (extra: Record<string, unknown>, what: string, rule: RegExp) => refused(await insert(db, T.obs, { ...row({}), ...extra }), what, rule);
+    await no({ evidence_path: "badge/US/2026-11-04/20-B0PRIVAT20.html.gz" }, "an evidence path", /kb_badge_obs_evidence/);
+    // The matched string is stored only with a shown badge (obsRow drops it too; the database holds it whatever is sent).
+    await no({ badge_state: "unparsed", reason_code: "unread_text", badge_floor: null }, "a badge text on an unparsed page", /kb_badge_obs_floor/);
+    await no({ badge_state: "absent", reason_code: "no_hit", badge_floor: null }, "a badge text on an absent page", /kb_badge_obs_floor/);
+    for (const text of ["Jane said 1K+ bought in past month", "1K+ bought in past month. I bought it for my mom", "<span>1K+ bought in past month</span>", "PRIVATE-NAME"])
+      await no({ badge_text: text }, `free text as the badge: ${text}`, /kb_badge_obs_text/);
+    await no({ badge_text: "過去1か月で2000点以上購入されました" }, "Japan's words on a US row", /kb_badge_obs_text/);
+    await no({ page_title: "x".repeat(401) }, "a title over 400 characters", /kb_badge_obs_title/);
+    await no({ reason_code: "no_hit" }, "shown with the absent reason", /kb_badge_obs_reason/);
+    await no({ reason_code: null }, "no reason", /kb_badge_obs_reason/);
+    await no({ reason_code: "PRIVATE-REASON" }, "a reason not on the list", /kb_badge_obs_reason/);
+    await no({ unread_hits: null }, "a product page with no counts", /kb_badge_obs_parse/);
+    await no({ region_end: "elsewhere" }, "an unknown block end", /kb_badge_obs_parse/);
+    await no({ final_path: "/dp/B0PRIVAT20?ref=PRIVATE" }, "a path with a query", /kb_badge_obs_answer/);
+    await no({ final_host: null }, "a path with no host", /kb_badge_obs_answer/);
+    await no({ body_sha256: "not a hash" }, "a hash that is not one", /kb_badge_obs_answer/);
+    await no({ body_sha256: null }, "a length with no hash", /kb_badge_obs_answer/);
+    // A title, counts or a badge text on an answer that is not a product page.
+    const bot = classifyResponse(fetched(botCheckFixture("JP-face-2026-10-06-p1"), { status: 503, asin }), "US", asin);
+    expect(bot).toMatchObject({ page_state: "bot_check", reason_code: "status_marker", page_title: null, region_hits: null });
+    const botRow = { ...obsRow(k, 20, sel(20, asin), "2026-11-04T10:05:01Z", bot) };
+    refused(await insert(db, T.obs, { ...botRow, page_title: "Snail Mucin" }), "a title on a bot check", /kb_badge_obs_title/);
+    refused(await insert(db, T.obs, { ...botRow, region_hits: 0, page_hits: 0 }), "counts on a bot check", /kb_badge_obs_parse/);
+    refused(await insert(db, T.obs, { ...botRow, reason_code: "redirect" }), "a redirect's reason on a bot check", /kb_badge_obs_reason/);
+    // The proper rows are accepted.
+    accepted(await insert(db, T.obs, botRow), "the bot check, proper");
   });
 }, 120_000);
 

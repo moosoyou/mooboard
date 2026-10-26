@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import http from "node:http";
 import https from "node:https";
 import { brotliDecompressSync, gunzipSync, inflateRawSync, inflateSync } from "node:zlib";
@@ -34,8 +35,10 @@ import { productUrl } from "./marketplaces";
  * one that cannot be decoded is an unread body (an error, a stop).
  *
  * The answer is handed over uninterpreted (`FetchedPage`): what it means is
- * `classifyResponse`'s call (badge.ts). Any Set-Cookie header is dropped here,
- * so it is never kept.
+ * `classifyResponse`'s call (badge.ts). Any Set-Cookie header is dropped here.
+ * The body's length in bytes and its sha256 are taken over the bytes as
+ * received; the body itself is read, never kept (badge.ts: no page text is
+ * kept).
  */
 export async function fetchProductPage(cfg: MarketConfig, asin: string, timeoutMs: number = FETCH_TIMEOUT_MS): Promise<FetchedPage> {
   const url = productUrl(cfg.marketplace, asin);
@@ -107,8 +110,11 @@ export function requestOnce(url: string, headers: Readonly<Record<string, string
         res.on("data", (c: Buffer) => chunks.push(c));
         res.on("end", () => {
           const answered = page!;
+          const raw = Buffer.concat(chunks);
+          answered.bodyBytes = raw.length;
+          answered.bodySha256 = createHash("sha256").update(raw).digest("hex");
           try {
-            answered.body = decodeBody(Buffer.concat(chunks), kept["content-encoding"]);
+            answered.body = decodeBody(raw, kept["content-encoding"]);
           } catch {
             answered.bodyFailed = "error";
           }

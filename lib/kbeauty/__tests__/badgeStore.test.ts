@@ -4,7 +4,8 @@ import type { AddressInfo } from "node:net";
 import type { FetchedPage } from "../badge";
 import { runSlot, type RunDeps, type SlotKey } from "../badgeRun";
 import type { SelectedAsin } from "../badgeSelect";
-import { claimRun, endRun, insertAttempt, putBadgeEvidence, putBadgeObs, readAllObs, readAllRuns, readAttempts, readControl, readHaltInputs, readPilotRuns, readRunsOn } from "../badgeStore.supabase";
+import * as store from "../badgeStore.supabase";
+import { claimRun, endRun, insertAttempt, putBadgeObs, readAllObs, readAllRuns, readAttempts, readControl, readHaltInputs, readPilotRuns, readRunsOn } from "../badgeStore.supabase";
 import { ASIN, fetched, productPage } from "./badgeFixtures";
 
 /**
@@ -74,7 +75,6 @@ function deps(fetchPage: RunDeps["fetchPage"]): RunDeps {
     insertAttempt: (row) => insertAttempt({ ...row }),
     fetchPage,
     putObs: (row) => putBadgeObs({ ...row }),
-    putEvidence: (path, html) => putBadgeEvidence(path, html),
     now: () => Date.now(),
     sleep: async () => undefined,
   };
@@ -121,32 +121,28 @@ describe("the run loop makes no request on an attempt the database never accepte
     });
 
   it("an odd answer to the observation stops the run after its one request (no second request)", async () => {
-    answer = (_m, url) => (url.includes("kb_badge_attempt") ? { status: 201 } : url.includes("kb_badge_obs") ? { status: 404 } : { status: 200, json: { Id: "x", Key: `kb-raw${url.split("/kb-raw")[1]}` } });
+    answer = (_m, url) => (url.includes("kb_badge_attempt") ? { status: 201 } : url.includes("kb_badge_obs") ? { status: 404 } : { status: 500 });
     const fetchPage = vi.fn(async (_m: string, asin: string): Promise<FetchedPage> => fetched(productPage({ asin }), { asin }));
     const out = await runSlot(KEY, selected(3), Date.now(), deps(fetchPage));
     expect(fetchPage).toHaveBeenCalledTimes(1);
     expect(out).toMatchObject({ status: "stopped", stop_state: "store_write", requested: 1 });
   });
 
-  it("with PostgREST's and Storage's own answers, each selected ASIN is asked once (the control)", async () => {
-    answer = (m, url) => (url.startsWith("/rest/v1/") ? { status: 201 } : { status: 200, json: { Id: "x", Key: `kb-raw${url.split("/kb-raw")[1]}` } });
+  it("with PostgREST's own answers, each selected ASIN is asked once (the control) — and nothing but the two tables is written: no upload, no Storage call", async () => {
+    answer = (_m, url) => (url.startsWith("/rest/v1/") ? { status: 201 } : { status: 500 });
     const fetchPage = vi.fn(async (_m: string, asin: string): Promise<FetchedPage> => fetched(productPage({ asin }), { asin }));
     const out = await runSlot(KEY, selected(3), Date.now(), deps(fetchPage));
     expect(fetchPage.mock.calls.map((c) => c[1])).toEqual(["B0TESTUS01", "B0TESTUS02", "B0TESTUS03"]);
     expect(out).toMatchObject({ status: "completed", requested: 3, pages_ok: 3 });
+    // No page is kept: per request, the attempt and the observation, and not one call to Storage.
+    expect(seen).toEqual(Array.from({ length: 3 }, () => ["POST /rest/v1/kb_badge_attempt", "POST /rest/v1/kb_badge_obs"]).flat());
+    expect(seen.some((r) => r.includes("/storage/"))).toBe(false);
   });
 });
 
-describe("an evidence upload is stored only when Storage names the key it stored", () => {
-  it("a 2xx with no key, or an empty one, is not confirmed; Storage's own answer is", async () => {
-    for (const a of [{ status: 200, json: {} }, { status: 200, json: [] }, { status: 200, json: { Key: "" } }] as Answer[]) {
-      answer = () => a;
-      expect(await putBadgeEvidence("badge/US/2026-11-04/01-B0TESTUS01.html.gz", "<html></html>")).toMatchObject({ ok: false, code: "" });
-    }
-    answer = () => ({ status: 200 });
-    expect((await putBadgeEvidence("badge/US/2026-11-04/01-B0TESTUS01.html.gz", "<html></html>")).ok).toBe(false);
-    answer = () => ({ status: 200, json: { Id: "x", Key: "kb-raw/badge/US/2026-11-04/01-B0TESTUS01.html.gz" } });
-    expect(await putBadgeEvidence("badge/US/2026-11-04/01-B0TESTUS01.html.gz", "<html></html>")).toEqual({ ok: true });
+describe("no page is kept: the store has no way to keep one", () => {
+  it("exports no upload or download of a page", () => {
+    expect(Object.keys(store).filter((k) => /evidence|upload|download|storage|raw/i.test(k))).toEqual([]);
   });
 });
 

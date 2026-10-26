@@ -83,7 +83,7 @@ export interface RunRow {
   status: string | null;
   stop_state: string | null;
   reason: string | null;
-  /** Evidence pages the run could not store (end rows): any is a halt (h2 v). */
+  /** Evidence pages the run could not store (end rows): any is a halt (h2 v). Since owner SQL v3.8 no page is kept and the app writes none (the column's default, 0); the rule stays. */
   evidence_missing?: number | null;
   /** Requests the run made (end rows): tells an attempt row its run never requested (`unrequestedAttempts`). */
   requested?: number | null;
@@ -286,7 +286,7 @@ export function haltEvents(input: HaltInputs, now: Date): HaltEvent[] {
 
   // h2 (i) — a stopped run.
   for (const r of input.runs) if (r.phase === "end" && r.status === "stopped") push("h2", r.written_at, `the ${r.marketplace} run of ${r.run_date} stopped (${r.stop_state ?? "no stop state"})`, { slot: r, part: "i" });
-  // h2 (v) — a run that lost an evidence page (the upload failed).
+  // h2 (v) — a run that lost an evidence page (the upload failed). No page is kept since owner SQL v3.8, so no run records one; the rule stays.
   for (const r of input.runs)
     if (r.phase === "end" && (r.evidence_missing ?? 0) > 0) push("h2", r.written_at, `the ${r.marketplace} run of ${r.run_date} could not store ${r.evidence_missing} evidence page${r.evidence_missing === 1 ? "" : "s"}`, { slot: r, part: "v" });
   // h2 (ii) — an answer that was not a product page.

@@ -1,7 +1,7 @@
--- K-beauty · "bought in past month" badge pilot (PRIVATE), v3.7 — run ONCE in
+-- K-beauty · "bought in past month" badge pilot (PRIVATE), v3.8 — run ONCE in
 -- the Supabase SQL editor as `postgres`, then send the one row it shows. Safe
 -- to re-run: every statement is idempotent, and if any earlier version
--- (v1–v3.6) of this file was run, this one upgrades it in place (the pilot has
+-- (v1–v3.7) of this file was run, this one upgrades it in place (the pilot has
 -- never run, so there are no rows for the new rules to reject). (Repo
 -- convention: tables are created out-of-band; the repo copy is
 -- scripts/kbeauty-badge-pilot.sql. The pilot's build spec, v3, is kept with
@@ -64,6 +64,20 @@
 -- says that a switch-off in the slot window while no slot is running stops
 -- nothing: the next slot stands down, and that market's Saturday can still
 -- run.
+-- v3.8 (27 Oct, no page text is kept): the pilot no longer keeps any copy of
+-- a page — no HTML, no part of one — and uploads nothing to Storage. Four
+-- reviews in a row found a page shape in which a trimmed copy could still
+-- hold a person's words or name (a review, a Q&A answer and its answerer, a
+-- video's creator); so the copy is gone. Each answer is its observation row
+-- alone, and kb_badge_obs gains the columns that hold it: the final host and
+-- path, the body's length and sha256, the reason code, the product title, and
+-- the parse's counts. Its rules now hold that row to it: no evidence path
+-- (kb_badge_obs_evidence: always null), a badge text only on a shown badge
+-- and only in the badge's own words (kb_badge_obs_floor, kb_badge_obs_text),
+-- and four new rules (kb_badge_obs_answer, _title, _reason, _parse): 45 named
+-- rules, was 41. The final check's last column is now no_page_kept (was
+-- evidence_bucket_private: the pilot no longer uses the kb-raw bucket). No
+-- gate, halt or limit changed.
 --
 -- IF THE EDITOR SHOWS AN ERROR instead of the row, nothing was created: the
 -- editor runs the whole file as one transaction, so an error anywhere — the
@@ -103,14 +117,20 @@
 --                     it unless every limit below holds AT THAT MOMENT — so
 --                     switching the pilot off also stops a run that is
 --                     already going, before its next request. Append-only.
---   kb_badge_obs      one row per page requested: what came back (a product
---                     page, a bot check, a redirect, …), the badge text and
---                     its minimum when shown ("1K+ bought in past month" →
---                     1000, Amazon's own rounded figure — in the US, one
---                     Amazon calls a broad estimate — never a count of
---                     units), and the board's own track-record figures the
---                     ASIN was selected on. It must point at its attempt.
---                     Append-only; its time stamped by a trigger.
+--   kb_badge_obs      one row per page requested, and the ONLY record of it
+--                     (v3.8: no page is kept anywhere): what came back (a
+--                     product page, a bot check, a redirect, …) and why (a
+--                     reason code), the status, the final host and path, the
+--                     body's length and sha256, the parse's counts, the
+--                     product title on a product page, the badge text and its
+--                     minimum when shown ("1K+ bought in past month" → 1000,
+--                     Amazon's own rounded figure — in the US, one Amazon
+--                     calls a broad estimate — never a count of units), and
+--                     the board's own track-record figures the ASIN was
+--                     selected on. No other text of the page: the rules below
+--                     hold the badge text to the badge's own words. It must
+--                     point at its attempt. Append-only; its time stamped by
+--                     a trigger.
 --
 -- WHAT THE DATABASE ITSELF GUARANTEES (a bug in the app cannot pass these):
 --   * no attempt row outside the limits below, and every observation points
@@ -125,19 +145,28 @@
 --     in the first pilot week, 10 in the second, 20 in the third and fourth;
 --   * no attempt, in either market, while a stop (a run that ended
 --     'stopped', or an answer that was not a product page), a run that lost
---     an evidence page, or — older than 6 minutes — a request with no
---     recorded answer or a slot that never finished, is newer than the
---     switch's last change (in any ISO week);
+--     an evidence page (none can since v3.8: no page is kept; the rule
+--     stays), or — older than 6 minutes — a request with no recorded answer
+--     or a slot that never finished, is newer than the switch's last change
+--     (in any ISO week);
 --   * no attempt, in either market, in an ISO week that holds a stop of any
 --     kind, however it was recorded, even once you have switched on again;
 --   * every time those rules compare is the database's own (written_at,
 --     attempted_at, updated_at are stamped by triggers, never sent by the app);
 --   * at most 20 attempts per market per ISO week, whatever the day;
 --   * observations only for stayers on that day's read, a "shown" badge only
---     from a page whose displayed variation is confirmed, a status that fits
---     what came back (each checked against the values the app sends), and a
---     stopped run always says what stopped it (its stop_state; the app writes
---     a reason with it, which the database does not require).
+--     from a page whose displayed variation is confirmed, a status and a
+--     reason code that fit what came back (each checked against the values
+--     the app sends), and a stopped run always says what stopped it (its
+--     stop_state; the app writes a reason with it, which the database does
+--     not require);
+--   * no page kept (v3.8): no observation names an evidence path; of a
+--     page's text, an observation holds only the product title (on a product
+--     page or another variation's, at most 400 characters) and, on a shown
+--     badge only, the badge text in the badge's own words (the US's "1K+
+--     bought in past month", Japan's 過去1か月で…点以上 up to its verb) —
+--     every other column is a status, a code, a count, a flag, an ASIN, a
+--     host and path, or a hash.
 -- What it cannot guarantee: that the app makes no request without an
 -- accepted attempt row (the app's own rule: it asks for a page only after
 -- the API answers its insert with HTTP 201), that an accepted attempt's page
@@ -151,9 +180,9 @@
 -- or removed by it, and it cannot run or replace the functions. The browser
 -- roles (anon, authenticated) get nothing, and row-level security is ON with
 -- no policies as a second lock (service_role bypasses RLS by design; the
--- final check confirms it). No sequence exists, so none is granted. The raw
--- evidence pages go to the existing PRIVATE Storage bucket kb-raw under
--- badge/…; the final check confirms the bucket is private.
+-- final check confirms it). No sequence exists, so none is granted. Nothing
+-- goes to Storage (v3.8): the pilot keeps no page, and the final check
+-- confirms the observation table cannot name one.
 --
 -- STORAGE. At most 110 requests over the 4 pilot weeks (5 + 10 + 20 + 20 per
 -- market, two markets): at most 110 attempt and observation rows and a few
@@ -206,15 +235,15 @@
 -- RESUME AFTER A HALT. The app halts the pilot (both markets) after ANY stop
 -- (a redirect, a bot check, a refusal, a 404, a short page, a timeout, an
 -- error, an answer from another host (off_site), a failed write — an
--- observation or an evidence page that could not be stored — or a refused
--- attempt, your own switch-off during a run included), a slot that started
--- and never finished, a request with no recorded answer, a US refusal the
--- morning after a pilot day, or missing US rows that morning; the private
--- report says which. The database refuses every attempt after a stop, a lost
--- evidence page, a request with no recorded answer or a slot that never
--- finished (v3.4; v3.5 dates these two from when they became unfinished)
--- too. After you have reviewed it, run the start statement above again. Know
--- these first:
+-- observation that could not be written, which is the whole record of its
+-- answer (v3.8) — or a refused attempt, your own switch-off during a run
+-- included), a slot that started and never finished, a request with no
+-- recorded answer, a US refusal the morning after a pilot day, or missing US
+-- rows that morning; the private report says which (from the rows alone: no
+-- page is kept to look at). The database refuses every attempt after a stop,
+-- a request with no recorded answer or a slot that never finished (v3.4;
+-- v3.5 dates these two from when they became unfinished) too. After you have
+-- reviewed it, run the start statement above again. Know these first:
 --   * ANY update of kb_badge_control lifts a halt — switching off included:
 --     the trigger moves updated_at past the event on every update (and
 --     refuses one that changes the note, v3.4). So switch it on only after
@@ -312,7 +341,7 @@ create table if not exists public.kb_badge_obs (
   reads         int          not null,                -- reads in the 30 days
   top10_days    int          not null,
   window_to     date         not null,                -- the window's last read
-  evidence_path text,                                 -- kb-raw object (badge/…)
+  evidence_path text,                                 -- v3.8: always null (no page is kept; kb_badge_obs_evidence)
   written_at    timestamptz  not null default now(),  -- stamped by the database on insert (v3.3), never the app's
   primary key (marketplace, asin, run_date)
 );
@@ -322,6 +351,18 @@ alter table public.kb_badge_obs
   add column if not exists canonical_asin text,      -- the canonical link's ASIN, whenever present
   add column if not exists redirect_to    text,      -- a 3xx's Location, resolved: host and path only
   add column if not exists bot_marker     text;      -- which bot-check marker matched, if any ('waf' for an AWS WAF answer)
+-- v3.8 columns: the whole record of an answer, no page text (no-ops on a re-run).
+alter table public.kb_badge_obs
+  add column if not exists reason_code    text,      -- why it is what it is: the classifier's row, or the verdict's branch (kb_badge_obs_reason)
+  add column if not exists final_host     text,      -- the answer's address, host only (redirects are never followed: the request's)
+  add column if not exists final_path     text,      -- and its path, no query or fragment
+  add column if not exists body_length    int,       -- the body's length in bytes, as received; null when no body was read
+  add column if not exists body_sha256    text,      -- its sha256 (hex): the body itself is never kept
+  add column if not exists page_title     text,      -- the product title (the seller's), product / other_asin pages only
+  add column if not exists unread_hits    int,       -- badge-like texts in the block the strict pattern did not read
+  add column if not exists other_locale   boolean,   -- another locale's badge text in the block
+  add column if not exists ratings_anchor boolean,   -- the ratings anchor in the block
+  add column if not exists region_end     text;      -- how the block ended: 'price' | 'cap' | 'reviews'
 
 -- ─── Rules (dropped and re-added by name, so a re-run or an upgrade ends with
 --     exactly these). A CHECK passes when it evaluates to NULL, so every rule
@@ -431,6 +472,10 @@ alter table public.kb_badge_obs
   drop constraint if exists kb_badge_obs_hits,
   drop constraint if exists kb_badge_obs_select,
   drop constraint if exists kb_badge_obs_evidence,
+  drop constraint if exists kb_badge_obs_answer,
+  drop constraint if exists kb_badge_obs_title,
+  drop constraint if exists kb_badge_obs_reason,
+  drop constraint if exists kb_badge_obs_parse,
   add constraint kb_badge_obs_market  check (marketplace in ('US', 'JP')),
   add constraint kb_badge_obs_asin    check (asin ~ '^[A-Z0-9]{10}$'),
   add constraint kb_badge_obs_seq     check (seq between 1 and 20),
@@ -487,11 +532,18 @@ alter table public.kb_badge_obs
     badge_state is distinct from 'shown'
     or (served_from is not null and served_from = 'buy_box'
         and (canonical_asin is null or (served_asin is not null and canonical_asin = served_asin)))),
-  -- (v3.1: `is true`, so a page with no verdict can never carry a minimum.)
+  -- (v3.1: `is true`, so a page with no verdict can never carry a minimum.
+  -- v3.8: nor a badge text: no verdict but "shown" keeps any.)
   add constraint kb_badge_obs_floor   check ((
     (badge_state = 'shown' and badge_floor is not null and badge_floor >= 1 and badge_text is not null)
-    or (badge_state is distinct from 'shown' and badge_floor is null)) is true),
-  add constraint kb_badge_obs_text    check (badge_text is null or length(badge_text) <= 200),
+    or (badge_state is distinct from 'shown' and badge_floor is null and badge_text is null)) is true),
+  -- v3.8: the badge text is the badge's own words, whole — the strict pattern's
+  -- match, normalised — and nothing else of the page.
+  add constraint kb_badge_obs_text    check (
+    badge_text is null
+    or (length(badge_text) <= 200
+        and ((marketplace = 'US' and badge_text ~ '^([0-9]{1,3}(,[0-9]{3})+|[0-9]+([.][0-9]+)?) ?[KkMm]? ?[+] ?bought in (the )?past month$')
+          or (marketplace = 'JP' and badge_text ~ '^過去 ?1 ?[かヶヵカケ] ?月 ?で? ?([0-9]{1,3}(,[0-9]{3})+|[0-9]+([.][0-9]+)?) ?万? ?点以上 ?(購入|お買い上げ|売れ)$')))),
   add constraint kb_badge_obs_hits    check ((region_hits is null or region_hits >= 0) and (page_hits is null or page_hits >= 0)),
   -- Stayers only, from the track-record top 20, and on that day's read — the
   -- selection rule, held here too. (presence is numeric(4,3), rounded before
@@ -502,9 +554,54 @@ alter table public.kb_badge_obs
     and presence between 0.8 and 1
     and reads >= 1
     and top10_days between 0 and reads),
-  add constraint kb_badge_obs_evidence check (
-    evidence_path is null
-    or evidence_path ~ '^badge/(US|JP)/[0-9]{4}-[0-9]{2}-[0-9]{2}/[0-9]{2}-[A-Z0-9]{10}(\.failed)?\.html\.gz$'),
+  -- v3.8: no page is kept, so no observation names one.
+  add constraint kb_badge_obs_evidence check (evidence_path is null),
+  -- v3.8: what is kept of an answer besides its verdict — its address (host
+  -- and path only) once a response arrived, and its body's length and sha256
+  -- once a body was read: never the body.
+  add constraint kb_badge_obs_answer  check ((
+    (final_host is null) = (final_path is null)
+    and (final_host is null or (length(final_host) <= 255 and final_host ~ '^[a-z0-9.-]+(:[0-9]{1,5})?$'))
+    and (final_path is null or (length(final_path) <= 300 and final_path ~ '^/[A-Za-z0-9/._~%!$&''()*+,;=:@-]*$'))
+    and (body_length is null) = (body_sha256 is null)
+    and (body_length is null or (body_length >= 0 and final_host is not null))
+    and (body_sha256 is null or body_sha256 ~ '^[0-9a-f]{64}$')) is true),
+  -- v3.8: the product title (the seller's, as the board keeps a listing's), on
+  -- a product page or another variation's only.
+  add constraint kb_badge_obs_title   check (
+    page_title is null
+    or (page_state in ('product', 'other_asin') and length(page_title) between 1 and 400)),
+  -- v3.8: every answer says why it is what it is, in a code that fits its
+  -- state: the classifier's row, or — on a product page — the verdict's
+  -- branch ('one_floor' is "shown", 'no_hit' is "absent", the rest "unparsed").
+  add constraint kb_badge_obs_reason  check ((case
+      when page_state in ('product', 'other_asin') then
+        (badge_state = 'shown' and reason_code = 'one_floor')
+        or (badge_state = 'absent' and reason_code = 'no_hit')
+        or (badge_state = 'unparsed' and reason_code in (
+          'canonical_only', 'canonical_differs', 'other_locale', 'unread_text', 'not_whole', 'floors_differ',
+          'no_ratings_anchor', 'cut_at_reviews'))
+      when page_state = 'error'        then reason_code in ('no_response', 'body_unread', 'other_status')
+      when page_state = 'timeout'      then reason_code in ('no_response', 'body_unread')
+      when page_state = 'bot_check'    then reason_code in ('waf', 'status_marker', 'body_marker')
+      when page_state = 'redirect'     then reason_code = 'redirect'
+      when page_state = 'http_refusal' then reason_code = 'refusal_status'
+      when page_state = 'not_found'    then reason_code = 'not_found'
+      when page_state = 'off_site'     then reason_code = 'off_site'
+      when page_state = 'short_page'   then reason_code in ('no_product_title', 'no_served_asin')
+      else false
+    end) is true),
+  -- v3.8: the parse's counts — what the report's parser check reads instead of
+  -- a page — on every product page (or another variation's), and on no other.
+  add constraint kb_badge_obs_parse   check ((case
+      when page_state in ('product', 'other_asin') then
+        region_hits is not null and page_hits is not null
+        and unread_hits is not null and unread_hits >= 0
+        and other_locale is not null and ratings_anchor is not null
+        and region_end is not null and region_end in ('price', 'cap', 'reviews')
+      else region_hits is null and page_hits is null and unread_hits is null
+        and other_locale is null and ratings_anchor is null and region_end is null
+    end) is true),
   -- Every observation points at the attempt that allowed its request.
   add constraint kb_badge_obs_attempt foreign key (marketplace, run_date, seq, asin)
     references public.kb_badge_attempt (marketplace, run_date, seq, asin);
@@ -759,7 +856,7 @@ alter table public.kb_badge_obs     enable row level security;
 -- slot down as "not provisioned" and asks Amazon nothing:
 --   drop table if exists public.kb_badge_obs, public.kb_badge_attempt, public.kb_badge_run, public.kb_badge_control;
 --   drop function if exists public.kb_badge_attempt_gate(), public.kb_badge_stamp(), public.kb_badge_clock(), public.kb_badge_control_touch();
--- The evidence pages stay in Storage (kb-raw, folder badge/) until you delete them there.
+-- (No page is kept, v3.8: nothing of the pilot's is in Storage.)
 
 -- The API (PostgREST) learns of the tables when it reloads its schema cache.
 -- Ask it to now (delivered when this file commits).
@@ -772,7 +869,7 @@ notify pgrst, 'reload schema';
 --   run_rows                          0      (more once the pilot has run)
 --   attempt_rows                      0      (more once the pilot has run)
 --   observation_rows                  0      (more once the pilot has run)
---   named_rules                       41     (every CHECK, UNIQUE and FOREIGN KEY rule above)
+--   named_rules                       45     (every CHECK, UNIQUE and FOREIGN KEY rule above)
 --   switch_stamps_its_time            true   (the updated_at trigger is in place)
 --   attempts_gated                    true   (the gate trigger is in place and runs as its owner)
 --   rows_stamp_their_time             true   (run and observation rows carry the database's time, never the app's)
@@ -784,7 +881,7 @@ notify pgrst, 'reload schema';
 --   rls_on_all_four                   true
 --   policies                          0
 --   service_role_bypasses_rls         true
---   evidence_bucket_private           true   (kb-raw is not public)
+--   no_page_kept                      true   (no observation can name a stored page, v3.8)
 -- has_table_privilege with several privileges is true when ANY is held, so the
 -- "reads and appends" test asks for each privilege on its own, and the
 -- "cannot" tests ask for the whole list at once.
@@ -852,4 +949,5 @@ select
     where schemaname = 'public'
       and tablename in ('kb_badge_control', 'kb_badge_run', 'kb_badge_attempt', 'kb_badge_obs'))  as policies,
   (select rolbypassrls from pg_roles where rolname = 'service_role')                        as service_role_bypasses_rls,
-  (select not b.public from storage.buckets b where b.id = 'kb-raw')                        as evidence_bucket_private;
+  coalesce((select pg_get_constraintdef(c.oid) ~ '^CHECK \(+evidence_path IS NULL\)+$' from pg_constraint c
+    where c.conrelid = 'public.kb_badge_obs'::regclass and c.conname = 'kb_badge_obs_evidence'), false) as no_page_kept;

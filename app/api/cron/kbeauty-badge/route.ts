@@ -10,7 +10,6 @@ import {
   getHistory,
   insertAttempt,
   laneRunsSince,
-  putBadgeEvidence,
   putBadgeObs,
   readAttempts,
   readControl,
@@ -84,7 +83,8 @@ export const maxDuration = 300;
  * row is always written inside maxDuration.
  * Past the claim every outcome writes the slot's end row. Then the run loop
  * (badgeRun.ts): an attempt row before each request, one request per ASIN,
- * a fixed pause between them, and a stop — which halts the pilot until the
+ * its observation row (no page is kept: nothing is uploaded anywhere), a
+ * fixed pause between them, and a stop — which halts the pilot until the
  * owner reviews it, and asks nothing more that ISO week in either market — at
  * the first answer that is not a product page, or the first failed write.
  *
@@ -128,7 +128,6 @@ export async function GET(req: NextRequest) {
         selected: f.selected ?? 0,
         requested: f.requested ?? 0,
         pagesOk: f.pages_ok ?? 0,
-        evidenceMissing: f.evidence_missing ?? 0,
         ...extra,
         // No code: the write's answer was lost or was not PostgREST's 201 — the row may have landed (the report says whether it did).
         ...(written.ok ? {} : { endRowError: written.code || "not confirmed" }),
@@ -208,7 +207,6 @@ export async function GET(req: NextRequest) {
     insertAttempt: (row) => insertAttempt({ ...row }),
     fetchPage: (_m, asin) => fetchProductPage(cfg, asin, FETCH_TIMEOUT_MS),
     putObs: (row) => putBadgeObs({ ...row }),
-    putEvidence: (path, html) => putBadgeEvidence(path, html),
     now: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   };
@@ -223,7 +221,7 @@ export async function GET(req: NextRequest) {
   return finish(
     {
       status: out.status, stop_state: out.stop_state, reason: out.reason,
-      selected: selection.selected.length, requested: out.requested, pages_ok: out.pages_ok, badges_shown: out.badges_shown, evidence_missing: out.evidence_missing,
+      selected: selection.selected.length, requested: out.requested, pages_ok: out.pages_ok, badges_shown: out.badges_shown,
       gate: reading, pilotWeek: verdict.pilotWeek, cap: verdict.cap, selection: selection.basis,
     },
     { states: out.states },

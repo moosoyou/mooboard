@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { BOT_CHECK_RE } from "./collector";
 import { MARKETS } from "./marketplaces";
 
@@ -30,15 +31,22 @@ import { MARKETS } from "./marketplaces";
  *    Every answer but a product page (or another variation's) STOPS the run
  *    and halts the pilot until the owner reviews it.
  *  · `parseBadge` — the product block only (§4.2), per-locale patterns
- *    (§4.3), the verdicts of §4.4. Any text the patterns do not match exactly
- *    is "unparsed", never a guessed number.
- *  · `trimProductPage` — the evidence kept for a product page (§4.5): the
- *    title, the canonical link, the ASIN input, the product block and a little
- *    context around each badge-like text. No reviews, nothing personal. A
- *    re-parse of the trimmed page agrees with the parse of the whole page.
- *  · `evidenceDocument` — what is kept for any answer: a product page trimmed;
- *    any other page that carries a product title trimmed the same way; any
- *    other body whole, but never past the first review markup.
+ *    (§4.3), the verdicts of §4.4 (`badgeVerdict`). Any text the patterns do
+ *    not match exactly is "unparsed", never a guessed number.
+ *
+ * NO PAGE TEXT IS KEPT (replacing §4.5's evidence copy). Four review rounds
+ * each found a markup shape in which a trimmed copy of the page could still
+ * hold a person's words or name (a review, a Q&A answer and its answerer, a
+ * video's creator), so the pilot keeps no HTML, no context and no copy of the
+ * product block at all, and uploads nothing to Storage. What it keeps of an
+ * answer is the observation row alone (`Classified`): the status, the final
+ * address's host and path, the body's length and sha256, the verdict and its
+ * reason code, the counts the parser check needs, read from the page as it
+ * came back — and two pieces of text only: on a product page (or another
+ * variation's), the product title (the seller's, as the board keeps a
+ * listing's title), and on a shown badge, the strict pattern's own match
+ * ("10K+ bought in past month"; Japan's up to its verb). A badge string is
+ * never kept with any other verdict.
  */
 
 /* ── Vocabulary ──────────────────────────────────────────────────────── */
@@ -99,7 +107,48 @@ export interface FetchedPage {
   url?: string;
   body?: string;
   bodyFailed?: "error" | "timeout";
+  /** The body's length in bytes and its sha256 (hex), over the bytes as received (badgeFetch.ts); never the body itself. */
+  bodyBytes?: number;
+  bodySha256?: string;
 }
+
+/**
+ * Why an answer is what it is (`reason_code`): the §4.1 row that classified
+ * it, or — on a product page or another variation's — the §4.4 branch that
+ * gave its verdict. A closed list (the owner SQL holds each page state to its
+ * own codes); never a word of the page.
+ */
+export const CLASSIFIER_REASONS = [
+  "no_response", // rows 1, 2: no response arrived (an error or a timeout)
+  "waf", // row 3: an AWS WAF answer (its header, or HTTP 202 / 405)
+  "redirect", // row 4: a 3xx, never followed
+  "body_unread", // row 5: a status arrived, its body could not be read
+  "status_marker", // row 6: a non-2xx carrying a bot-check marker
+  "refusal_status", // row 7: 403 / 429 / 503
+  "not_found", // row 8: 404
+  "other_status", // row 9: any other non-2xx
+  "off_site", // row 10: answered from another host
+  "body_marker", // rows 11, 13: a 2xx with a bot-check marker and no product title, or no served ASIN
+  "no_product_title", // row 12
+  "no_served_asin", // row 13
+] as const;
+export const VERDICT_REASONS = [
+  "canonical_only", // unparsed: the served ASIN read from the canonical link only
+  "canonical_differs", // unparsed: the canonical link names another ASIN than the buy box
+  "other_locale", // unparsed: another locale's badge text in the block
+  "unread_text", // unparsed: a badge-like text the strict pattern does not read
+  "not_whole", // unparsed: a strict hit whose minimum is not a whole number ≥ 1
+  "one_floor", // shown: one or more strict hits, one minimum
+  "floors_differ", // unparsed: strict hits with different minimums
+  "no_hit", // absent: no hit, the ratings anchor in the block, the block not cut at review markup
+  "no_ratings_anchor", // unparsed: no hit, no ratings anchor
+  "cut_at_reviews", // unparsed: no hit, the block cut at review markup
+] as const;
+export type ClassifierReason = (typeof CLASSIFIER_REASONS)[number];
+export type VerdictReason = (typeof VERDICT_REASONS)[number];
+export type ReasonCode = ClassifierReason | VerdictReason;
+/** How the product block ended: at a price-block marker, at the 60,000-character cap, or before review markup. */
+export type RegionEnd = "price" | "cap" | "reviews";
 
 /** One answer, classified: the observation row's response columns, and a reason for a stop. */
 export interface Classified {
@@ -111,11 +160,26 @@ export interface Classified {
   served_from: ServedFrom | null;
   canonical_asin: string | null;
   badge_state: BadgeState | null;
+  /** The strict pattern's match, on a shown badge only; never any other text of the page. */
   badge_text: string | null;
   badge_floor: number | null;
   region_hits: number | null;
   page_hits: number | null;
-  /** What came back, in words, for the end row's reason ("bot check (waf, HTTP 202)"). */
+  /** The answer's final address (with redirects never followed, the request's): host and path only; null with no response. */
+  final_host: string | null;
+  final_path: string | null;
+  /** The body's length in bytes and its sha256 (hex); null when no body was read (no response, a 3xx, a body that failed). */
+  body_length: number | null;
+  body_sha256: string | null;
+  /** The product title (the seller's), on a product page or another variation's only. */
+  page_title: string | null;
+  reason_code: ReasonCode;
+  /** The parse's counts, on a product page or another variation's only (null otherwise): for the report's parser check. */
+  unread_hits: number | null;
+  other_locale: boolean | null;
+  ratings_anchor: boolean | null;
+  region_end: RegionEnd | null;
+  /** What came back, in words, for the end row's reason ("bot check (waf, HTTP 202)"): not stored in the observation. */
   detail: string;
 }
 
@@ -126,7 +190,38 @@ const ASIN_RE = /^[A-Z0-9]{10}$/;
 const NONE = {
   bot_marker: null, redirect_to: null, served_asin: null, served_from: null, canonical_asin: null,
   badge_state: null, badge_text: null, badge_floor: null, region_hits: null, page_hits: null,
+  page_title: null, unread_hits: null, other_locale: null, ratings_anchor: null, region_end: null,
 } as const;
+
+/** What the owner SQL accepts as a final host and path (its v3.8 address rule). */
+const HOST_RE = /^[a-z0-9.-]+(?::[0-9]{1,5})?$/;
+const PATH_RE = /^\/[A-Za-z0-9/._~%!$&'()*+,;=:@-]*$/;
+
+/**
+ * What is kept of an answer besides its verdict: its final address (host and
+ * path, no query or fragment; with redirects never followed, the request's)
+ * and its body's length and sha256 — the bytes as received when badgeFetch
+ * counted them, else the body's UTF-8 bytes. Never the body. All null with no
+ * response; the body's two null when no body was read.
+ */
+export function answerFacts(page: FetchedPage): Pick<Classified, "final_host" | "final_path" | "body_length" | "body_sha256"> {
+  if (page.failed || page.status == null) return { final_host: null, final_path: null, body_length: null, body_sha256: null };
+  let final_host: string | null = null;
+  let final_path: string | null = null;
+  try {
+    const u = new URL(page.url || page.requestUrl);
+    if (HOST_RE.test(u.host) && u.host.length <= 255 && PATH_RE.test(u.pathname) && u.pathname.length <= 300) {
+      final_host = u.host;
+      final_path = u.pathname;
+    }
+  } catch {
+    // An unreadable address: neither is kept.
+  }
+  if (page.bodyBytes != null && page.bodySha256 != null) return { final_host, final_path, body_length: page.bodyBytes, body_sha256: page.bodySha256 };
+  if (page.body == null || page.bodyFailed) return { final_host, final_path, body_length: null, body_sha256: null };
+  const bytes = Buffer.from(page.body, "utf8");
+  return { final_host, final_path, body_length: bytes.length, body_sha256: createHash("sha256").update(bytes).digest("hex") };
+}
 
 /** The host a market's pages must come from: www.{domain}. */
 export function badgeHost(market: BadgeMarket): string {
@@ -166,36 +261,37 @@ export function redirectTarget(location: string | undefined, requestUrl: string)
  *   product.
  */
 export function classifyResponse(page: FetchedPage, market: BadgeMarket, asin: string): Classified {
+  const facts = answerFacts(page);
   // 1, 2 — no response at all.
-  if (page.failed === "timeout") return { ...NONE, page_state: "timeout", http_status: null, detail: "no response within the time limit" };
-  if (page.failed || page.status == null) return { ...NONE, page_state: "error", http_status: null, detail: `no response (${page.failedDetail ?? "network error"})` };
+  if (page.failed === "timeout") return { ...NONE, ...facts, page_state: "timeout", http_status: null, reason_code: "no_response", detail: "no response within the time limit" };
+  if (page.failed || page.status == null) return { ...NONE, ...facts, page_state: "error", http_status: null, reason_code: "no_response", detail: `no response (${page.failedDetail ?? "network error"})` };
   const status = page.status;
   const headers = page.headers ?? {};
   // 3 — an AWS WAF challenge or CAPTCHA, whatever else the answer holds.
   if (headers["x-amzn-waf-action"] != null || status === 202 || status === 405) {
     const action = headers["x-amzn-waf-action"];
-    return { ...NONE, page_state: "bot_check", http_status: status, bot_marker: "waf", detail: `bot check (waf${action ? ` ${action}` : ""}, HTTP ${status})` };
+    return { ...NONE, ...facts, page_state: "bot_check", http_status: status, bot_marker: "waf", reason_code: "waf", detail: `bot check (waf${action ? ` ${action}` : ""}, HTTP ${status})` };
   }
   // 4 — a redirect: recorded, never followed.
   if (status >= 300 && status < 400) {
     const to = redirectTarget(headers.location, page.requestUrl);
-    return { ...NONE, page_state: "redirect", http_status: status, redirect_to: to, detail: `redirect (HTTP ${status}${to ? ` to ${to}` : ", no Location"})` };
+    return { ...NONE, ...facts, page_state: "redirect", http_status: status, redirect_to: to, reason_code: "redirect", detail: `redirect (HTTP ${status}${to ? ` to ${to}` : ", no Location"})` };
   }
   // 5 — an answer whose body could not be read: the status is kept for the reason only.
   if (page.bodyFailed || page.body == null) {
     const how = page.bodyFailed === "timeout" ? "timeout" : "error";
-    return { ...NONE, page_state: how, http_status: null, detail: `HTTP ${status} answered, then its body could not be read (${how})` };
+    return { ...NONE, ...facts, page_state: how, http_status: null, reason_code: "body_unread", detail: `HTTP ${status} answered, then its body could not be read (${how})` };
   }
   const body = page.body;
   const ok = status >= 200 && status < 300;
   if (!ok) {
     // 6 — a refusal page carrying the bot check's markers.
     const marker = bodyMarker(body);
-    if (marker) return { ...NONE, page_state: "bot_check", http_status: status, bot_marker: marker, detail: `bot check (${marker}, HTTP ${status})` };
+    if (marker) return { ...NONE, ...facts, page_state: "bot_check", http_status: status, bot_marker: marker, reason_code: "status_marker", detail: `bot check (${marker}, HTTP ${status})` };
     // 7, 8, 9
-    if (status === 403 || status === 429 || status === 503) return { ...NONE, page_state: "http_refusal", http_status: status, detail: `HTTP ${status}` };
-    if (status === 404) return { ...NONE, page_state: "not_found", http_status: 404, detail: "HTTP 404" };
-    return { ...NONE, page_state: "error", http_status: status, detail: `HTTP ${status}` };
+    if (status === 403 || status === 429 || status === 503) return { ...NONE, ...facts, page_state: "http_refusal", http_status: status, reason_code: "refusal_status", detail: `HTTP ${status}` };
+    if (status === 404) return { ...NONE, ...facts, page_state: "not_found", http_status: 404, reason_code: "not_found", detail: "HTTP 404" };
+    return { ...NONE, ...facts, page_state: "error", http_status: status, reason_code: "other_status", detail: `HTTP ${status}` };
   }
   // 10 — a guard: with redirects never followed, the answer comes from the request's own host.
   let host = "";
@@ -204,16 +300,18 @@ export function classifyResponse(page: FetchedPage, market: BadgeMarket, asin: s
   } catch {
     host = "";
   }
-  if (host !== badgeHost(market)) return { ...NONE, page_state: "off_site", http_status: status, detail: `answered from ${host || "an unreadable address"}` };
+  if (host !== badgeHost(market)) return { ...NONE, ...facts, page_state: "off_site", http_status: status, reason_code: "off_site", detail: `answered from ${host || "an unreadable address"}` };
   // 11–15 — the page itself.
   const p = parseBadge(body, market, asin);
   const base = {
+    ...facts,
     http_status: status,
     bot_marker: p.bot_marker,
     redirect_to: null,
     served_asin: p.served_asin,
     served_from: p.served_from,
     canonical_asin: p.canonical_asin,
+    reason_code: p.reason_code,
   };
   if (p.page_state === "bot_check") return { ...NONE, ...base, page_state: "bot_check", detail: `bot check (${p.bot_marker}, HTTP ${status})` };
   if (p.page_state === "short_page") return { ...NONE, ...base, page_state: "short_page", detail: `short page (${p.shortWhy}, HTTP ${status})` };
@@ -225,6 +323,11 @@ export function classifyResponse(page: FetchedPage, market: BadgeMarket, asin: s
     badge_floor: p.badge_floor,
     region_hits: p.region_hits,
     page_hits: p.page_hits,
+    page_title: p.page_title,
+    unread_hits: p.unread_hits,
+    other_locale: p.other_locale,
+    ratings_anchor: p.ratings_anchor,
+    region_end: p.region_end,
     detail: p.page_state === "other_asin" ? `another variation (${p.served_asin}) served` : "product page",
   };
 }
@@ -246,22 +349,16 @@ export interface ParsedPage {
   badge_floor: number | null;
   region_hits: number | null;
   page_hits: number | null;
+  /** The product title (product and other_asin pages only). */
+  page_title: string | null;
+  reason_code: Extract<ClassifierReason, "body_marker" | "no_product_title" | "no_served_asin"> | VerdictReason;
+  /** The block's counts (product and other_asin pages only). */
+  unread_hits: number | null;
+  other_locale: boolean | null;
+  ratings_anchor: boolean | null;
+  region_end: RegionEnd | null;
   /** Why a page is short. */
   shortWhy?: "no product title" | "no served ASIN";
-  /** Diagnostics for the report's parser check. */
-  region?: RegionRead;
-}
-
-/** What the product block held, for the report's parser check. */
-export interface RegionRead {
-  /** How the block ended: at a price-block marker, at the 60,000-character cap, or before review markup. */
-  end: "price" | "cap" | "reviews";
-  ratingsAnchor: boolean;
-  otherLocale: boolean;
-  /** Badge-like texts the strict pattern did not read (each makes the verdict "unparsed"). */
-  unread: number;
-  /** Each strict hit's minimum, in order. */
-  floors: number[];
 }
 
 const PRODUCT_TITLE_RE = /\bid\s*=\s*["']productTitle["']/;
@@ -315,18 +412,13 @@ export const REGION_CAP = 60_000;
  * `cm-cr` prefix its elements carry, a review's hooks and text, and a
  * profile name (review round 2: a block with no price marker ran on to its
  * 60,000-character cap and kept a reviewer's name). The block never runs into
- * any of it: it is not the product block, and the evidence must never hold a
- * review or a reviewer's name. A block cut here can never read "absent" (see
- * `parseBadge`). The trim's context windows end at it too (`trimProductPage`).
- * Narrower than the private markup below (`PRIVATE_IDS_RE`,
- * `PRIVATE_HOOKS_RE`), which also reads a bare "customerReviews" (the star
- * summary's own link, `href="#customerReviews"`, carries it inside the block),
- * a video card's and a Q&A block's ids, and the hooks in any case: none of
- * those ends the block.
+ * any of it: it is not the product block (and when a copy of the block was
+ * kept, it had to hold no review). A block cut here can never read "absent" (see
+ * `parseBadge`). A bare "customerReviews" does not end it: the star summary's
+ * own link, `href="#customerReviews"`, carries it inside the block. (Nothing
+ * of the block is kept either way: only its counts.)
  */
 const REVIEW_MARKUP_RE = /\bid\s*=\s*["']customerReviews["']|cm-cr|customer_review|data-hook\s*=\s*["']review|a-profile-name|review-text/;
-/** Where a trimmed page's copy of the block ends, and how the whole page's block ended. */
-const TRIM_END_RE = /<div id="mooboard-region-end" data-end="(price|cap|reviews)"><\/div>/;
 const RATINGS_ANCHOR_RE = /\bid\s*=\s*["'](?:averageCustomerReviews|acrCustomerReviewText)["']/;
 
 /** The start of the tag holding `index` (the `<` before it), or `index` itself. */
@@ -341,15 +433,13 @@ function tagStart(html: string, index: number): number {
  * first price-block marker after it — or 60,000 characters on — and never
  * into review markup. Null on a page with no product title.
  */
-export function badgeRegion(html: string): { start: number; end: number; how: RegionRead["end"] } | null {
+export function badgeRegion(html: string): { start: number; end: number; how: RegionEnd } | null {
   const t = PRODUCT_TITLE_RE.exec(html);
   if (!t) return null;
   const start = tagStart(html, t.index);
   const after = html.slice(start);
-  // A trimmed page (`trimProductPage`) closes its copy of the block with a marker saying how the whole page's block ended.
-  const own = TRIM_END_RE.exec(after);
   let end = start + REGION_CAP;
-  let how: RegionRead["end"] = "cap";
+  let how: RegionEnd = "cap";
   for (const id of REGION_END_IDS) {
     const m = new RegExp(`\\bid\\s*=\\s*["']${id}["']`).exec(after);
     if (m) {
@@ -367,10 +457,6 @@ export function badgeRegion(html: string): { start: number; end: number; how: Re
       end = at;
       how = "reviews";
     }
-  }
-  if (own && start + own.index <= end) {
-    end = start + own.index;
-    how = own[1] as RegionRead["end"];
   }
   return { start, end: Math.min(end, html.length), how };
 }
@@ -448,10 +534,44 @@ function looseCount(text: string, market: BadgeMarket): number {
   return [...text.matchAll(LOOSE[market]())].length;
 }
 
+/** The product title's text, as the board keeps a listing's title, at most this many characters. */
+export const TITLE_MAX = 400;
+
 /**
- * A 2xx body read (§4.1 rows 11–15, §4.2–4.4): a bot check or a short page
- * when there is no product title; a short page with no served ASIN; another
- * variation, or the product, with its verdict:
+ * The product title (the seller's words, not a person's): the text right
+ * after the tag carrying id="productTitle", up to the next tag — so no other
+ * element can be read into it — normalised (entities decoded, NFKC,
+ * whitespace collapsed) and cut to 400 characters. Null when there is none.
+ */
+export function productTitleText(html: string): string | null {
+  const t = PRODUCT_TITLE_RE.exec(html);
+  if (!t) return null;
+  const gt = html.indexOf(">", t.index);
+  if (gt < 0) return null;
+  const lt = html.indexOf("<", gt + 1);
+  const raw = html.slice(gt + 1, lt < 0 ? html.length : lt).slice(0, 4 * TITLE_MAX);
+  const text = Array.from(normalizeText(raw)).slice(0, TITLE_MAX).join("").trim();
+  return text || null;
+}
+
+/** What §4.4's verdict reads: the variation's confirmation, the block's counts and how the block ended. */
+export interface VerdictInput {
+  served_from: ServedFrom | null;
+  served_asin: string | null;
+  canonical_asin: string | null;
+  other_locale: boolean;
+  unread_hits: number;
+  region_hits: number;
+  /** How the strict hits' minimums read: one minimum, different ones, or one that is not a whole number; null with no hit. */
+  floors: "one" | "differ" | "not_whole" | null;
+  ratings_anchor: boolean;
+  region_end: RegionEnd;
+}
+
+/**
+ * §4.4's verdict and its reason, from the counts alone — the one rule both
+ * the parse (`parseBadge`) and the report's parser check (over the stored
+ * counts) apply, first match wins:
  *   · served from the canonical link only, or canonical ≠ buy-box → unparsed;
  *   · another locale's badge text in the block, a badge-like text the
  *     pattern does not read, or a minimum that is not a whole number → unparsed;
@@ -459,22 +579,57 @@ function looseCount(text: string, market: BadgeMarket): number {
  *   · no hit, the ratings anchor in the block, and a block that did not stop
  *     at review markup → absent; otherwise unparsed.
  */
+export function badgeVerdict(v: VerdictInput): { badge_state: BadgeState; reason: VerdictReason } {
+  const unparsed = (reason: VerdictReason) => ({ badge_state: "unparsed" as const, reason });
+  if (v.served_from !== "buy_box") return unparsed("canonical_only");
+  if (v.canonical_asin != null && v.canonical_asin !== v.served_asin) return unparsed("canonical_differs");
+  if (v.other_locale) return unparsed("other_locale");
+  if (v.unread_hits > 0) return unparsed("unread_text");
+  if (v.region_hits > 0) {
+    if (v.floors === "one") return { badge_state: "shown", reason: "one_floor" };
+    return unparsed(v.floors === "differ" ? "floors_differ" : "not_whole");
+  }
+  if (!v.ratings_anchor) return unparsed("no_ratings_anchor");
+  if (v.region_end === "reviews") return unparsed("cut_at_reviews");
+  return { badge_state: "absent", reason: "no_hit" };
+}
+
+/**
+ * A stored badge string read again by today's strict pattern: its minimum
+ * when the pattern reads the WHOLE string as one hit, else null — the
+ * report's parser check, which has no page to read.
+ */
+export function rereadBadgeText(text: string, market: BadgeMarket): number | null {
+  const hits = badgeHits(text, market);
+  return hits.length === 1 && hits[0].text === text ? hits[0].floor : null;
+}
+
+/**
+ * A 2xx body read (§4.1 rows 11–15, §4.2–4.4): a bot check or a short page
+ * when there is no product title; a short page with no served ASIN; another
+ * variation, or the product, with its verdict (`badgeVerdict`). Of the page's
+ * text only the product title and, on a shown badge, the strict match come
+ * back; everything else is a count.
+ */
 export function parseBadge(html: string, market: BadgeMarket, asin: string): ParsedPage {
   const marker = bodyMarker(html);
   const served = servedAsin(html);
-  const empty = { badge_state: null, badge_text: null, badge_floor: null, region_hits: null, page_hits: null } as const;
+  const empty = {
+    badge_state: null, badge_text: null, badge_floor: null, region_hits: null, page_hits: null,
+    page_title: null, unread_hits: null, other_locale: null, ratings_anchor: null, region_end: null,
+  } as const;
   const region = badgeRegion(html);
   if (!region) {
     // 11, 12 — no product title.
     return marker
-      ? { page_state: "bot_check", bot_marker: marker, ...served, ...empty }
-      : { page_state: "short_page", bot_marker: null, ...served, ...empty, shortWhy: "no product title" };
+      ? { page_state: "bot_check", bot_marker: marker, ...served, ...empty, reason_code: "body_marker" }
+      : { page_state: "short_page", bot_marker: null, ...served, ...empty, reason_code: "no_product_title", shortWhy: "no product title" };
   }
   // 13 — no served ASIN. (A marker here makes the page a bot check: a marker never sits on a short page.)
   if (!served.served_asin) {
     return marker
-      ? { page_state: "bot_check", bot_marker: marker, ...served, ...empty }
-      : { page_state: "short_page", bot_marker: null, ...served, ...empty, shortWhy: "no served ASIN" };
+      ? { page_state: "bot_check", bot_marker: marker, ...served, ...empty, reason_code: "body_marker" }
+      : { page_state: "short_page", bot_marker: null, ...served, ...empty, reason_code: "no_served_asin", shortWhy: "no served ASIN" };
   }
   const page_state = served.served_asin === asin ? "product" : "other_asin";
 
@@ -482,229 +637,30 @@ export function parseBadge(html: string, market: BadgeMarket, asin: string): Par
   const text = normalizeText(blockHtml);
   const hits = badgeHits(text, market);
   const other: BadgeMarket = market === "US" ? "JP" : "US";
-  const otherLocale = OTHER_LOCALES.test(text) || looseCount(text, other) > 0;
-  const unread = Math.max(0, looseCount(text, market) - hits.length);
-  const ratingsAnchor = RATINGS_ANCHOR_RE.test(blockHtml);
-  const floors = hits.map((h) => h.floor ?? NaN);
-  const pageHits = badgeHits(normalizeText(html), market).length;
-
-  const unconfirmed = served.served_from === "canonical" || (served.canonical_asin != null && served.buy_box_asin != null && served.canonical_asin !== served.buy_box_asin);
-  let badge_state: BadgeState;
-  let badge_text: string | null = null;
-  let badge_floor: number | null = null;
-  if (unconfirmed || otherLocale || unread > 0 || hits.some((h) => h.floor == null)) badge_state = "unparsed";
-  else if (hits.length >= 1) {
-    if (hits.every((h) => h.floor === hits[0].floor)) {
-      badge_state = "shown";
-      badge_text = hits[0].text.slice(0, 200);
-      badge_floor = hits[0].floor;
-    } else badge_state = "unparsed";
-  } else badge_state = ratingsAnchor && region.how !== "reviews" ? "absent" : "unparsed";
+  const other_locale = OTHER_LOCALES.test(text) || looseCount(text, other) > 0;
+  const unread_hits = Math.max(0, looseCount(text, market) - hits.length);
+  const ratings_anchor = RATINGS_ANCHOR_RE.test(blockHtml);
+  const floors = !hits.length ? null : hits.some((h) => h.floor == null) ? "not_whole" : hits.every((h) => h.floor === hits[0].floor) ? "one" : "differ";
+  const v = badgeVerdict({ ...served, other_locale, unread_hits, region_hits: hits.length, floors, ratings_anchor, region_end: region.how });
+  const shown = v.badge_state === "shown";
 
   return {
     page_state,
     bot_marker: marker,
     ...served,
-    badge_state,
-    badge_text,
-    badge_floor,
+    badge_state: v.badge_state,
+    // The strict match only, and only on a shown badge: no other verdict keeps any badge-like text.
+    badge_text: shown ? hits[0].text.slice(0, 200) : null,
+    badge_floor: shown ? hits[0].floor : null,
     region_hits: hits.length,
-    page_hits: pageHits,
-    region: { end: region.how, ratingsAnchor, otherLocale, unread, floors },
+    page_hits: badgeHits(normalizeText(html), market).length,
+    page_title: productTitleText(html),
+    reason_code: v.reason,
+    unread_hits,
+    other_locale,
+    ratings_anchor,
+    region_end: region.how,
   };
-}
-
-/* ── §4.5 Evidence ───────────────────────────────────────────────────── */
-
-export const TRIMMED_MARK = "<!-- mooboard: trimmed product page -->";
-/** Context kept around each badge-like text on the whole page, and how many. */
-export const TRIM_CONTEXT = 1_500;
-export const TRIM_SNIPPETS = 10;
-/**
- * Where a snippet's context starts: badge-like text only — the whole-page hits
- * of §4.5 — never any "bought" (final round 3: a customer's "I bought this" in
- * a video card or a Q&A answer above the reviews opened a window and kept the
- * name beside it). US: a "+" then "bought", with only tags, entities or
- * whitespace between ("2K+ bought", `2K<span>+</span> <span>bought`,
- * "5K&#43; bought", the full-width, small and superscript pluses that NFKC
- * reads as "+"), which nearly every strict hit carries; Japan: 点以上, tags
- * allowed between 点 and 以上. Evidence only: the parse of the whole page
- * decides every field (B5).
- */
-const SNIPPET_ANCHOR_RE = /(?:[+\uFF0B\uFE62\u207A]|&#0*43;|&#[xX]0*2[bB];|&plus;|&#0*65291;|&#[xX]0*[fF][fF]0[bB];)(?:\s|&[#\w]{1,8};|<[^<>]{0,300}>)*bought|点(?:<[^<>]{0,300}>)*以上/gi;
-/**
- * Review markup, a customer's video card or Q&A block, and the names on
- * reviews: never kept in any evidence. A trim window touching any of it is
- * left out whole; any other body is cut before it. The ids are case-sensitive
- * on purpose — the star summary (averageCustomerReviews, acrCustomerReviewText)
- * is not a review, and the Q&A link beside it (askATF…) holds nothing
- * personal; a review's hooks, its text and a profile name are read in any case.
- */
-const PRIVATE_IDS_RE = /cm-cr|customerReviews|vse-|ask-btf|askTeaserQuestions/;
-const PRIVATE_HOOKS_RE = /customer_review|data-hook\s*=\s*["']review|a-profile-name|review-text/i;
-/** Where the first private markup (`PRIVATE_IDS_RE`, `PRIVATE_HOOKS_RE`) starts in `s`, or -1. */
-function privateMarkupAt(s: string): number {
-  const at = [PRIVATE_IDS_RE.exec(s)?.index, PRIVATE_HOOKS_RE.exec(s)?.index].filter((i): i is number => i != null);
-  return at.length ? Math.min(...at) : -1;
-}
-const hasPrivateMarkup = (s: string) => privateMarkupAt(s) >= 0;
-/**
- * Where the kept copy of the product block is cut (final round 4): a video
- * card's or a Q&A block's ids, a review's hooks or text, a profile name. Not
- * a bare "customerReviews": the star summary's own `href="#customerReviews"`
- * sits above the badge. The block itself is not shortened — the parse of the
- * whole page reads it as before — only its copy in the evidence.
- */
-const BLOCK_COPY_CUT_RE = /vse-|ask-btf|askTeaserQuestions/;
-function blockCopyCutAt(s: string): number {
-  const at = [BLOCK_COPY_CUT_RE.exec(s)?.index, PRIVATE_HOOKS_RE.exec(s)?.index].filter((i): i is number => i != null);
-  return at.length ? Math.min(...at) : -1;
-}
-
-/**
- * The page with every whole script and style element turned into spaces of
- * the same length, so an index into it is an index into the page: what the
- * context windows read. A stylesheet or a script naming review markup is not
- * review markup, and a window that starts inside a script keeps none of it.
- */
-function blankScripts(html: string): string {
-  const blank = (m: string) => " ".repeat(m.length);
-  // A script or style left open runs to the end of the page, as a browser reads it (final round 3).
-  return html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, blank).replace(/<(script|style)\b[^>]*>[\s\S]*$/i, blank);
-}
-
-/**
- * A product page as it is kept (§4.5): the `<title>`, the canonical link and
- * the ASIN input; the product block, scripts and styles removed, its copy
- * cut before a video card, a Q&A block or review markup (`blockCopyCutAt`,
- * with a note of how much was left out), closed by a marker saying how the
- * whole page's block ended; and ±1,500 characters
- * around each badge-like text on the page, scripts and styles not read, above
- * the first review markup of any kind (`REVIEW_MARKUP_RE`: the reviews
- * section's id, a review's hooks or text, a reviewer's name — final round 2:
- * a reviews section need not carry id="customerReviews", and a window inside
- * one long review would hold no marker to drop it by), overlapping windows
- * merged, at most 10. A window opens at badge-like text only
- * (`SNIPPET_ANCHOR_RE`), never at a customer's "bought". A window that
- * touches review markup, a customer's video card or a Q&A block is left out
- * whole — nothing personal is kept — and in the others the tags the parse reads
- * are renamed (a link, the title, the product title) or emptied (an input
- * keeps no value: a form's hidden fields are not kept), so a window can never
- * stand in for them. `parseBadge` of the result agrees with `parseBadge` of
- * the page on every field but `page_hits` and the diagnostic marker
- * (badgeParse.test.ts, B5) — except where the block's copy was cut and what
- * was left out held badge-like text, another locale's text or the ratings
- * anchor: the evidence then shows the cut, and the run's own reading stands.
- */
-export function trimProductPage(html: string): string {
-  const parts: string[] = [TRIMMED_MARK];
-  const title = /<title\b[^>]*>[\s\S]*?<\/title\s*>/i.exec(html)?.[0];
-  if (title) parts.push(title);
-  const canonical = canonicalLink(html)?.tag;
-  if (canonical) parts.push(canonical);
-  const box = buyBoxInput(html)?.tag;
-  if (box) parts.push(box);
-  const region = badgeRegion(html);
-  if (region) {
-    // Final round 4: with no price marker the block can run on to a video card or a Q&A block; its copy stops before either.
-    const block = stripScripts(html.slice(region.start, region.end));
-    const i = blockCopyCutAt(block);
-    const cut = i < 0 ? -1 : tagStart(block, i);
-    parts.push(cut < 0 ? block : block.slice(0, cut));
-    parts.push(`<div id="mooboard-region-end" data-end="${region.how}"></div>`);
-    if (cut >= 0) parts.push(`<!-- mooboard: product block's copy cut before a video card, a Q&A block or review markup (${block.length - cut} characters left out) -->`);
-  }
-  // Context windows, read with scripts and styles blanked, above the first review markup only.
-  const view = blankScripts(html);
-  const rv = REVIEW_MARKUP_RE.exec(view);
-  const limit = rv ? tagStart(view, rv.index) : html.length;
-  const windows: [number, number][] = [];
-  for (const m of view.matchAll(SNIPPET_ANCHOR_RE)) {
-    if (m.index >= limit) break;
-    const w: [number, number] = [Math.max(0, m.index - TRIM_CONTEXT), Math.min(limit, m.index + TRIM_CONTEXT)];
-    const last = windows.at(-1);
-    if (last && w[0] <= last[1]) last[1] = Math.max(last[1], w[1]);
-    else if (windows.length < TRIM_SNIPPETS) windows.push(w);
-    else break;
-  }
-  windows.forEach(([from, to], i) => {
-    const snippet = stripScripts(view.slice(from, to)).replace(/ {2,}/g, " ");
-    parts.push(
-      hasPrivateMarkup(snippet)
-        ? `<!-- mooboard: context ${i + 1} left out (review markup) -->`
-        : `<!-- mooboard: context ${i + 1}, characters ${from}–${to} -->\n${snippet
-            .replace(/<!--|-->/g, " ")
-            .replace(/<input\b[^>]*>/gi, "<x-input>")
-            .replace(/<(link|title)\b/gi, "<x-$1")
-            .replace(/productTitle/g, "x-productTitle")}`,
-    );
-  });
-  return parts.join("\n");
-}
-
-/** The evidence object's path in kb-raw: badge/{market}/{run date}/{seq:02}-{asin}{.failed}.html.gz. */
-export function evidencePath(market: BadgeMarket, runDate: string, seq: number, asin: string, ok: boolean): string {
-  return `badge/${market}/${runDate}/${String(seq).padStart(2, "0")}-${asin}${ok ? "" : ".failed"}.html.gz`;
-}
-
-/**
- * What is kept for one answer, under a comment naming the request, the status,
- * what came back and the headers (Set-Cookie never kept):
- *  · a product page (or another variation's): trimmed (`trimProductPage`);
- *  · a 3xx: the comment alone, its body never having been read;
- *  · any other body (`keptBody`): a page carrying a product title — a short
- *    page with no served ASIN, a bot check on a product page — trimmed the
- *    same way, with the bot-check marker's own context; any other WHOLE (a bot
- *    check is about 3.7 KB), but cut before the first review markup, so no
- *    review and no reviewer's name is ever kept, whatever the page turned out
- *    to be.
- */
-export function evidenceDocument(page: FetchedPage, c: Classified): string {
-  if (continuesRun(c.page_state) && page.body != null) return trimProductPage(page.body);
-  const head = [
-    `mooboard: ${c.page_state}`,
-    `request: GET ${page.requestUrl}`,
-    page.status != null ? `status: ${page.status}` : `no response: ${page.failed ?? "error"}${page.failedDetail ? ` (${page.failedDetail})` : ""}`,
-    ...(page.bodyFailed ? [`body not read: ${page.bodyFailed}`] : []),
-    `what came back: ${c.detail}`,
-    ...(c.bot_marker ? [`bot-check marker: ${c.bot_marker}`] : []),
-    ...Object.entries(page.headers ?? {})
-      .filter(([k]) => k.toLowerCase() !== "set-cookie")
-      .map(([k, v]) => `${k}: ${v}`),
-  ];
-  const comment = `<!--\n${head.join("\n").replace(/--/g, "- -")}\n-->`;
-  return page.body != null && !(page.status != null && page.status >= 300 && page.status < 400) ? `${comment}\n${keptBody(page.body)}` : comment;
-}
-
-/** Context kept around a bot-check marker on a trimmed page (its script is not kept). */
-export const MARKER_CONTEXT = 200;
-
-/**
- * A non-product answer's body as kept. A page with a product title is a
- * product page however it was classified, so it is trimmed as one — plus, as
- * a comment, the text around its bot-check marker when that is not near
- * review markup. Any other body is kept whole up to the first review markup.
- */
-export function keptBody(body: string): string {
-  if (PRODUCT_TITLE_RE.test(body)) {
-    const parts = [trimProductPage(body)];
-    const m = BOT_CHECK_RE.exec(body);
-    if (m) {
-      const from = Math.max(0, m.index - MARKER_CONTEXT);
-      const to = Math.min(body.length, m.index + m[0].length + MARKER_CONTEXT);
-      const around = body.slice(from, to);
-      parts.push(
-        hasPrivateMarkup(around)
-          ? `<!-- mooboard: the bot-check marker's context left out (review markup) -->`
-          : `<!-- mooboard: the bot-check marker in context, characters ${from}–${to}:\n${around.replace(/--/g, "- -").replace(/</g, "&lt;").replace(/productTitle/g, "x-productTitle")}\n-->`,
-      );
-    }
-    return parts.join("\n");
-  }
-  const i = privateMarkupAt(body);
-  if (i < 0) return body;
-  const at = tagStart(body, i);
-  return `${body.slice(0, at)}\n<!-- mooboard: cut before review markup (${body.length - at} characters left out) -->`;
 }
 
 /* ── Buckets ─────────────────────────────────────────────────────────── */
