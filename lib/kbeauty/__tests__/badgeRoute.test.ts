@@ -349,6 +349,18 @@ describe("B6 — the route's own gates: auth, production only, the env switch, t
     expect(store.insertAttempt).not.toHaveBeenCalled();
   });
 
+  it("an end row whose answer was lost logs 'not confirmed' (it may have landed), a refused one its code: both answer HTTP 500 (final round 2)", async () => {
+    db.control.enabled = false;
+    store.endRun.mockImplementationOnce(async (row: Row) => {
+      db.calls.push("endRun");
+      db.runs.push({ ...row, written_at: new Date().toISOString() });
+      return { ok: false, code: "", message: "unexpected answer (HTTP 200): the write was not confirmed" };
+    });
+    expect(await cron()).toMatchObject({ status: 500, body: { pilot: "stood down", reason: "switched off", endRowError: "not confirmed" } });
+    store.endRun.mockImplementationOnce(async () => ({ ok: false, code: "23505", message: "duplicate key" }));
+    expect(await cron({ market: "JP", at: "2026-11-04T10:30:00Z" })).toMatchObject({ status: 500, body: { endRowError: "23505" } });
+  });
+
   it("the switch off → 'switched off': the end row records it, and nothing is requested", async () => {
     db.control.enabled = false;
     const r = await cron();

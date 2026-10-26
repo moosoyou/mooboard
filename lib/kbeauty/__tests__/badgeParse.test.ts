@@ -322,3 +322,54 @@ describe("B5 — the trimmed evidence re-parses to the same answer", () => {
     }
   });
 });
+
+describe("final round 2 — the context windows end at the first review markup of any kind, never inside a review", () => {
+  // One review of about 4,000 characters, "bought" in its middle, under a reviews section with no id="customerReviews",
+  // after a description long enough that no window reaches it from the carousel's (the windows never merge).
+  const filler = (tag: string) => `${tag} My skin was dry and flaky through the winter and nothing seemed to help with it at all. `.repeat(22);
+  const body = `${filler("Before:")}PRIVATE-REVIEW-SENTENCE I bought this after a friend's advice. ${filler("After:")}`;
+  const reviews = (anchor: string) =>
+    `<div id="customer-reviews_feature_div">${anchor}<div id="cm-cr-dp-review-list"><div data-hook="review"><span class="a-profile-name">Jane Q. Reviewer</span><div data-hook="review-collapsed"><span>${body}</span></div></div></div></div>`;
+  const description = `<div id="productDescription_feature_div">${"<p>A gentle essence with snail secretion filtrate for daily hydration and repair. </p>".repeat(800)}</div>`;
+  const page = (anchor: string, head = "") =>
+    productPage({ carousel: true }).replace("</head>", `${head}</head>`).replace("</body>", `${description}${reviews(anchor)}\n</body>`);
+  const ANCHORS = { "id=customerReviews": `<div id="customerReviews"></div>`, "name=customerReviews only": `<a name="customerReviews"></a>`, "no anchor": "" };
+
+  it("keeps no word of the review, whatever anchor the reviews section carries, and still keeps the carousel's context", () => {
+    expect(body.length).toBeGreaterThan(3_000);
+    for (const [name, anchor] of Object.entries(ANCHORS)) {
+      const html = page(anchor);
+      const p = fetched(html);
+      const c = classifyResponse(p, "US", ASIN);
+      expect(c.page_state, name).toBe("product");
+      const doc = evidenceDocument(p, c);
+      expect(doc, name).not.toContain("PRIVATE-REVIEW-SENTENCE");
+      expect(doc, name).not.toContain("friend's advice");
+      expect(doc, name).not.toContain("Jane Q. Reviewer");
+      expect(doc, name).toContain("2K+ bought in past month");
+      // B5 holds on it.
+      const whole = parseBadge(html, "US", ASIN);
+      const again = parseBadge(trimProductPage(html), "US", ASIN);
+      for (const k of B5_FIELDS) expect(again[k], `${name}: ${k}`).toEqual(whole[k]);
+    }
+  });
+
+  it("a stylesheet or a script naming review markup does not end the windows: only markup does", () => {
+    const head = `<style>.a-profile-name{font-weight:700}#cm-cr-dp-review-list{margin:0}</style><script>window.crList = "cm-cr-dp-review-list"; window.hook = 'data-hook="review"';</script>`;
+    const doc = trimProductPage(page("", head));
+    expect(doc).toContain("2K+ bought in past month");
+    expect(doc).not.toContain("PRIVATE-REVIEW-SENTENCE");
+  });
+
+  it("a window that starts inside a script keeps none of the script's text", () => {
+    // The carousel's window starts inside a long script that ends just before it; the block's window ends long before.
+    const html = productPage({ carousel: true }).replace(
+      `<div id="sp_detail"`,
+      `<script>var state = {"pad": "${"x".repeat(5_000)}", "note": "SCRIPT-ONLY-TEXT"};</script><div id="sp_detail"`,
+    );
+    const doc = trimProductPage(html);
+    expect(doc).toContain("2K+ bought in past month");
+    expect(doc).not.toContain("SCRIPT-ONLY-TEXT");
+    expect(doc).not.toMatch(/<script|"pad"/i);
+  });
+});

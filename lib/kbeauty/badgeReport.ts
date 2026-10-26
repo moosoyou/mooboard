@@ -400,8 +400,13 @@ export function reportFacts(input: ReportInput): ReportFacts {
     const mine = ends.filter((r) => r.marketplace === market);
     const stopsBy: Record<string, number> = {};
     for (const r of mine.filter((x) => x.status === "stopped")) stopsBy[r.stop_state ?? "?"] = (stopsBy[r.stop_state ?? "?"] ?? 0) + 1;
+    // Run days: the days a slot asked — an end row with requests, a kept answer, or a request made — whatever its end row says (final round 2).
+    const runDays = new Set([
+      ...askedSlots(input.runs, input.obs).filter((x) => x.marketplace === market).map((x) => x.run_date),
+      ...input.attempts.filter((a) => a.marketplace === market && !neverRequested(a)).map((a) => a.run_date),
+    ]);
     reach[market] = {
-      runDays: mine.filter((r) => r.requested > 0).length,
+      runDays: runDays.size,
       weeks: new Set(input.attempts.filter((a) => a.marketplace === market && !neverRequested(a)).map((a) => a.iso_week)).size,
       requested: input.attempts.filter((a) => a.marketplace === market && !neverRequested(a)).length,
       stops: stopsBy,
@@ -874,7 +879,9 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
               esc(x.bottom.join(", ") || "–"),
             ]),
           )
-        : `<p>No ${market} run made a request.</p>`,
+        : f.reach[market].requested
+          ? `<p>No ${market} run has a recorded answer.</p>`
+          : `<p>No ${market} run made a request.</p>`,
     );
   }
   s.push(`<p class="scope">${esc(NO_REVENUE)}</p>`);

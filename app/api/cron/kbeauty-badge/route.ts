@@ -130,10 +130,11 @@ export async function GET(req: NextRequest) {
         pagesOk: f.pages_ok ?? 0,
         evidenceMissing: f.evidence_missing ?? 0,
         ...extra,
-        ...(written.ok ? {} : { endRowError: written.code || "not written" }),
+        // No code: the write's answer was lost or was not PostgREST's 201 — the row may have landed (the report says whether it did).
+        ...(written.ok ? {} : { endRowError: written.code || "not confirmed" }),
         elapsedMs: Date.now() - startedAt,
       },
-      // A slot whose end row could not be written is a failure in the logs (the unfinished start row halts the pilot).
+      // A slot whose end row could not be confirmed is a failure in the logs (if it was not written, the unfinished start row halts the pilot).
       written.ok ? 200 : 500,
     );
   };

@@ -162,6 +162,18 @@ describe("the report's facts", () => {
     const beside = (h: string) => h.slice(h.indexOf("<h2>Track record and latest rank beside the badge</h2>"), h.indexOf("<h2>Parser check</h2>"));
     expect(beside(r.html)).toContain("<h3>US 2026-11-11");
     expect(beside(r.html)).toBe(beside(html));
+    // And among Coverage's run days (final round 2).
+    expect(r.facts.reach.US.runDays).toBe(facts.reach.US.runDays);
+  });
+
+  it("coverage: a run whose requests have no recorded answer and no end row still counts as a run day, and Separation says no answer was recorded, not that nothing was asked (final round 2)", () => {
+    const p = pilot();
+    p.obs = p.obs.filter((o) => o.marketplace !== "JP");
+    p.runs = p.runs.filter((r) => !(r.marketplace === "JP" && r.phase === "end"));
+    const r = buildBadgeReport(p);
+    expect(r.facts.reach.JP).toMatchObject({ runDays: 1, weeks: 1, requested: 5 });
+    expect(r.html).toContain("<p>No JP run has a recorded answer.</p>");
+    expect(r.html).not.toContain("No JP run made a request.");
   });
 
   it("safety: the stop is a halt not yet resumed; the stopped run is listed with its stored answer; the mornings after against the 7 days before", () => {

@@ -244,6 +244,19 @@ describe("B6 — gate 7, halted until reviewed", () => {
     expect(haltReading(rows, "2026-11-06T00:00:00Z").halted).toBeNull();
   });
 
+  it("the read-only gate check's reading (no own claim) names a slot of the same market that started today and never finished, as the other market's reading does (final round 2)", () => {
+    const crashed = { market: "US", today: "2026-11-04", now: new Date("2026-11-04T10:20:00Z"), attempts: [], runs: [run("US", "2026-11-04", "start", null, null, "2026-11-04T10:05:00Z")], obs: [], mornings: [] };
+    const switchedAt = "2026-10-30T00:00:00Z";
+    // The cron's own reading never counts its own claim: the US slot of today is its own.
+    expect(haltReading(crashed, switchedAt).halted).toBeNull();
+    expect(haltReading({ ...crashed, market: "JP" }, switchedAt).halted?.text).toContain("the US slot of 2026-11-04 started and never finished");
+    // The gate check passes an own slot no row matches: the US reading names it too.
+    expect(haltReading(crashed, switchedAt, { marketplace: "", run_date: "" }).halted?.text).toContain("the US slot of 2026-11-04 started and never finished");
+    // Still running (under 360 s), it is no halt in either reading, only a slot in progress.
+    const fresh = { ...crashed, now: new Date("2026-11-04T10:08:00Z") };
+    expect(haltReading(fresh, switchedAt, { marketplace: "", run_date: "" })).toMatchObject({ halted: null, running: [expect.objectContaining({ marketplace: "US", run_date: "2026-11-04" })] });
+  });
+
   it("Japan's Saturday after a US pilot Wednesday whose next-morning rows came late stays halted — it is not lifted by the late rows", () => {
     // JP's Wednesday 4 Nov stood down before any request (Amazon refused JP that day); the US rows of 5 Nov came at 12:00 KST.
     const late = morning("2026-11-05").map((r) => ({ ...r, captured_at: "2026-11-05T03:00:00Z" }));

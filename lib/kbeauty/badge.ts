@@ -317,9 +317,10 @@ export const REGION_CAP = 60_000;
  * 60,000-character cap and kept a reviewer's name). The block never runs into
  * any of it: it is not the product block, and the evidence must never hold a
  * review or a reviewer's name. A block cut here can never read "absent" (see
- * `parseBadge`). The same as `PRIVATE_MARKUP_RE` below but for a bare
- * "customerReviews", which the star summary's own link (`href="#customerReviews"`)
- * carries inside the block.
+ * `parseBadge`). The trim's context windows end at it too (`trimProductPage`).
+ * The same as `PRIVATE_MARKUP_RE` below but for a bare "customerReviews",
+ * which the star summary's own link (`href="#customerReviews"`) carries inside
+ * the block.
  */
 const REVIEW_MARKUP_RE = /\bid\s*=\s*["']customerReviews["']|cm-cr|customer_review|data-hook\s*=\s*["']review|a-profile-name|review-text/;
 /** Where a trimmed page's copy of the block ends, and how the whole page's block ended. */
@@ -523,17 +524,31 @@ const SNIPPET_ANCHOR_RE = /bought|点以上/gi;
 const PRIVATE_MARKUP_RE = /cm-cr|customerReviews|customer_review|data-hook\s*=\s*["']review|a-profile-name|review-text/;
 
 /**
+ * The page with every whole script and style element turned into spaces of
+ * the same length, so an index into it is an index into the page: what the
+ * context windows read. A stylesheet or a script naming review markup is not
+ * review markup, and a window that starts inside a script keeps none of it.
+ */
+function blankScripts(html: string): string {
+  return html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, (m) => " ".repeat(m.length));
+}
+
+/**
  * A product page as it is kept (§4.5): the `<title>`, the canonical link and
  * the ASIN input; the product block, scripts and styles removed, closed by a
  * marker saying how the whole page's block ended; and ±1,500 characters
- * around each badge-like text on the page above the reviews (overlapping
- * windows merged, at most 10). A window that touches review markup is left
- * out whole — nothing personal is kept — and in the others the tags the parse
- * reads are renamed (a link, the title, the product title) or emptied (an
- * input keeps no value: a form's hidden fields are not kept), so a window can
- * never stand in for them. `parseBadge` of the result agrees with
- * `parseBadge` of the page on every field but `page_hits` and the diagnostic
- * marker (badgeParse.test.ts, B5).
+ * around each badge-like text on the page, scripts and styles not read, above
+ * the first review markup of any kind (`REVIEW_MARKUP_RE`: the reviews
+ * section's id, a review's hooks or text, a reviewer's name — final round 2:
+ * a reviews section need not carry id="customerReviews", and a window inside
+ * one long review would hold no marker to drop it by), overlapping windows
+ * merged, at most 10. A window that touches review markup is left out whole
+ * — nothing personal is kept — and in the others the tags the parse reads
+ * are renamed (a link, the title, the product title) or emptied (an input
+ * keeps no value: a form's hidden fields are not kept), so a window can never
+ * stand in for them. `parseBadge` of the result agrees with `parseBadge` of
+ * the page on every field but `page_hits` and the diagnostic marker
+ * (badgeParse.test.ts, B5).
  */
 export function trimProductPage(html: string): string {
   const parts: string[] = [TRIMMED_MARK];
@@ -548,11 +563,12 @@ export function trimProductPage(html: string): string {
     parts.push(stripScripts(html.slice(region.start, region.end)));
     parts.push(`<div id="mooboard-region-end" data-end="${region.how}"></div>`);
   }
-  // Context windows, above the reviews section only.
-  const reviews = /\bid\s*=\s*["']customerReviews["']/.exec(html);
-  const limit = reviews ? tagStart(html, reviews.index) : html.length;
+  // Context windows, read with scripts and styles blanked, above the first review markup only.
+  const view = blankScripts(html);
+  const rv = REVIEW_MARKUP_RE.exec(view);
+  const limit = rv ? tagStart(view, rv.index) : html.length;
   const windows: [number, number][] = [];
-  for (const m of html.matchAll(SNIPPET_ANCHOR_RE)) {
+  for (const m of view.matchAll(SNIPPET_ANCHOR_RE)) {
     if (m.index >= limit) break;
     const w: [number, number] = [Math.max(0, m.index - TRIM_CONTEXT), Math.min(limit, m.index + TRIM_CONTEXT)];
     const last = windows.at(-1);
@@ -561,7 +577,7 @@ export function trimProductPage(html: string): string {
     else break;
   }
   windows.forEach(([from, to], i) => {
-    const snippet = stripScripts(html.slice(from, to));
+    const snippet = stripScripts(view.slice(from, to)).replace(/ {2,}/g, " ");
     parts.push(
       PRIVATE_MARKUP_RE.test(snippet)
         ? `<!-- mooboard: context ${i + 1} left out (review markup) -->`

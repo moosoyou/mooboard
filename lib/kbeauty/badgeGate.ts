@@ -401,11 +401,13 @@ export function pilotWeek(attempts: readonly AttemptRow[], week: string): number
  * The week's cap: BADGE_RAMP[k − 1] — unless a halt event (h1–h3) has
  * happened in the pilot, resumed or not: then never above the cap of the
  * pilot week the first one fell in (no step up after a halt). Only events on
- * or after the pilot's first request day count (review round 4): a slot that
- * stood down before any request was ever made — switched off, say — and
- * lost its end row is still a halt until the owner switches on, but it does
- * not cancel the ramp before the pilot has begun. From the first request day
- * on, every event counts, a stood-down slot's included.
+ * or after the pilot's first request day count (review round 4) — read as
+ * the day of the pilot's first attempt row, a row written without a request
+ * included, which can only freeze the cap sooner (final round 2): a slot that
+ * stood down before any attempt row was ever written — switched off, say —
+ * and lost its end row is still a halt until the owner switches on, but it
+ * does not cancel the ramp before the pilot has begun. From that day on,
+ * every event counts, a stood-down slot's included.
  *
  * The freeze is the cap of the last week that made a request by the event's
  * ISO week — the week's own when it made one. A halt in a week that made no
@@ -552,13 +554,16 @@ export interface HaltReading {
  * it is a halt: h2 iii) is read first, so its request in flight (an attempt
  * not yet answered) is not taken for a halt. The gate calls it after the
  * switch; the read-only gate check calls it with the switch off too, so a
- * halt waiting for the next switch-on is named (review round 5).
+ * halt waiting for the next switch-on is named (review round 5). It has no
+ * claim of its own, so it passes an `own` slot no row matches: a slot of that
+ * market that started today and never finished is then named in that
+ * market's own reading as in the other's (final round 2).
  */
 export function haltReading(
   rows: { market: string; today: string; now: Date; attempts: readonly AttemptRow[]; runs: readonly RunRow[]; obs: readonly ObsState[]; mornings: readonly MorningRun[] },
   switchedAt: string,
+  own: SlotRef = { marketplace: rows.market, run_date: rows.today },
 ): HaltReading {
-  const own: SlotRef = { marketplace: rows.market, run_date: rows.today };
   const running = slotsInProgress(rows.runs, rows.now, own);
   const events = haltEvents(
     {
