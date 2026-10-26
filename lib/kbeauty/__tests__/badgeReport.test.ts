@@ -380,8 +380,8 @@ describe("the report's facts", () => {
   });
 
   it("explains the parser check's page counts: shown, not compared (a block hit twice in the kept page, a carousel hit once)", () => {
-    expect(html).toContain(PAGE_COUNTS_NOTE.replace(/'/g, "&#39;"));
-    expect(PAGE_COUNTS_NOTE).toContain("a hit inside the block appears twice in it, one outside the block (a carousel's) once, and one near review markup not at all");
+    expect(html).toContain(PAGE_COUNTS_NOTE.replace(/&/g, "&amp;").replace(/'/g, "&#39;"));
+    expect(PAGE_COUNTS_NOTE).toContain("a hit inside the block appears twice in it, one outside the block (a carousel's) once, and one near a video card, a Q&A block or review markup, or past the tenth window, not at all");
     expect(facts.parser[0]).toMatchObject({
       atRun: 'shown ≥1,000 ("1K+ bought in past month") · 1 in the block / 1 on the page',
       now: 'shown ≥1,000 ("1K+ bought in past month") · 1 in the block / 2 in the kept page',

@@ -130,7 +130,7 @@ export const MATCHED_TEXT_NOTE =
   "The quoted text is the badge text as the parser matched it, normalised (full-width digits read as plain ones): the whole US badge, and Japan's up to its verb (購入, お買い上げ or 売れ; what follows it, such as されました, is not part of the match).";
 /** The parser check's page counts: shown, never compared. */
 export const PAGE_COUNTS_NOTE =
-  "The page counts are shown, not compared: at the run they count the whole page; the kept page holds the block and a window around each badge-like text above the reviews, so a hit inside the block appears twice in it, one outside the block (a carousel's) once, and one near review markup not at all.";
+  "The page counts are shown, not compared: at the run they count the whole page; the kept page holds the block (its copy cut before a video card, a Q&A block or review markup) and a window around each badge-like text above the reviews, at most 10, so a hit inside the block appears twice in it, one outside the block (a carousel's) once, and one near a video card, a Q&A block or review markup, or past the tenth window, not at all.";
 /** The two markets, each in its own table and its own count. */
 const MARKETS = ["US", "JP"] as const;
 

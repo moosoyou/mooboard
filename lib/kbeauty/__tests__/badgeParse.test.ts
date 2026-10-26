@@ -8,9 +8,11 @@ import {
   bucketSeen,
   classifyResponse,
   evidenceDocument,
+  keptBody,
   normalizeText,
   parseBadge,
   REGION_CAP,
+  stripScripts,
   TRIMMED_MARK,
   trimProductPage,
   type BadgeMarket,
@@ -430,5 +432,63 @@ describe("final round 3 — a context window opens at badge-like text only, neve
     const du = evidenceDocument(untitled, classifyResponse(untitled, "US", ASIN));
     expect(du).not.toContain("PRIVATE-CREATOR-NAME");
     expect(du).toContain("<p>Sorry</p>");
+  });
+});
+
+describe("final round 4 — the kept copy of a block with no price marker stops before a video card or a Q&A block", () => {
+  // Probes noPriceVideo / noPriceQA / regionCapQA: productTitle and a badge, no price marker, 8K of padding, then a video card or a Q&A answer, reviews 70K later.
+  const head = `<html><head><title>T</title><link rel="canonical" href="https://www.amazon.com/X/dp/${ASIN}"></head><body><input type="hidden" id="ASIN" name="ASIN" value="${ASIN}">`;
+  const block = `<span id="productTitle">Prod</span><div id="averageCustomerReviews"><a href="#customerReviews">4.5</a></div><span>2K+ bought in past month</span>`;
+  const pad = (n: number) => `<p>${"x".repeat(n)}</p>`;
+  const SHAPES: Record<string, string> = {
+    "video card": `<div id="vse-related-videos"><span class="vse-creator">PRIVATE-CREATOR-NAME</span></div>`,
+    "video cards": `<div id="vse-cards-vw-dp"><div class="vse-video-title">My honest take</div><span class="vse-creator">PRIVATE-CREATOR-NAME</span></div>`,
+    "Q&A answer": `<div id="ask-btf_feature_div"><span>By PRIVATE-CREATOR-NAME on March 3, 2023</span></div>`,
+    "Q&A teaser": `<div class="a-section askTeaserQuestions"><span>Answer: great</span><span>By PRIVATE-CREATOR-NAME on March 3, 2023</span></div>`,
+    "upper-case review hook": `<DIV DATA-HOOK="REVIEW"><SPAN>PRIVATE-CREATOR-NAME</SPAN></DIV>`,
+  };
+
+  it("keeps no name in the trimmed page, keptBody or the evidence document; the verdict is unchanged and B5 holds", () => {
+    for (const [name, shape] of Object.entries(SHAPES)) {
+      for (const tail of [pad(3_000), pad(70_000)]) {
+        const html = `${head}${block}${pad(8_000)}${shape}${tail}<div id="customerReviews"></div></body></html>`;
+        const whole = parseBadge(html, "US", ASIN);
+        expect(whole, name).toMatchObject({ page_state: "product", badge_state: "shown", badge_floor: 2000 });
+        const trimmed = trimProductPage(html);
+        expect(trimmed, name).not.toContain("PRIVATE-CREATOR-NAME");
+        expect(trimmed, name).toMatch(/product block's copy cut before a video card, a Q&A block or review markup \(\d+ characters left out\)/);
+        expect(trimmed, name).toContain("2K+ bought in past month");
+        expect(keptBody(html), name).not.toContain("PRIVATE-CREATOR-NAME");
+        const p = fetched(html);
+        expect(evidenceDocument(p, classifyResponse(p, "US", ASIN)), name).not.toContain("PRIVATE-CREATOR-NAME");
+        const again = parseBadge(trimmed, "US", ASIN);
+        for (const k of B5_FIELDS) expect(again[k], `${name}: ${k}`).toEqual(whole[k]);
+        expect(again.region?.end, name).toBe(whole.region?.end);
+        const twice = parseBadge(trimProductPage(trimmed), "US", ASIN);
+        for (const k of B5_FIELDS) expect(twice[k], `${name} (trimmed twice): ${k}`).toEqual(whole[k]);
+      }
+    }
+  });
+
+  it("a block with a price marker is kept whole, and the star summary's #customerReviews link never cuts it", () => {
+    const html = productPage({ extraBlock: `<a id="acrCustomerReviewLink" href="#customerReviews">32,392 ratings</a>`, carousel: true });
+    expect(trimProductPage(html)).not.toContain("product block's copy cut");
+  });
+
+  it("a script the block's end cuts in half keeps none of its code", () => {
+    expect(stripScripts(`<p>a</p><script>var secret = "PAGE-CODE"; <div>`)).not.toContain("PAGE-CODE");
+    expect(stripScripts(`<p>a</p><STYLE>.x{}`)).toBe("<p>a</p> ");
+    expect(stripScripts(stripScripts(`<p>a</p><script>x</script><p>b</p>`))).toBe(stripScripts(`<p>a</p><script>x</script><p>b</p>`));
+  });
+
+  it("opens a window at a full-width, small or superscript plus, and at 点 and 以上 split by a tag", () => {
+    const description = `<div id="productDescription_feature_div">${"<p>A gentle essence for daily hydration and repair. </p>".repeat(80)}</div>`;
+    for (const text of ["3K\uFF0B bought in past month", "3K&#65291; bought in past month", "3K&#xFF0B; bought in past month", "3K\uFE62 bought in past month"]) {
+      const html = productPage({ carousel: true }).replace("</body>", `${description}<div id="quickView"><span>${text}</span></div>\n</body>`);
+      expect(trimProductPage(html), text).toContain(text);
+    }
+    const jpText = "過去1か月で50点<span>以上</span>購入されました";
+    const jpPage = productPage({ market: "JP", carousel: true }).replace("</body>", `${description}<div id="quickView"><span>${jpText}</span></div>\n</body>`);
+    expect(trimProductPage(jpPage)).toContain(jpText);
   });
 });

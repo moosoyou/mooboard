@@ -375,7 +375,12 @@ export function badgeRegion(html: string): { start: number; end: number; how: Re
   return { start, end: Math.min(end, html.length), how };
 }
 
-/** Script and style elements out, until none is left (so it is the same on a page already stripped). */
+/**
+ * Script and style elements out, until none is left (so it is the same on a
+ * page already stripped). A script or style left open — a block whose end
+ * fell inside one — runs to the end of the text, as a browser reads it
+ * (final round 4), so no part of its code is read or kept.
+ */
 export function stripScripts(html: string): string {
   let prev = "";
   let s = html;
@@ -383,7 +388,7 @@ export function stripScripts(html: string): string {
     prev = s;
     s = s.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, " ");
   }
-  return s;
+  return s.replace(/<(?:script|style)\b[^>]*>[\s\S]*$/i, " ");
 }
 
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -521,9 +526,12 @@ export const TRIM_SNIPPETS = 10;
  * a video card or a Q&A answer above the reviews opened a window and kept the
  * name beside it). US: a "+" then "bought", with only tags, entities or
  * whitespace between ("2K+ bought", `2K<span>+</span> <span>bought`,
- * "5K&#43; bought"), which every strict hit carries; Japan: 点以上.
+ * "5K&#43; bought", the full-width, small and superscript pluses that NFKC
+ * reads as "+"), which nearly every strict hit carries; Japan: 点以上, tags
+ * allowed between 点 and 以上. Evidence only: the parse of the whole page
+ * decides every field (B5).
  */
-const SNIPPET_ANCHOR_RE = /(?:\+|&#0*43;|&#[xX]0*2[bB];|&plus;)(?:\s|&[#\w]{1,8};|<[^<>]{0,300}>)*bought|点以上/gi;
+const SNIPPET_ANCHOR_RE = /(?:[+\uFF0B\uFE62\u207A]|&#0*43;|&#[xX]0*2[bB];|&plus;|&#0*65291;|&#[xX]0*[fF][fF]0[bB];)(?:\s|&[#\w]{1,8};|<[^<>]{0,300}>)*bought|点(?:<[^<>]{0,300}>)*以上/gi;
 /**
  * Review markup, a customer's video card or Q&A block, and the names on
  * reviews: never kept in any evidence. A trim window touching any of it is
@@ -540,6 +548,18 @@ function privateMarkupAt(s: string): number {
   return at.length ? Math.min(...at) : -1;
 }
 const hasPrivateMarkup = (s: string) => privateMarkupAt(s) >= 0;
+/**
+ * Where the kept copy of the product block is cut (final round 4): a video
+ * card's or a Q&A block's ids, a review's hooks or text, a profile name. Not
+ * a bare "customerReviews": the star summary's own `href="#customerReviews"`
+ * sits above the badge. The block itself is not shortened — the parse of the
+ * whole page reads it as before — only its copy in the evidence.
+ */
+const BLOCK_COPY_CUT_RE = /vse-|ask-btf|askTeaserQuestions/;
+function blockCopyCutAt(s: string): number {
+  const at = [BLOCK_COPY_CUT_RE.exec(s)?.index, PRIVATE_HOOKS_RE.exec(s)?.index].filter((i): i is number => i != null);
+  return at.length ? Math.min(...at) : -1;
+}
 
 /**
  * The page with every whole script and style element turned into spaces of
@@ -555,8 +575,10 @@ function blankScripts(html: string): string {
 
 /**
  * A product page as it is kept (§4.5): the `<title>`, the canonical link and
- * the ASIN input; the product block, scripts and styles removed, closed by a
- * marker saying how the whole page's block ended; and ±1,500 characters
+ * the ASIN input; the product block, scripts and styles removed, its copy
+ * cut before a video card, a Q&A block or review markup (`blockCopyCutAt`,
+ * with a note of how much was left out), closed by a marker saying how the
+ * whole page's block ended; and ±1,500 characters
  * around each badge-like text on the page, scripts and styles not read, above
  * the first review markup of any kind (`REVIEW_MARKUP_RE`: the reviews
  * section's id, a review's hooks or text, a reviewer's name — final round 2:
@@ -570,7 +592,9 @@ function blankScripts(html: string): string {
  * keeps no value: a form's hidden fields are not kept), so a window can never
  * stand in for them. `parseBadge` of the result agrees with `parseBadge` of
  * the page on every field but `page_hits` and the diagnostic marker
- * (badgeParse.test.ts, B5).
+ * (badgeParse.test.ts, B5) — except where the block's copy was cut and what
+ * was left out held badge-like text, another locale's text or the ratings
+ * anchor: the evidence then shows the cut, and the run's own reading stands.
  */
 export function trimProductPage(html: string): string {
   const parts: string[] = [TRIMMED_MARK];
@@ -582,8 +606,13 @@ export function trimProductPage(html: string): string {
   if (box) parts.push(box);
   const region = badgeRegion(html);
   if (region) {
-    parts.push(stripScripts(html.slice(region.start, region.end)));
+    // Final round 4: with no price marker the block can run on to a video card or a Q&A block; its copy stops before either.
+    const block = stripScripts(html.slice(region.start, region.end));
+    const i = blockCopyCutAt(block);
+    const cut = i < 0 ? -1 : tagStart(block, i);
+    parts.push(cut < 0 ? block : block.slice(0, cut));
     parts.push(`<div id="mooboard-region-end" data-end="${region.how}"></div>`);
+    if (cut >= 0) parts.push(`<!-- mooboard: product block's copy cut before a video card, a Q&A block or review markup (${block.length - cut} characters left out) -->`);
   }
   // Context windows, read with scripts and styles blanked, above the first review markup only.
   const view = blankScripts(html);
