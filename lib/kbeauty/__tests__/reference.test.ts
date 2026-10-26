@@ -444,7 +444,7 @@ describe("About the data", () => {
         "A figure whose days span a turnover is read in two halves, before the turnover and from it: the backdrop strips and the Longevity by listing rows in Shelf\u00a0·\u00a0History mark the day with a dashed rule, and the turnover's card gives each market's K-brand slots on the read before and on the day. " +
         // The halves rule's one statement for Shelf · Track record: its K-brand figures in parts, every read still in the 30 days;
         // its other counts not split, so a listing that entered on the turnover and stayed reads as the label says.
-        "The Track record does so for its K-brand figures (in three parts across two turnovers), and every read still counts in its K-brand figure for all 30 days; its classes, spikers, overlap and order are not split: they are read across the turnover, under the lane's label.",
+        "The Track record does so for its K-brand figures (in two halves at one turnover, and one more part for each further turnover), and every read still counts in its K-brand figure for all 30 days; its classes, spikers, overlap and order are not split: they are read across the turnover, under the lane's label.",
       // "Covers", not "compares": a level whose own window holds the turnover (On Amazon's 30-day shares) is labelled too.
       // Labelled by what, and which date, said in the bullet itself: it stands apart from the rule's first bullet.
       "A figure in any Western market carries the turnover's label, read that day or not, when the turnover's date falls within the days it covers: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
@@ -1860,7 +1860,7 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
     // points). The Track record's listing counts count untitled listings too, and an owner's share of attributed slot-days
     // prints bare, so the unscoped "Shelf counts, and the shares built from them" said more than the board does.
     expect(ABOUT_THE_DATA.find((s) => s.id === "signals")!.limits).toContain(
-      "Shelf counts of K-brands and their owners, listings and slots are always floors, marked ≥, as are the Track record's K-brand shares (of all listings' top-10 slots or rank points): untitled slots, brands outside the map and titles the matcher misses are never counted as K-brands; equity-accounted owners are named and never counted. " +
+      "Shelf counts of K-brands, of their owners and of K-brand listings and slots are always floors, marked ≥, as are the Track record's K-brand shares (of all listings' top-10 slots or rank points): untitled slots, brands outside the map and titles the matcher misses are never counted as K-brands; equity-accounted owners are named and never counted. " +
         "The Track record's counts of listings — top-10 overlap, stayers, spikers, occasional and top-10 listings — count every listing, untitled included, and are not floors.",
     );
     expect(ABOUT_THE_DATA.find((s) => s.id === "signals")!.limits.join(" ")).not.toMatch(/Shelf counts(,| are)|shares built from them/);

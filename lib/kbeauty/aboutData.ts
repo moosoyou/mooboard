@@ -380,7 +380,7 @@ export const MARKET_WIDE_TURNOVER_RULE: readonly string[] = [
     `A figure whose days span a turnover is read in two halves, before the turnover and from it: the backdrop strips and the Longevity by listing rows in ${SHELF_HISTORY} mark the day with a dashed rule, and the turnover's card gives each market's K-brand slots on the read before and on the day. ` +
     // The Track record's other counts are not split: say so here, the halves rule's one statement (still no "market-wide").
     // "Read across the turnover", not "count all 30 days": a spiker's newness test reads the lane's whole bank, not 30 days.
-    `The Track record does so for its K-brand figures (in three parts across two turnovers), and every read still counts in its K-brand figure for all ${TRACK_WINDOW_DAYS} days; its classes, spikers, overlap and order are not split: they are read across the turnover, under the lane's label.`,
+    `The Track record does so for its K-brand figures (in two halves at one turnover, and one more part for each further turnover), and every read still counts in its K-brand figure for all ${TRACK_WINDOW_DAYS} days; its classes, spikers, overlap and order are not split: they are read across the turnover, under the lane's label.`,
   "A figure in any Western market carries the turnover's label, read that day or not, when the turnover's date falls within the days it covers: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
     "When the turnover is a figure's first day, the label says the figure starts on it, with no day before it; for a comparison, that its earlier window opens on it. " +
     `A figure whose days all fall after the latest turnover is labelled too while they include a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, whether or not the lists have returned to their earlier levels: a change, a pair of days, or a 7- or 30-day level, never one read's snapshot. How long a turnover's effect lasts is not inferred.`,
@@ -953,7 +953,7 @@ export const TRACK_RECORD_LEAVES_OUT: readonly string[] = [
  * both (to 2026-10-23).
  */
 export const SHELF_FLOORS_LIMIT =
-  "Shelf counts of K-brands and their owners, listings and slots are always floors, marked ≥, as are the Track record's K-brand shares (of all listings' top-10 slots or rank points): untitled slots, brands outside the map and titles the matcher misses are never counted as K-brands; equity-accounted owners are named and never counted. " +
+  "Shelf counts of K-brands, of their owners and of K-brand listings and slots are always floors, marked ≥, as are the Track record's K-brand shares (of all listings' top-10 slots or rank points): untitled slots, brands outside the map and titles the matcher misses are never counted as K-brands; equity-accounted owners are named and never counted. " +
   "The Track record's counts of listings — top-10 overlap, stayers, spikers, occasional and top-10 listings — count every listing, untitled included, and are not floors.";
 
 /**

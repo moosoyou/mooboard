@@ -83,9 +83,10 @@ describe("T18 — the Reference", () => {
     const literal = block.replace(/\$\{[^}]*\}/g, "{}");
     expect(literal).not.toMatch(/\b(?:14|3|25|4|2\.5|80|40|7|21|30|75|180|101)\b/);
     const rule = MARKET_WIDE_TURNOVER_RULE[1];
-    expect(src.slice(src.indexOf("The Track record does so"), src.indexOf("The Track record does so") + 200)).toContain("${TRACK_WINDOW_DAYS} days");
+    const at = src.indexOf("The Track record does so");
+    expect(src.slice(at, src.indexOf("under the lane's label", at))).toContain("${TRACK_WINDOW_DAYS} days");
     expect(rule).toContain(
-      "The Track record does so for its K-brand figures (in three parts across two turnovers), and every read still counts in its K-brand figure for all 30 days; its classes, spikers, overlap and order are not split: they are read across the turnover, under the lane's label.",
+      "The Track record does so for its K-brand figures (in two halves at one turnover, and one more part for each further turnover), and every read still counts in its K-brand figure for all 30 days; its classes, spikers, overlap and order are not split: they are read across the turnover, under the lane's label.",
     );
   });
 
@@ -104,6 +105,9 @@ describe("T18 — the Reference", () => {
     expect(DERIVED_SIGNALS.limits.filter((t) => t.includes("floors, marked ≥"))).toEqual([SHELF_FLOORS_LIMIT]);
     // Untitled slots are left out of the K-brand count only: the share of top-10 slots counts them in its denominator (the readings).
     expect(SHELF_FLOORS_LIMIT).toContain("are never counted as K-brands;");
+    // The listings and slots that are floors are K-brand ones: "K-brands and their owners, listings and slots" could be read
+    // as every count of listings, which the line's second sentence then takes back.
+    expect(SHELF_FLOORS_LIMIT.startsWith("Shelf counts of K-brands, of their owners and of K-brand listings and slots are always floors, marked ≥,")).toBe(true);
     expect(TRACK_RECORD_READINGS[0]).toContain("all top-10 slot-days over the reads counted, untitled ones included");
     // Every count of listings the glance prints after Reads is named as exact, in the glance's own words.
     for (const c of GLANCE_COLUMNS.slice(2)) expect(SHELF_FLOORS_LIMIT).toContain(c.head.toLowerCase());
