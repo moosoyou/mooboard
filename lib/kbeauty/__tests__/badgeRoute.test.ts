@@ -321,6 +321,19 @@ describe("B6 — the route's own gates: auth, production only, the env switch, t
     expect((await cron({ at: "2026-11-07T10:05:00Z" })).body).toMatchObject({ pilot: "completed", market: "US", pilotWeek: 1, cap: 5, requested: 5 });
   });
 
+  it("a claim answered with a server shutdown code (57P01) after its row landed takes the same close: a stood-down end row, nothing asked, no halt (final round 1 fixes)", async () => {
+    store.claimRun.mockImplementationOnce(async (row: Row) => {
+      db.calls.push("claimRun");
+      db.runs.push({ ...row, written_at: new Date().toISOString() });
+      return { ok: false, code: "57P01", message: "terminating connection due to administrator command" };
+    });
+    expect((await cron()).body).toMatchObject({ pilot: "stood down", reason: "the claim could not be confirmed (its start row may exist); nothing was asked", requested: 0 });
+    expect(endOf()).toMatchObject({ status: "stood_down", requested: 0 });
+    expect(db.calls).toEqual(["claimRun", "endRun"]);
+    expect(calls).toHaveLength(0);
+    expect((await cron({ market: "JP", at: "2026-11-04T10:30:00Z" })).body).toMatchObject({ pilot: "completed", pilotWeek: 1, cap: 5, requested: 5 });
+  });
+
   it("a lost claim that never reached the table: its end row stands alone, and a second invocation that day finds it and asks nothing, writing nothing more", async () => {
     db.claimError = { code: "PGRST001", message: "Database client error. Retrying the connection." };
     expect((await cron()).body).toMatchObject({ pilot: "stood down", reason: "the claim could not be confirmed (its start row may exist); nothing was asked" });
@@ -528,6 +541,9 @@ describe("B8 — the run loop (store, request and clock mocked)", () => {
     for (const code of ["", undefined, null, "23", "20", "ECONNRESET", "ABORT_ERR", "UND_ERR_SOCKET", "p0001"]) expect(isDatabaseAnswer(code), String(code)).toBe(false);
     // PostgREST's connection group: PGRST001 (the database connection dropped) can come back after the insert committed.
     for (const code of ["PGRST000", "PGRST001", "PGRST002", "PGRST003"]) expect(isDatabaseAnswer(code), code).toBe(false);
+    // The server's shutdown codes and the connection class: SQLSTATEs that can come back after the commit landed.
+    for (const code of ["57P01", "57P02", "57P03", "08000", "08003", "08006", "08P01"]) expect(isDatabaseAnswer(code), code).toBe(false);
+    expect(isDatabaseAnswer("57P04"), "57P04").toBe(true);
   });
 
   it("an observation write refused → no further request, and the stopped / store_write end row is written (the evidence still kept)", async () => {

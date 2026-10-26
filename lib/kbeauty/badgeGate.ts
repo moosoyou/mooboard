@@ -407,21 +407,33 @@ export function pilotWeek(attempts: readonly AttemptRow[], week: string): number
  * not cancel the ramp before the pilot has begun. From the first request day
  * on, every event counts, a stood-down slot's included.
  *
- * A pilot week is an ISO week holding an attempt row (`pilotWeek`), so the
- * freeze is the cap of the last pilot week begun by the event's ISO week — its
- * own when that week holds attempts. A halt in a week that never held one (a
- * Wednesday stopped before its first request, which also stops that week) is
- * not a pilot week of its own and freezes at the pilot week before it (final
- * round 1): W45 asks 5, W46 stops before asking, W47 asks 5 again, never 10.
+ * The freeze is the cap of the last week that made a request by the event's
+ * ISO week — the week's own when it made one. A halt in a week that made no
+ * request freezes at the last week before it that did (final round 1): W45
+ * asks 5, W46 stops before asking, W47 asks 5 again, never 10. That holds
+ * whether W46 held no attempt row, or only an attempt row whose confirmation
+ * was lost, so that its run asked nothing (`unrequestedAttempts`: query f).
+ * Such a row still makes W46 a pilot week (`pilotWeek`, as the database
+ * counts it: W47 is pilot week 3); it only does not lift the freeze. An
+ * attempt with no recorded answer and no end row to say otherwise counts as
+ * a request. Counting only the weeks that asked can only lower a cap: the
+ * database's own ramp still bounds it.
  */
-export function weekCap(k: number, attempts: readonly AttemptRow[], events: readonly HaltEvent[]): number {
+export function weekCap(
+  k: number,
+  attempts: readonly AttemptRow[],
+  events: readonly HaltEvent[],
+  runs: Parameters<typeof unrequestedAttempts>[1],
+  obs: Parameters<typeof unrequestedAttempts>[2],
+): number {
   const ramp = (n: number) => BADGE_RAMP[Math.min(Math.max(n, 1), BADGE_PILOT_WEEKS) - 1];
   const firstDay = attempts.reduce<string | null>((d, a) => (d == null || a.run_date < d ? a.run_date : d), null);
   const first = firstDay == null ? undefined : events.find((e) => e.date >= firstDay);
   if (!first) return ramp(k);
   const by = isoWeek(first.date);
-  const begun = new Set(attempts.map((a) => a.iso_week).filter((w) => w <= by)).size;
-  return Math.min(ramp(k), ramp(Math.max(1, begun)));
+  const unrequested = unrequestedAttempts(attempts, runs, obs);
+  const asked = new Set(attempts.filter((a) => a.iso_week <= by && !unrequested.has(key(a.marketplace, a.run_date, a.seq))).map((a) => a.iso_week)).size;
+  return Math.min(ramp(k), ramp(Math.max(1, asked)));
 }
 
 /* ── Gate 10: health ─────────────────────────────────────────────────── */
@@ -600,7 +612,7 @@ export function badgeGate(input: GateInputs): GateVerdict {
   // 8 — the pilot's weeks, and the week's cap.
   const k = pilotWeek(attempts, clock.isoWeek);
   if (k > BADGE_PILOT_WEEKS) return no(8, "pilot over");
-  const cap = weekCap(k, attempts, events);
+  const cap = weekCap(k, attempts, events, runs, (input.obs as { value: ObsState[] }).value);
   reading.pilotWeek = k;
   reading.cap = cap;
   const at = { pilotWeek: k, cap };

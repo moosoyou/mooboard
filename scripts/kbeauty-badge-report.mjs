@@ -24,8 +24,10 @@
  *       written. On a day that is not a slot day, gates 6–11 are read as for a
  *       Wednesday. For a past date the selection folds only the Beauty list's
  *       reads, failed runs and lane days dated on or before it (as that day's
- *       slot would have read them); the switch and the halt are read as they
- *       are now.
+ *       slot would have read them); the switch and the stops (h2) are read as
+ *       they are now, the morning-after checks (h1, h3) only for pilot days
+ *       before that date, and that date's own slot as the one being checked.
+ *       Before a switch-on, read the halt with --gates and no --date.
  *
  * The TypeScript modules are loaded through jiti (installed with Tailwind v4's
  * toolchain), so this reads through the same store, gates, fold and parser as
@@ -186,7 +188,7 @@ async function gatesCheck(m, date) {
       const sel = m.select.badgeSelection({ market, cap, today, captures: read.captures, runs: read.runs, laneDays: read.laneDays, attribute: board.value.attribute, resolve: board.value.resolve });
       const when = past ? ` as of ${today} (reads on or before it)` : "";
       if (sel.ok)
-        console.log(`    selection${when} (${verdict.cap != null ? `cap ${cap}` : `cap not read: the gates stood down before gate 8; selection shown at ${cap}`}): ${sel.selected.length} of ${sel.basis.available} stayers on that day's read; window ${sel.basis.window.from}–${sel.basis.window.to}, ${sel.basis.reads} reads (at least ${sel.basis.minReads}); track record #${sel.selected.map((x) => x.recordRank).join(", #")}`);
+        console.log(`    selection${when} (${verdict.cap != null ? `cap ${cap}` : `cap not read: the gates stood down before or at gate 8; selection shown at ${cap}`}): ${sel.selected.length} of ${sel.basis.available} stayers on that day's read; window ${sel.basis.window.from}–${sel.basis.window.to}, ${sel.basis.reads} reads (at least ${sel.basis.minReads}); track record #${sel.selected.map((x) => x.recordRank).join(", #")}`);
       else console.log(`    selection${when}: stands down — ${sel.reason}${sel.basis?.reads != null ? ` (${sel.basis.reads} reads, at least ${sel.basis.minReads})` : ""}`);
     } else console.log(`    selection: not readable (${board.ok ? laneDays.error : board.error})`);
   }

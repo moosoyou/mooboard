@@ -157,6 +157,11 @@ describe("the report's facts", () => {
     expect(vi.map((h) => [h.slot?.run_date, h.at])).toEqual([["2026-11-11", "2026-11-11T10:05:10.000Z"]]);
     expect(r.facts.haltGroups.map((g) => [g.cause, g.where])).toContainEqual(["stop", "US 2026-11-11, its end row stood_down"]);
     expect(r.html).toContain("the US slot of 2026-11-11 holds 10 attempt rows, but its end row (stood_down) says 0 requested");
+    // The slot asked: its answers stay in Separation and beside the badge, as with its own end row (final round 1 fixes).
+    expect(r.facts.separation).toEqual(facts.separation);
+    const beside = (h: string) => h.slice(h.indexOf("<h2>Track record and latest rank beside the badge</h2>"), h.indexOf("<h2>Parser check</h2>"));
+    expect(beside(r.html)).toContain("<h3>US 2026-11-11");
+    expect(beside(r.html)).toBe(beside(html));
   });
 
   it("safety: the stop is a halt not yet resumed; the stopped run is listed with its stored answer; the mornings after against the 7 days before", () => {
@@ -340,7 +345,7 @@ describe("the report's facts", () => {
     const ra = buildBadgeReport(alone);
     expect(ra.facts.attemptsNotRequested.map((a) => [a.run_date, a.seq])).toEqual([["2026-11-18", 1]]);
     expect(ra.facts.reach.JP).toMatchObject({ weeks: 1, requested: 5 });
-    expect(ra.html).toContain("though the row counts toward the pilot's 4 weeks and the ramp");
+    expect(ra.html).toContain("though the row counts toward the pilot's 4 weeks and the ramp's step; after its halt the cap never rises above that of the last week, up to its own, that made a request");
     expect(r.html).toContain("Attempt rows written, no request made");
     expect(r.html).not.toContain("Requests allowed and never recorded");
     expect(r.html).toContain("no request: attempt 2 (B0JP000002)'s row was written but never confirmed to the app, which made no request (see the reason)");

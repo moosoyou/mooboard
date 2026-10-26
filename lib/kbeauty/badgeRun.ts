@@ -78,10 +78,13 @@ export interface WriteOutcome {
  * PostgREST's 201 to an insert (the store's "unexpected answer"), or PostgREST's own
  * connection errors (PGRST000–PGRST003: PGRST001 can come back after the
  * insert reached the database, review round 5) — leaves the write's fate
- * unknown: the row may exist.
+ * unknown: the row may exist. So do the server's shutdown codes (57P01–57P03)
+ * and the connection class (08…): a SQLSTATE, but one that can reach the
+ * client after the commit has landed (final round 1 fixes).
  */
 export function isDatabaseAnswer(code: string | undefined | null): boolean {
-  return !!code && (/^[0-9A-Z]{5}$/.test(code) || (/^PGRST\d+$/.test(code) && !/^PGRST0\d\d$/.test(code)));
+  if (!code || /^57P0[1-3]$/.test(code) || /^08[0-9A-Z]{3}$/.test(code)) return false;
+  return /^[0-9A-Z]{5}$/.test(code) || (/^PGRST\d+$/.test(code) && !/^PGRST0\d\d$/.test(code));
 }
 
 export interface RunDeps {

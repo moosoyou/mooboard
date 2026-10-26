@@ -220,8 +220,8 @@ describe("B6 — gate 7, halted until reviewed", () => {
     // The ramp stays frozen at week 1's cap: W46 is pilot week 2, its cap 5, not 10 — late rows or none.
     const k46 = pilotWeek(last.attempts, "2026-W46");
     expect(k46).toBe(2);
-    expect(weekCap(k46, last.attempts, withLate)).toBe(5);
-    expect(weekCap(k46, last.attempts, without)).toBe(5);
+    expect(weekCap(k46, last.attempts, withLate, last.runs, last.obs)).toBe(5);
+    expect(weekCap(k46, last.attempts, without, last.runs, last.obs)).toBe(5);
     // A switch change before 09:00 KST (08:59) does not lift it; one after it does (and the cap stays 5).
     expect(gate({ now: NEXT_WED, ...last, mornings: late, switchedAt: "2026-11-04T23:59:00Z" })).toMatchObject({ run: false, gate: 7 });
     expect(gate({ now: NEXT_WED, ...last, mornings: late, switchedAt: "2026-11-05T03:30:00Z" })).toMatchObject({ run: true, pilotWeek: 2, cap: 5 });
@@ -465,7 +465,7 @@ describe("B6 — gate 8, the pilot's weeks and the ramp (5, 10, 20, 20; no step 
     const mornings = [...morning("2026-11-05"), ...morning("2026-11-12", [{ error: "bot_check p1" }])];
     const v = gate({ now: "2026-11-18T10:05:00Z", attempts, obs, runs, mornings, switchedAt: "2026-11-16T00:00:00Z" });
     expect(v).toMatchObject({ run: true, pilotWeek: 3, cap: 10 });
-    expect(weekCap(4, attempts, [{ kind: "h1", at: "2026-11-11T22:20:00Z", date: "2026-11-12", text: "x" }])).toBe(10);
+    expect(weekCap(4, attempts, [{ kind: "h1", at: "2026-11-11T22:20:00Z", date: "2026-11-12", text: "x" }], runs, obs)).toBe(10);
     // With no event, week 3 is 20.
     expect(gate({ now: "2026-11-18T10:05:00Z", attempts, obs, runs, mornings: [...morning("2026-11-05"), ...morning("2026-11-12")] })).toMatchObject({ run: true, pilotWeek: 3, cap: 20 });
   });
@@ -511,15 +511,43 @@ describe("B6 — gate 8: only halts from the pilot's first request day on hold t
       const events = haltEvents({ ...w45, runs, mornings, own: { marketplace: "US", run_date: "2026-11-18" }, today: "2026-11-18" }, new Date("2026-11-18T10:05:00Z"));
       expect(events.map((e) => [e.kind, e.date]), what).toEqual([["h2", "2026-11-11"]]);
       expect(pilotWeek(w45.attempts, "2026-W47")).toBe(2);
-      expect(weekCap(2, w45.attempts, events), what).toBe(5);
+      expect(weekCap(2, w45.attempts, events, runs, w45.obs), what).toBe(5);
       // W49, after W47 asked its 5: pilot week 3, still 5.
       const w47 = completed("US", "2026-11-18", 5);
-      expect(weekCap(pilotWeek([...w45.attempts, ...w47.attempts], "2026-W49"), [...w45.attempts, ...w47.attempts], events), what).toBe(5);
+      expect(weekCap(pilotWeek([...w45.attempts, ...w47.attempts], "2026-W49"), [...w45.attempts, ...w47.attempts], events, [...runs, ...w47.runs], [...w45.obs, ...w47.obs]), what).toBe(5);
     }
     // The same halt in a week that holds attempts freezes at that week's own cap (unchanged): an event dated in W46 after W46's 10.
     const w46 = completed("US", "2026-11-11", 10);
     const inW46 = [{ kind: "h1" as const, at: "2026-11-11T22:20:00Z", date: "2026-11-12", text: "x" }];
-    expect(weekCap(3, [...w45.attempts, ...w46.attempts], inW46)).toBe(10);
+    expect(weekCap(3, [...w45.attempts, ...w46.attempts], inW46, [...w45.runs, ...w46.runs], [...w45.obs, ...w46.obs])).toBe(10);
+  });
+
+  it("a halt in an ISO week whose only attempt row was never requested (its confirmation lost: query f) freezes at the week before it too: W46 is pilot week 2, W47 pilot week 3, both W47 and W49 at most 5 (final round 1 fixes)", () => {
+    const w45 = completed("US", "2026-11-04", 5);
+    const wed = "2026-11-11";
+    // Wed 11 Nov (W46): attempt 1's insert landed but its answer was lost, so the run asked nothing and stopped one request short.
+    const a1 = { ...attempt("US", wed, 1), attempted_at: `${wed}T10:00:10Z` };
+    const start = run("US", wed, "start", null, null, `${wed}T10:00:01Z`);
+    const end = { ...run("US", wed, "end", "stopped", "attempt_refused", `${wed}T10:00:30Z`), requested: 0 };
+    const attempts = [...w45.attempts, a1];
+    const runs = [...w45.runs, start, end];
+    const mornings = [...morning("2026-11-05"), ...morning("2026-11-12")];
+    expect([...unrequestedAttempts(attempts, runs, w45.obs)]).toEqual(["US|2026-11-11|1"]);
+    // The row makes W46 a pilot week, as the database counts it; it does not lift the freeze: W47 asks at most 5, never 10.
+    expect(pilotWeek(attempts, "2026-W47")).toBe(3);
+    expect(gate({ now: "2026-11-18T10:05:00Z", attempts, obs: w45.obs, runs, mornings, switchedAt: "2026-11-12T01:00:00Z" })).toMatchObject({ run: true, pilotWeek: 3, cap: 5 });
+    // W49, after W47 asked its 5: pilot week 4, still 5.
+    const w47 = completed("US", "2026-11-18", 5);
+    const v49 = gate({
+      now: "2026-12-02T10:05:00Z", switchedAt: "2026-11-12T01:00:00Z",
+      attempts: [...attempts, ...w47.attempts], obs: [...w45.obs, ...w47.obs], runs: [...runs, ...w47.runs], mornings: [...mornings, ...morning("2026-11-19")],
+    });
+    expect(v49).toMatchObject({ run: true, pilotWeek: 4, cap: 5 });
+    // The same W46 attempt, asked (an answer kept, then the run stopped): W46 made a request, so the freeze is its own cap, 10.
+    const asked = [...runs.slice(0, -1), { ...end, stop_state: "store_write", requested: 1 }];
+    expect(gate({ now: "2026-11-18T10:05:00Z", attempts, obs: [...w45.obs, obsOf(a1)], runs: asked, mornings, switchedAt: "2026-11-12T01:00:00Z" })).toMatchObject({ run: true, pilotWeek: 3, cap: 10 });
+    // With no end row to say it was never requested, the attempt counts as a request (its slot never finished): 10.
+    expect(gate({ now: "2026-11-18T10:05:00Z", attempts, obs: w45.obs, runs: [...w45.runs, start], mornings, switchedAt: "2026-11-12T01:00:00Z" })).toMatchObject({ run: true, pilotWeek: 3, cap: 10 });
   });
 });
 

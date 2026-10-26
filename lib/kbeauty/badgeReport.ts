@@ -467,7 +467,7 @@ export function reportFacts(input: ReportInput): ReportFacts {
 
   // Separation: within each run (one part, one market), track record #1–5 against #16–20.
   const separation: ReportFacts["separation"] = [];
-  for (const r of ends.filter((x) => x.requested > 0).sort((a, b) => a.marketplace.localeCompare(b.marketplace) || a.run_date.localeCompare(b.run_date))) {
+  for (const r of askedSlots(input.runs, input.obs).sort((a, b) => a.marketplace.localeCompare(b.marketplace) || a.run_date.localeCompare(b.run_date))) {
     const rows = input.obs.filter((o) => o.marketplace === r.marketplace && o.run_date === r.run_date);
     // Each cell as everywhere else: another variation's floor always says so.
     const at = (lo: number, hi: number) => rows.filter((o) => o.record_rank >= lo && o.record_rank <= hi).sort((a, b) => a.record_rank - b.record_rank).map(cellOf);
@@ -478,6 +478,18 @@ export function reportFacts(input: ReportInput): ReportFacts {
     halts, haltGroups: groupHalts(halts, input.runs), pendingHalts, offHeld, switchStamps: stamps, stops, unfinished, inProgress, attemptsWithoutObs, attemptsNotRequested, partial,
     reach, fill, changes, otherVariation, parser, unseenBuckets, separation, mornings,
   };
+}
+
+/**
+ * The slots that asked: an end row with requests, or a slot with a kept
+ * answer whatever its end row says — one whose own end row another
+ * invocation wrote while it asked (h2 vi), or that never wrote one.
+ */
+function askedSlots(runs: readonly RunRecord[], obs: readonly { marketplace: string; run_date: string }[]): { marketplace: string; run_date: string }[] {
+  const out = new Map<string, { marketplace: string; run_date: string }>();
+  for (const r of runs) if (r.phase === "end" && r.requested > 0) out.set(`${r.marketplace}|${r.run_date}`, { marketplace: r.marketplace, run_date: r.run_date });
+  for (const o of obs) out.set(`${o.marketplace}|${o.run_date}`, { marketplace: o.marketplace, run_date: o.run_date });
+  return [...out.values()];
 }
 
 /** Halt events, one group per cause: each slot's events (h2), each pilot day's refusals the morning after (h1), each missing morning (h3). */
@@ -720,7 +732,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
     );
   if (f.attemptsNotRequested.length)
     s.push(
-      `<p class="warn">Attempt rows written, no request made (the app could not confirm the row, so it asked nothing; its run stopped, which halted the pilot until the switch was next changed after it; not counted as requests, though the row counts toward the pilot's 4 weeks and the ramp): ${f.attemptsNotRequested.map((a) => `${esc(a.marketplace)} ${esc(a.run_date)} #${a.seq} (${esc(a.asin)})${heldState("iv", a, a.seq)}`).join("; ")}.</p>`,
+      `<p class="warn">Attempt rows written, no request made (the app could not confirm the row, so it asked nothing; its run stopped, which halted the pilot until the switch was next changed after it; not counted as requests, though the row counts toward the pilot's 4 weeks and the ramp's step; after its halt the cap never rises above that of the last week, up to its own, that made a request): ${f.attemptsNotRequested.map((a) => `${esc(a.marketplace)} ${esc(a.run_date)} #${a.seq} (${esc(a.asin)})${heldState("iv", a, a.seq)}`).join("; ")}.</p>`,
     );
   if (f.partial.length)
     s.push(
@@ -800,7 +812,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
   // Beside the badge.
   s.push(`<h2>Track record and latest rank beside the badge</h2><p class="scope">${esc(BESIDE_SCOPE)} ${esc(MARKET_SCOPE.US)} ${esc(MARKET_SCOPE.JP)}</p>`);
   const marketOrder = (m: string) => MARKETS.indexOf(m as (typeof MARKETS)[number]);
-  for (const r of [...ends].filter((x) => x.requested > 0).sort((a, b) => marketOrder(a.marketplace) - marketOrder(b.marketplace) || a.run_date.localeCompare(b.run_date))) {
+  for (const r of askedSlots(input.runs, input.obs).sort((a, b) => marketOrder(a.marketplace) - marketOrder(b.marketplace) || a.run_date.localeCompare(b.run_date))) {
     const rows = input.obs.filter((o) => o.marketplace === r.marketplace && o.run_date === r.run_date).sort((a, b) => a.record_rank - b.record_rank);
     const label = runLabel(r.run_date, input.events, r.marketplace);
     const reads = runReads(rows);
