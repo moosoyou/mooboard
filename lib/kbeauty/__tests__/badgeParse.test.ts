@@ -373,3 +373,62 @@ describe("final round 2 — the context windows end at the first review markup o
     expect(doc).not.toMatch(/<script|"pad"/i);
   });
 });
+
+describe("final round 3 — a context window opens at badge-like text only, never at a customer's \"bought\"", () => {
+  // A long description, so no window from the block or the carousel reaches what follows it.
+  const description = `<div id="productDescription_feature_div">${"<p>A gentle essence with snail secretion filtrate for daily hydration and repair. </p>".repeat(80)}</div>`;
+  const after = (html: string) => productPage({ carousel: true }).replace("</body>", `${description}${html}\n</body>`);
+  const SHAPES: Record<string, string> = {
+    // A customer's video card (probe a).
+    "video card": `<div id="vse-cards-vw-dp"><div class="vse-video-title">Customer Review: I bought this</div><span class="vse-creator">PRIVATE-CREATOR-NAME</span></div>`,
+    // A Q&A answer with its byline (probe b).
+    "Q&A answer": `<div id="ask-btf_feature_div"><div class="a-section askTeaserQuestions"><span>Answer: I bought this for my mom and she loves it</span><span class="a-color-tertiary">By PRIVATE-CREATOR-NAME on March 3, 2023</span></div></div>`,
+    // The same prose with no marker at all.
+    "bare prose": `<div><span>I bought this for my mom and she loves it</span><span>By PRIVATE-CREATOR-NAME on March 3, 2023</span></div>`,
+    // Upper-case review markup.
+    "upper-case review": `<DIV DATA-HOOK="REVIEW"><SPAN CLASS="A-PROFILE-NAME">PRIVATE-CREATOR-NAME</SPAN> I bought this, 2K+ bought it too</DIV>`,
+    // A script left open, holding a customer's text.
+    "unclosed script": `<script>var a = 1; <div>2K+ bought in past month, PRIVATE-CREATOR-NAME</div>`,
+  };
+
+  it("keeps no name, still keeps the carousel's context, and B5 holds", () => {
+    for (const [name, shape] of Object.entries(SHAPES)) {
+      const html = after(shape);
+      const p = fetched(html);
+      const c = classifyResponse(p, "US", ASIN);
+      expect(c.page_state, name).toBe("product");
+      const doc = evidenceDocument(p, c);
+      expect(doc, name).not.toContain("PRIVATE-CREATOR-NAME");
+      expect(doc, name).not.toContain("for my mom");
+      expect(doc, name).toContain("2K+ bought in past month");
+      const whole = parseBadge(html, "US", ASIN);
+      const again = parseBadge(trimProductPage(html), "US", ASIN);
+      for (const k of B5_FIELDS) expect(again[k], `${name}: ${k}`).toEqual(whole[k]);
+    }
+  });
+
+  it("opens a window at every shape of the badge's text, US and Japan", () => {
+    for (const text of [
+      `<span class="a-text-bold">1K+&nbsp;bought</span>&nbsp;in&nbsp;past month`,
+      `<span>2K</span><span>+</span> <span>bought</span> in past month`,
+      "5K&#43; bought in past&#x20;month",
+      "10K+ bought in past week",
+    ]) {
+      const doc = trimProductPage(after(`<div id="quickView"><span>${text}</span></div>`));
+      expect(doc, text).toContain(text);
+    }
+    const jpPage = productPage({ market: "JP", carousel: true }).replace("</body>", `${description}<div id="quickView"><span>過去1か月で50点以上購入されました</span></div>\n</body>`);
+    expect(trimProductPage(jpPage)).toContain("過去1か月で50点以上購入されました");
+  });
+
+  it("a window touching a video card or a Q&A block is left out whole; any other non-product body is cut before one", () => {
+    const near = productPage({ carousel: true }).replace("</body>", `${SHAPES["video card"]}\n</body>`);
+    const doc = trimProductPage(near);
+    expect(doc).toContain("left out (review markup)");
+    expect(doc).not.toContain("PRIVATE-CREATOR-NAME");
+    const untitled = fetched(`<html><body><p>Sorry</p>${SHAPES["Q&A answer"]}</body></html>`, { status: 500 });
+    const du = evidenceDocument(untitled, classifyResponse(untitled, "US", ASIN));
+    expect(du).not.toContain("PRIVATE-CREATOR-NAME");
+    expect(du).toContain("<p>Sorry</p>");
+  });
+});

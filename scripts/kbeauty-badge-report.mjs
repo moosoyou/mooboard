@@ -29,8 +29,9 @@
  *       before that date, and that date's own slot as the one being checked
  *       by gates 6–11. The halt read while the switch is off reads every slot,
  *       that date's own of each market included (a slot that started that day
- *       and never finished is named in both markets' readings). Before a
- *       switch-on, read the halt with --gates and no --date.
+ *       and never finished counts as a halt in both markets' readings); each
+ *       line names the newest halt only, and the report's Halts list every
+ *       one. Before a switch-on, read the halt with --gates and no --date.
  *
  * The TypeScript modules are loaded through jiti (installed with Tailwind v4's
  * toolchain), so this reads through the same store, gates, fold and parser as

@@ -318,9 +318,11 @@ export const REGION_CAP = 60_000;
  * any of it: it is not the product block, and the evidence must never hold a
  * review or a reviewer's name. A block cut here can never read "absent" (see
  * `parseBadge`). The trim's context windows end at it too (`trimProductPage`).
- * The same as `PRIVATE_MARKUP_RE` below but for a bare "customerReviews",
- * which the star summary's own link (`href="#customerReviews"`) carries inside
- * the block.
+ * Narrower than the private markup below (`PRIVATE_IDS_RE`,
+ * `PRIVATE_HOOKS_RE`), which also reads a bare "customerReviews" (the star
+ * summary's own link, `href="#customerReviews"`, carries it inside the block),
+ * a video card's and a Q&A block's ids, and the hooks in any case: none of
+ * those ends the block.
  */
 const REVIEW_MARKUP_RE = /\bid\s*=\s*["']customerReviews["']|cm-cr|customer_review|data-hook\s*=\s*["']review|a-profile-name|review-text/;
 /** Where a trimmed page's copy of the block ends, and how the whole page's block ended. */
@@ -513,15 +515,31 @@ export const TRIMMED_MARK = "<!-- mooboard: trimmed product page -->";
 /** Context kept around each badge-like text on the whole page, and how many. */
 export const TRIM_CONTEXT = 1_500;
 export const TRIM_SNIPPETS = 10;
-/** Where a snippet's context starts, for either store's badge text. */
-const SNIPPET_ANCHOR_RE = /bought|点以上/gi;
 /**
- * Review markup, and the names on reviews: never kept in any evidence. A trim
- * window touching it is left out whole; any other body is cut before it.
- * Case-sensitive on purpose — the star summary (averageCustomerReviews,
- * acrCustomerReviewText) is not a review.
+ * Where a snippet's context starts: badge-like text only — the whole-page hits
+ * of §4.5 — never any "bought" (final round 3: a customer's "I bought this" in
+ * a video card or a Q&A answer above the reviews opened a window and kept the
+ * name beside it). US: a "+" then "bought", with only tags, entities or
+ * whitespace between ("2K+ bought", `2K<span>+</span> <span>bought`,
+ * "5K&#43; bought"), which every strict hit carries; Japan: 点以上.
  */
-const PRIVATE_MARKUP_RE = /cm-cr|customerReviews|customer_review|data-hook\s*=\s*["']review|a-profile-name|review-text/;
+const SNIPPET_ANCHOR_RE = /(?:\+|&#0*43;|&#[xX]0*2[bB];|&plus;)(?:\s|&[#\w]{1,8};|<[^<>]{0,300}>)*bought|点以上/gi;
+/**
+ * Review markup, a customer's video card or Q&A block, and the names on
+ * reviews: never kept in any evidence. A trim window touching any of it is
+ * left out whole; any other body is cut before it. The ids are case-sensitive
+ * on purpose — the star summary (averageCustomerReviews, acrCustomerReviewText)
+ * is not a review, and the Q&A link beside it (askATF…) holds nothing
+ * personal; a review's hooks, its text and a profile name are read in any case.
+ */
+const PRIVATE_IDS_RE = /cm-cr|customerReviews|vse-|ask-btf|askTeaserQuestions/;
+const PRIVATE_HOOKS_RE = /customer_review|data-hook\s*=\s*["']review|a-profile-name|review-text/i;
+/** Where the first private markup (`PRIVATE_IDS_RE`, `PRIVATE_HOOKS_RE`) starts in `s`, or -1. */
+function privateMarkupAt(s: string): number {
+  const at = [PRIVATE_IDS_RE.exec(s)?.index, PRIVATE_HOOKS_RE.exec(s)?.index].filter((i): i is number => i != null);
+  return at.length ? Math.min(...at) : -1;
+}
+const hasPrivateMarkup = (s: string) => privateMarkupAt(s) >= 0;
 
 /**
  * The page with every whole script and style element turned into spaces of
@@ -530,7 +548,9 @@ const PRIVATE_MARKUP_RE = /cm-cr|customerReviews|customer_review|data-hook\s*=\s
  * review markup, and a window that starts inside a script keeps none of it.
  */
 function blankScripts(html: string): string {
-  return html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, (m) => " ".repeat(m.length));
+  const blank = (m: string) => " ".repeat(m.length);
+  // A script or style left open runs to the end of the page, as a browser reads it (final round 3).
+  return html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, blank).replace(/<(script|style)\b[^>]*>[\s\S]*$/i, blank);
 }
 
 /**
@@ -542,8 +562,10 @@ function blankScripts(html: string): string {
  * section's id, a review's hooks or text, a reviewer's name — final round 2:
  * a reviews section need not carry id="customerReviews", and a window inside
  * one long review would hold no marker to drop it by), overlapping windows
- * merged, at most 10. A window that touches review markup is left out whole
- * — nothing personal is kept — and in the others the tags the parse reads
+ * merged, at most 10. A window opens at badge-like text only
+ * (`SNIPPET_ANCHOR_RE`), never at a customer's "bought". A window that
+ * touches review markup, a customer's video card or a Q&A block is left out
+ * whole — nothing personal is kept — and in the others the tags the parse reads
  * are renamed (a link, the title, the product title) or emptied (an input
  * keeps no value: a form's hidden fields are not kept), so a window can never
  * stand in for them. `parseBadge` of the result agrees with `parseBadge` of
@@ -579,7 +601,7 @@ export function trimProductPage(html: string): string {
   windows.forEach(([from, to], i) => {
     const snippet = stripScripts(view.slice(from, to)).replace(/ {2,}/g, " ");
     parts.push(
-      PRIVATE_MARKUP_RE.test(snippet)
+      hasPrivateMarkup(snippet)
         ? `<!-- mooboard: context ${i + 1} left out (review markup) -->`
         : `<!-- mooboard: context ${i + 1}, characters ${from}–${to} -->\n${snippet
             .replace(/<!--|-->/g, " ")
@@ -643,16 +665,16 @@ export function keptBody(body: string): string {
       const to = Math.min(body.length, m.index + m[0].length + MARKER_CONTEXT);
       const around = body.slice(from, to);
       parts.push(
-        PRIVATE_MARKUP_RE.test(around)
+        hasPrivateMarkup(around)
           ? `<!-- mooboard: the bot-check marker's context left out (review markup) -->`
           : `<!-- mooboard: the bot-check marker in context, characters ${from}–${to}:\n${around.replace(/--/g, "- -").replace(/</g, "&lt;").replace(/productTitle/g, "x-productTitle")}\n-->`,
       );
     }
     return parts.join("\n");
   }
-  const m = PRIVATE_MARKUP_RE.exec(body);
-  if (!m) return body;
-  const at = tagStart(body, m.index);
+  const i = privateMarkupAt(body);
+  if (i < 0) return body;
+  const at = tagStart(body, i);
   return `${body.slice(0, at)}\n<!-- mooboard: cut before review markup (${body.length - at} characters left out) -->`;
 }
 
