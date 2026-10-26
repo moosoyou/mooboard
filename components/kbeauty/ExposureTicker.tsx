@@ -8,7 +8,7 @@ import type { Company } from "@/lib/kbeauty/types";
  * (BIOHEAL BOH's row on Today, Japan). Each part keeps to one line, so a
  * narrow rail breaks between "via CJ Corp" and the ticker, never inside them.
  */
-export function ExposureTicker({ ticker, via, className = "" }: { ticker: string; via?: Company; className?: string }) {
+export function ExposureTicker({ ticker, via, className = "" }: { ticker: string; via?: Pick<Company, "nameEn">; className?: string }) {
   return (
     <>
       {via && <span className={`whitespace-nowrap text-text-faint ${className}`}>via {via.nameEn}</span>}

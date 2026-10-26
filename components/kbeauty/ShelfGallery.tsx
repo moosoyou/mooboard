@@ -347,7 +347,7 @@ export function ShelfGallery({
             const line = floorLines((brand ? shown.map((g) => g.market) : [market]).filter((m) => perMarket[m]).map((m) => perMarket[m].coverage));
             return line ? <p className="mt-1 text-label text-text-dim">{line}</p> : null;
           })()}
-          {/* Framing point 3: one read is a snapshot; the track record is History's. Point 2 where rows carry a coloured move. */}
+          {/* Framing point 3: one read is a snapshot; the track record is in Shelf · Track record. Point 2 where rows carry a coloured move. */}
           <p className="mt-1 text-label text-text-faint">
             {snapshotLine(readTimeOf(SHELF_NODE))}
             {priors && Object.keys(priors).length > 0 && ` ${MOVE_SHORT}`}

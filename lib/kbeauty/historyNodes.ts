@@ -34,6 +34,12 @@ import type { MarketCalendar } from "./history";
  */
 export const MIN_HISTORY_DAYS = 14;
 
+/** Days of banked shelf history the History view reads (HISTORY_WINDOW_DAYS in
+ *  the server-only store; pinned equal by the test). Here, with the other
+ *  History constants, so the owner cards' text (historyText) and the Reference
+ *  (aboutData, which re-exports it) read one value. */
+export const SHELF_HISTORY_WINDOW_DAYS = 180;
+
 /** Observed (validated) days on the node's best-read market. */
 export function bankedDays(calendar: Record<string, MarketCalendar> | undefined): number {
   let best = 0;

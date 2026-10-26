@@ -152,6 +152,29 @@ export function equityIndexIsPartial(r: Pick<EquityIndexResult, "asOf" | "exclud
 }
 
 /**
+ * Edge cache for Shelf · Track record (/api/kbeauty/history?view=track), a
+ * reading of once-a-day lists: fresh until the next 07:30 KST — both daily
+ * runs have written by 07:21 on every day of the run log — floored at fifteen
+ * minutes and capped at six hours, then a day of stale-while-revalidate. A
+ * region refreshes it about five times a day instead of up to 96, and nothing
+ * shown changes: the view prints every date from the payload and never says
+ * "today". SUCCESSFUL reads only, as with the shelf routes. The `v` parameter
+ * (buildVersion.ts) keys each deploy's entries apart.
+ */
+const TRACK_REFRESH_KST_MINUTES = 7 * 60 + 30;
+const TRACK_MIN_AGE_S = 900;
+const TRACK_MAX_AGE_S = 6 * 3600;
+const TRACK_STALE_S = 86_400;
+export function trackCacheControl(nowMs: number): string {
+  const kstMs = nowMs + 9 * 3_600_000;
+  const dayStart = Math.floor(kstMs / 86_400_000) * 86_400_000;
+  let next = dayStart + TRACK_REFRESH_KST_MINUTES * 60_000;
+  if (next <= kstMs) next += 86_400_000;
+  const maxAge = Math.max(TRACK_MIN_AGE_S, Math.min(TRACK_MAX_AGE_S, Math.floor((next - kstMs) / 1000)));
+  return `public, s-maxage=${maxAge}, stale-while-revalidate=${TRACK_STALE_S}`;
+}
+
+/**
  * Edge cache for /api/kbeauty/companies, which joins three feeds with three
  * clocks: declared filings (change by commit), Korea Customs months (at most
  * once a day, around the 15th) and daily closes (once a day at the KRX close).

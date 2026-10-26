@@ -21,6 +21,7 @@ const ROOTS: Record<string, string> = {
   "ExportsLongRun.tsx": "h-full overflow-y-auto",
   "ImportSharePanel.tsx": "h-full overflow-y-auto",
   "ShelfHistoryPanel.tsx": "h-full flex-col overflow-y-auto",
+  "ShelfTrackRecord.tsx": "h-full overflow-y-auto",
   "ReferenceDrawer.tsx": "flex-1 overflow-y-auto",
 };
 

@@ -1,5 +1,6 @@
 import { andList } from "./companiesView";
-import { atLeast, floorSentence, SLOT_CHANGE_CAVEAT } from "./amazonTerms";
+import { atLeast, floorSentence, RANK_RECALC, SLOT_CHANGE_CAVEAT } from "./amazonTerms";
+import { SHELF_HISTORY_WINDOW_DAYS } from "./historyNodes";
 import { compareWindows, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, type BackdropDay, type MarketCalendar, type MarketEvent, type MarketPresence, type OwnerHistory, type TurnoverLabel, type WindowComparison } from "./history";
 import { MARKET_LABEL, marketInProse } from "./marketplaces";
 import { SALE_QUORUM, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
@@ -121,12 +122,14 @@ export function ownerRead(o: OwnerHistory, nodeLabel: string, readTime = "07:00 
     `${o.brands.join(", ")} held an attributed slot on ${presence} of ${observed} market-days read across ${plural(ms.length, "market")}: ` +
     `${titled}, ${durable} durable (${DURABLE_LABEL}), best rank #${best} (${bestWhere}).`;
 
-  // The agreed framing (amazonTerms): a rank is Amazon's relative ranking, read once a day; a read is a snapshot, many reads a track record — neither is sales.
-  // The track record by the card's own figures: its Present stat (days present) and its "top-10 listing-days", never "top-10 days".
+  // The agreed framing (amazonTerms): a rank is Amazon's relative ranking, RANK_RECALC (imported, the clause RANK_SHORT and
+  // MOVE_CAVEAT are built on), read once a day; a read is a snapshot — neither is sales. "Track record" names Shelf · Track record's
+  // figures alone: the card's own (its Present stat, days present, and its "top-10 listing-days", never "top-10 days") are counted
+  // over History's window of reads — "up to" its 180 days, since the bank began on 26 Jul and the card prints its own market-days read.
   // The floor sentence names what the card prints with ≥ (slots, titled listings), then its day counts, floors too though bare (amazonTerms.floorSentence).
   const channel =
-    `Revenue, units or growth. A rank is Amazon's own relative ranking in one category on one marketplace (Amazon ${nodeLabel}), recalculated about hourly from sales and read here once a day at ${readTime}: ` +
-    `each read is a snapshot, and days present and top-10 listing-days are a track record, still not sales. ${OWNER_CARD_FLOORS} ` +
+    `Revenue, units or growth. A rank is Amazon's own relative ranking in one category on one marketplace (Amazon ${nodeLabel}), ${RANK_RECALC}, and read here once a day at ${readTime}: ` +
+    `each read is a snapshot; days present and top-10 listing-days are counted over History's window of up to ${SHELF_HISTORY_WINDOW_DAYS} days of reads, and neither is sales. ${OWNER_CARD_FLOORS} ` +
     // Point 2: the Watch line reads a change in slots (the 7 vs 7), so the card says what one can come from.
     SLOT_CHANGE_CAVEAT;
   // `via` is named wherever a ticker or a filing belongs to an ANCESTOR rather
@@ -315,6 +318,17 @@ export const TURNOVER_RULE_CLAUSE = `at least ${SALE_QUORUM} of the ${SALE_QUORU
  * Germany, France and Spain.
  */
 export const TURNOVER_RULE = `${TURNOVER_RULE_CLAUSE.charAt(0).toUpperCase()}${TURNOVER_RULE_CLAUSE.slice(1)}. The reads show the turnover, not its cause.`;
+
+/** "one or two", for "in one or two markets alone": the counts under SALE_QUORUM, in words. */
+const UP_TO = ["", "one", "one or two", "one to three", "one to four"];
+/**
+ * Where a list turned over by more than TAXONOMY_BREAK_CHURN without making a market-wide turnover — a reshuffle, or days
+ * not read in between, that the board withholds a comparison across (history.ts breaks that separateMarketEvents did not
+ * lift): fewer than SALE_QUORUM Western markets on the same pair of reads, or Japan, which the rule never counts. One
+ * phrase for the Amazon entry's leaves-out line and the Track record's (aboutData, trackRecordText.NO_LANE), so a lane
+ * held for a break and a list labelled for a turnover are never told apart two ways.
+ */
+export const BREAK_SCOPE = `in ${UP_TO[SALE_QUORUM - 1]} markets alone, or in Japan`;
 
 /**
  * The card's reading of its own table (framing points 2 and 4): the change on

@@ -1,7 +1,7 @@
 import { kbeautyStaticSlugs } from "@/lib/kbeauty/routeState";
 
 // Every tab and view under /kbeauty: /kbeauty/shelf[/today|movement|
-// history|distributor], /kbeauty/exports[/history|import-share], /kbeauty/companies,
+// track-record|history|distributor], /kbeauty/exports[/history|import-share], /kbeauty/companies,
 // /kbeauty/companies/history[/amorepacific|lg-hnh|cosmax|kolmar-korea] and,
 // for maintainers, /kbeauty/unmapped?maint=1. The board is rendered by
 // app/kbeauty/layout.tsx and derives the tab and view from the path itself

@@ -11,8 +11,8 @@
  *     not units, revenue or market share.
  *  2. A change in K-brand slots can come from K listings gaining or from other
  *     listings slowing; it does not show that K-brands sold more.
- *  3. One read is a snapshot; consistency over many reads is the track record.
- *     Neither is sales.
+ *  3. One read is a snapshot; consistency over many reads is the track record
+ *     (Shelf · Track record: the last 30 days of reads). Neither is sales.
  *  4. A window that holds a market-wide turnover is read in two halves
  *     (aboutData.MARKET_WIDE_TURNOVER_RULE).
  *  5. K-brand counts are floors, marked ≥, for three reasons; "K-brand" is a
@@ -38,22 +38,51 @@
  */
 export const SHELF_TODAY = "Shelf\u00a0·\u00a0Today";
 export const SHELF_HISTORY = "Shelf\u00a0·\u00a0History";
+export const SHELF_TRACK_RECORD = "Shelf\u00a0·\u00a0Track record";
 
 /** Point 1, for the Reference: the rank and how the board reads it. */
 export const RANK_DEFINITION =
   "A rank is Amazon's own relative ranking of a listing within one category on one marketplace, recalculated about hourly from its sales, with recent sales weighted more; Amazon publishes no formula. Because each list is read once a day (Cadence and lag, above), a listing can enter and leave the top 100 between reads.";
 
-/** Points 1–3, for the Reference: what a slot is, snapshot against track record, and what a change in slots can come from. */
+/**
+ * Points 1–3, for the Reference: what a slot is, snapshot against track record (the view that reads it, Shelf · Track
+ * record, named by what it prints — how often a listing held a slot, and how high, as `SNAPSHOT_RECORD_LINE` says it),
+ * and what a change in slots can come from.
+ */
 export const SLOT_DEFINITION =
-  "A slot is a listing, not units, revenue or market share. One read is a snapshot; how consistently a listing holds a place over many reads (days present, top-10 days) is its track record. Neither is sales, and a change in K-brand slots can come from K listings gaining or from other listings slowing: it does not show that K-brands sold more.";
+  `A slot is a listing, not units, revenue or market share. One read is a snapshot; how consistently a listing holds a slot over many reads (in ${SHELF_TRACK_RECORD}, how often it held one over the last 30 days of reads, and how high) is its track record. Neither is sales, and a change in K-brand slots can come from K listings gaining or from other listings slowing: it does not show that K-brands sold more.`;
 
-/** Point 1 in one sentence, for a limit line. */
+/**
+ * Point 1's clause on how a rank is made, worded once: `RANK_SHORT`, `MOVE_CAVEAT` and History's owner card
+ * (historyText.ownerRead) build their sentences on it, so the board never says it two ways.
+ */
+export const RANK_RECALC = "recalculated about hourly from sales, recent ones weighted more";
+
+/** Point 1 in one sentence, for a limit line (the Overview's Shelf tile) and the lede of Shelf · Track record: recent sales weighted more, as `RANK_DEFINITION` says it. */
 export const RANK_SHORT =
-  "A rank is Amazon's own relative ranking in one category on one marketplace, recalculated about hourly from sales and read here once a day; slots are listings, not units, revenue or market share.";
+  `A rank is Amazon's own relative ranking in one category on one marketplace, ${RANK_RECALC}, and read here once a day; slots are listings, not units, revenue or market share.`;
 
-/** Points 1–2 for a rank MOVE between two daily reads (Movement, the Overview's Brands tile). */
+/** Points 1–2 for a rank MOVE between two daily reads (Movement, the Overview's Brands tile): `RANK_RECALC`, as `RANK_SHORT` says it. */
 export const MOVE_CAVEAT =
-  "A rank is Amazon's own relative ranking, recalculated about hourly from sales and read here once a day: a climb can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.";
+  `A rank is Amazon's own relative ranking, ${RANK_RECALC}, and read here once a day: a climb can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.`;
+
+/**
+ * Point 3 for Shelf · Track record's lede, after `RANK_SHORT`: what the
+ * snapshot and the track record each are, and that neither is sales. Its last
+ * sentence is the view's whole claim; "holds a slot" is the board's one phrase
+ * for being in a top 100.
+ */
+export const SNAPSHOT_RECORD_LINE =
+  "The snapshot is the latest read; the track record is the last 30 days of reads — how often each listing held a slot in the top 100, and how high. Both are readings of rank; neither is sales.";
+
+/**
+ * Point 3's limit for the track record, for the Reference (Derived signals) and the comparison page: what keeping a slot
+ * says, and that it gives no amount.
+ */
+export const TRACK_RECORD_LIMIT = "In the track record, a listing that keeps its slot has held Amazon's rank against the others on that store, read once a day; the rank gives no amount.";
+
+/** What a share of rank points is not (Shelf · Track record's brand table, and the Reference). */
+export const RANK_POINTS_LINE = "Rank points summarise ranks; a share of them is not a share of units, revenue or the market.";
 
 /** Point 2 for a listing's move, after `snapshotLine` has said what a rank and a read are (Shelf · Today's coloured ▲/▼, new and re-entries). */
 export const MOVE_SHORT = "A climb or an entry can come from the listing gaining or from others slowing, and is not a measure of units, revenue or market share.";
@@ -95,7 +124,7 @@ export const K_BRAND_DEFINITION =
 
 /** A listing, for the Reference: tenure and "first seen" are per ASIN. */
 export const LISTING_DEFINITION =
-  "A listing is one ASIN on one marketplace: a new size or a renewal is a new listing with its own history, so a listing first seen this week can be a product that held a place before under another ASIN.";
+  "A listing is one ASIN on one marketplace: a new size or a renewal is a new listing with its own history, so a listing first seen this week can be a product that held a slot before under another ASIN.";
 
 /**
  * Point 6, for the Reference. Not "nearly the same on every store": on the
@@ -111,11 +140,13 @@ export const RATINGS_TITLE = "Amazon's star rating and global ratings count for 
 
 /**
  * Point 3, for a view of one read (Shelf · Today, the Overview's Shelf tile): `time` is the read time, "07:00 KST".
- * It names the track record by History's own figures: History prints days present and top-10 LISTING-days (a sum over
- * listings, which can exceed the days read), never "top-10 days".
+ * It points at the view that sets a read beside its track record, Shelf · Track record, in the words that view prints
+ * (its lede, `SNAPSHOT_RECORD_LINE`: how often each listing held a slot, and how high) — not "presence" or "top-10
+ * days", which only the Reference's reading of it names. The view's name is `SHELF_TRACK_RECORD`, held on both sides of
+ * "·" as the slot definition holds it, so a phone never breaks it as "Shelf ·" / "Track record.".
  */
 export function snapshotLine(time: string): string {
-  return `One read a day at ${time}: a snapshot of a ranking Amazon recalculates about hourly. The track record (days present, top-10 listing-days) is in Shelf · History.`;
+  return `One read a day at ${time}: a snapshot of a ranking Amazon recalculates about hourly. The track record (how often each listing held a slot over the last 30 days of reads, and how high) is in ${SHELF_TRACK_RECORD}.`;
 }
 
 /**

@@ -102,3 +102,31 @@ export function track(read: Read, opts: { laneDays?: LaneDay[]; spans?: Record<s
 }
 
 export const WEST = ["US", "UK", "DE", "FR", "ES"] as const;
+
+/**
+ * A list read 20 Aug – `to` in the five Western markets and Japan: 40% of
+ * every Western list turns over on 8 Oct (a market-wide turnover); medicube
+ * and Anua hold the top 10 throughout, Joseon joins it from 8 Oct; an
+ * untitled listing sits at #15; Spain's #6 is a spiker from 19 Oct; the UK's
+ * latest read is a day behind; Germany is not read after 15 Oct.
+ */
+export function saleListRead(to = "2026-10-21", opts: { back?: string } = {}): Read {
+  const day = (m: string): DayFn => (d) => {
+    if (m === "UK" && d === to) return null;
+    if (m === "DE" && d > "2026-10-15") return null;
+    const shift = (d >= "2026-10-08" ? 40 : 0) - (opts.back && d >= opts.back ? 40 : 0);
+    const place: Partial<Record<number, Slot>> = { 2: K(`MC${m}`, "medicube Zero Pore Pad"), 4: K(`AN${m}`, "Anua Heartleaf toner"), 15: bare(`UNT${m}`) };
+    if (d >= "2026-10-08" && (!opts.back || d < opts.back)) place[9] = K(`JS${m}`, "Joseon Relief Sun");
+    if (m === "ES" && d >= "2026-10-19") place[6] = K("SPKES", "COSRX Snail Mucin");
+    return { shift, place };
+  };
+  return readOf("2026-08-20", to, { ...Object.fromEntries(WEST.map((m) => [m, day(m)])), JP: () => ({ place: { 3: K("MCJP", "medicube Zero Pore Pad") } }) });
+}
+
+/** `saleListRead` folded into the list's answer, with the newness test's spans for Spain. */
+export function salePayload(to = "2026-10-21", opts: { back?: string } = {}): TrackRecordPayload {
+  const r = saleListRead(to, opts);
+  return track(r, { spans: { ES: { SPKES: plusDays(to, -2) } } });
+}
+
+const plusDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);

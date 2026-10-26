@@ -168,8 +168,9 @@ describe("T7 — which lanes are shown (laneGate)", () => {
   it("offers no list with no lane shown, and holds every lane it does not show, with why", () => {
     const r = readOf("2026-10-09", "2026-10-21", { US: every, UK: every });
     const p = track(r);
+    // The picker offers a list by its own answer's lanes; no answer speaks for another list (no `lists` field).
     expect(p.lanes).toEqual([]);
-    expect(p.lists.find((x) => x.node === "beauty")!.shown).toBe(false);
+    expect("lists" in p).toBe(false);
     expect(p.held.map((h) => [h.market, h.why, h.reads])).toEqual([
       ["US", "thin", 13],
       ["UK", "thin", 13],
@@ -340,6 +341,8 @@ describe("T8 — K-brand parts", () => {
     expect(l.k.brands[0]).toMatchObject({ cls: "STAYER", owner: { name: "APR Corp", ticker: "278470.KS", expression: "direct" } });
     expect(l.k.brands[0].all).toBeCloseTo(99 / 5050, 9);
     expect(l.k.brands[2].cls).toBe("REGULAR");
+    // The class's count, for its glyph's name: reads with any of the brand's listings in the top 100 (Joseon from 8 Oct).
+    expect(l.k.brands.map((b) => b.present)).toEqual([30, 30, 14]);
     expect(l.k.brands[2].parts).toEqual([0, expect.any(Number)]);
     expect(K_BRAND_ROWS).toBe(8);
   });
@@ -415,16 +418,12 @@ describe("the list's answer", () => {
     expect(req.map((x) => [x.market, x.asins.length, x.asins[5]])).toEqual([["US", 20, "XSPK"]]);
   });
 
-  it("answers the payload's shape: schema 1, the list picker, splits, shown lanes in market order, held lanes apart", () => {
+  it("answers the payload's shape: schema 1, splits, shown lanes in market order, held lanes apart — and nothing about another list", () => {
     const r = saleRead("2026-10-21");
     const p = track(r, { laneDays: [...laneDaysOf(r), ...bankedDays("US", "2026-09-22", "2026-10-21", "beauty/face")] });
     expect(p).toMatchObject({ schema: 1, view: "track", version: "test", node: "beauty", nodeLabel: "Beauty", windowDays: 30, newestRead: "2026-10-21", readTime: "07:00 KST", splits: ["2026-10-08"] });
     expect(p.lanes.map((l) => l.market)).toEqual(["US", "UK", "ES", "JP"]);
-    expect(p.lists).toEqual([
-      { node: "beauty", label: "Beauty", shown: true },
-      { node: "beauty/face", label: "Facial skin care", shown: true },
-      { node: "beauty/makeup", label: "Makeup", shown: false },
-    ]);
+    expect(Object.keys(p).sort()).toEqual(["held", "lanes", "marketEvents", "newestRead", "node", "nodeLabel", "readTime", "schema", "splits", "version", "view", "windowDays"]);
     expect(JSON.stringify(p).length).toBeLessThan(120_000);
   });
 
