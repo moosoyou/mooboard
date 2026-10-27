@@ -143,6 +143,9 @@ export const MATCHED_TEXT_NOTE =
 /** What is kept of each answer: no page, only its record (owner SQL v3.8). */
 export const RECORD_NOTE =
   "No page is kept: each answer is its observation row alone — the status, the final host and path, the body's length and sha256, the verdict, its reason code and the parse's counts; of the page's text, only the product title (the seller's) and, on a shown badge, the badge text as the parser matched it. Nothing is stored in Storage.";
+/** Who asks, and what a refusal does (owner decision, 27 Oct): the pilot names itself; a refusal halts it as before. */
+export const REQUEST_NOTE =
+  "Every request names the pilot: User-Agent MooboardBot/1.0 (+https://mooboard.xyz), with Accept and Accept-Language and nothing else, never a browser's User-Agent (owner decision, 27 Oct). Amazon may refuse a bot so named: every refusal (a bot check, a WAF answer, HTTP 403, 429 or 503) stops the run and halts the pilot, as any answer but a product page does. There is no retry and no fallback.";
 /** What the parser check can and cannot do without a page. */
 export const PARSER_NOTE =
   "With no page kept, the check re-reads what the row holds: a shown badge's matched text by today's strict pattern (it must read the whole text as one hit, to the same minimum), and the verdict and its reason by today's rules over the counts recorded at the run (the block's hits, badge-like texts the pattern did not read, another locale's text, the ratings anchor, how the block ended, which input named the variation); the block's hits are also held to be no more than the page's. It cannot catch a change of Amazon's markup the parse did not count: that shows as unparsed verdicts at the run.";
@@ -694,7 +697,7 @@ export function buildBadgeReport(input: ReportInput): { html: string; facts: Rep
 <p class="lede">Generated ${esc(input.generatedAt.toISOString())}. Nothing here is public, and nothing in it is shown on the board. The switch is <b>${input.control ? (input.control.enabled ? "on" : "off") : "unreadable"}</b>${input.control ? `, last changed ${esc(input.control.updated_at)}` : ""}.</p>
 <p class="${f.pendingHalts.length || f.offHeld.length ? "warn" : "note"}">${pendingLine(f.pendingHalts, input.control, f.offHeld)}</p>
 <p class="scope">${esc(BESIDE_SCOPE)} ${esc(MARKET_SCOPE.US)} ${esc(MARKET_SCOPE.JP)} A US figure and a Japanese figure are never compared: every table of badge figures, and every count of them, is per market. ${esc(MATCHED_TEXT_NOTE)} ${esc(NO_REVENUE)}</p>
-<p class="note">${esc(RECORD_NOTE)}</p>`);
+<p class="note">${esc(REQUEST_NOTE)} ${esc(RECORD_NOTE)}</p>`);
 
   // Run log.
   s.push(`<h2>Run log</h2>`);

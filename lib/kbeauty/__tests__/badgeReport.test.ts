@@ -15,11 +15,13 @@ import {
   recheck,
   RECORD_NOTE,
   recordLine,
+  REQUEST_NOTE,
   runLabel,
   type ObsRecord,
   type ReportInput,
   type RunRecord,
 } from "../badgeReport";
+import { BADGE_USER_AGENT } from "../badgeFetch";
 import { obsRow, endRow, startRow } from "../badgeRun";
 import type { MarketEvent } from "../history";
 import { attribute } from "./shelfFixtures";
@@ -224,7 +226,8 @@ describe("the report's facts", () => {
     expect(html).toContain(MATCHED_TEXT_NOTE.replace(/'/g, "&#39;"));
     // Japan's scope note says what the figure is NOT ("never a count of units sold"); nothing else names units.
     expect(html.replaceAll("never a count of units sold", "")).not.toMatch(/units? sold|\bunits\b|revenue (?!floor)/i);
-    expect(html).not.toMatch(/<(img|script|link|iframe)\b|src=|https?:\/\//i);
+    // The one address in the report is the pilot's own name as it is sent (REQUEST_NOTE), text and never a link.
+    expect(html.replaceAll(BADGE_USER_AGENT, "")).not.toMatch(/<(img|script|link|iframe)\b|src=|https?:\/\//i);
   });
 
   it("never sets a US and a Japanese figure in one table or one count: per listing, beside the badge, separation, and what the pilot found", () => {
@@ -378,6 +381,10 @@ describe("the report's facts", () => {
   it("no page is kept, so none is linked or read: the report says what each answer's record holds, and the parser check works from the row alone", () => {
     expect(html).toContain(RECORD_NOTE.replace(/'/g, "&#39;"));
     expect(html).toContain(PARSER_NOTE.replace(/'/g, "&#39;"));
+    // Who asks (owner decision, 27 Oct): the pilot's own name, and a refusal halts it as before.
+    expect(html).toContain(REQUEST_NOTE.replace(/'/g, "&#39;"));
+    expect(REQUEST_NOTE).toContain(`User-Agent ${BADGE_USER_AGENT},`);
+    expect(REQUEST_NOTE).toContain("every refusal (a bot check, a WAF answer, HTTP 403, 429 or 503) stops the run and halts the pilot");
     expect(html).not.toMatch(/stored page|evidence|\.txt|<a\b/i);
     expect(facts.parser[0]).toEqual({
       asin: "B0US000001", market: "US", date: "2026-11-04",

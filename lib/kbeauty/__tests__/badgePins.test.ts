@@ -93,7 +93,7 @@ describe("B9 — the one request, and what it never carries", () => {
     }
   });
 
-  it("no fetch anywhere in the pilot: exactly one request call, node:https's, in badgeFetch.ts — a GET with the collector's headers and a timeout, and nothing else", () => {
+  it("no fetch anywhere in the pilot: exactly one request call, node:https's, in badgeFetch.ts — a GET with the pilot's own headers and a timeout, and nothing else", () => {
     // Node's fetch re-sends a request answered 421 (review round 2): the pilot never calls it.
     for (const [f, src] of sources) expect(src.match(/(?<![\w.$])fetch\s*\(/g) ?? [], f).toEqual([]);
     const calls = sources.flatMap(([f, src]) => [...src.matchAll(/\.request\s*\(/g)].map(() => f));
@@ -106,15 +106,35 @@ describe("B9 — the one request, and what it never carries", () => {
     const opts = call.slice(0, call.indexOf("(res) =>"));
     expect(opts).toContain('{ method: "GET", headers: { ...headers }, signal }');
     expect(src).toContain("const signal = AbortSignal.timeout(timeoutMs);");
-    expect(src).toContain("return requestOnce(url, amazonRequestHeaders(cfg), timeoutMs);");
+    expect(src).toContain("return requestOnce(url, badgeRequestHeaders(cfg), timeoutMs);");
     expect(src).toMatch(/timeoutMs: number = FETCH_TIMEOUT_MS/);
     // https, or plain http to this machine only (the module's own local test).
     expect(src).toContain('u.protocol === "https:" ? https : u.protocol === "http:" && THIS_MACHINE.has(u.hostname) ? http : null');
     // A 3xx is destroyed unread; nothing in the module follows a Location.
     expect(src).toMatch(/if \(status >= 300 && status < 400\) \{[^}]*res\.destroy\(\);/);
     expect(src).not.toMatch(/headers\.location|\.location\b/);
-    // The collector's own fetch uses the same headers.
+    // The collector's own fetch keeps its own headers (unchanged by the pilot's decision).
     expect(read("lib/kbeauty/collector.ts")).toMatch(/headers: amazonRequestHeaders\(cfg\),\s*signal: AbortSignal\.timeout\(timeoutMs\)/);
+  });
+
+  it("the pilot names itself (owner decision, 27 Oct): User-Agent exactly MooboardBot/1.0 (+https://mooboard.xyz), never the collector's headers, nothing that imitates a browser, no fallback", () => {
+    const src = read("lib/kbeauty/badgeFetch.ts");
+    expect(src).toContain('export const BADGE_USER_AGENT = "MooboardBot/1.0 (+https://mooboard.xyz)";');
+    // The three headers, written out: the bot's name, then the collector's Accept-Language and Accept for that market.
+    expect(src).toContain(
+      'return {\n    "User-Agent": BADGE_USER_AGENT,\n    "Accept-Language": `${cfg.locale},en;q=0.8`,\n    Accept: "text/html,application/xhtml+xml",\n  };',
+    );
+    // badgeFetch never imports or calls the collector's headers (its browser User-Agent among them).
+    const imports = src.match(/^import[\s\S]*?from\s+["'][^"']+["'];/gm) ?? [];
+    expect(imports.filter((i) => /amazonRequestHeaders/.test(i))).toEqual([]);
+    expect(src).not.toMatch(/amazonRequestHeaders\s*\(/);
+    // No pilot module calls them or carries a User-Agent of its own besides the bot's.
+    for (const [f, s] of sources) {
+      expect(s, f).not.toMatch(/amazonRequestHeaders\s*\(/);
+      expect(s, f).not.toMatch(/Mozilla\/|Chrome\/|AppleWebKit|Safari\/|Gecko\/|Firefox\//);
+      expect(s, f).not.toMatch(/["'](?:sec-[\w-]+|dnt|upgrade-insecure-requests)["']\s*:/i);
+    }
+    expect((src.match(/"User-Agent"/g) ?? []).length).toBe(1);
   });
 
   it("a fixed pause, never varied; no retry loop around the request", () => {

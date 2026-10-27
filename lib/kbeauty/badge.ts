@@ -259,6 +259,10 @@ export function redirectTarget(location: string | undefined, requestUrl: string)
  *   non-2xx → error · 10 answered from another host → off_site · 11–15 a 2xx
  *   body (`parseBadge`): a bot check, a short page, another variation, or the
  *   product.
+ * Since the pilot names itself (MooboardBot, badgeFetch.ts; owner decision,
+ * 27 Oct) nothing here has changed: a refusal of the named bot — a WAF answer,
+ * a bot-check page, a 403 / 429 / 503 — is classified by the same rows, and
+ * every answer but a product page still stops the run and halts the pilot.
  */
 export function classifyResponse(page: FetchedPage, market: BadgeMarket, asin: string): Classified {
   const facts = answerFacts(page);

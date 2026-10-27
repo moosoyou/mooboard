@@ -5,16 +5,49 @@ import http from "node:http";
 import https from "node:https";
 import { brotliDecompressSync, gunzipSync, inflateRawSync, inflateSync } from "node:zlib";
 import type { FetchedPage } from "./badge";
-import { amazonRequestHeaders, FETCH_TIMEOUT_MS, type MarketConfig } from "./collector";
+import { FETCH_TIMEOUT_MS, type MarketConfig } from "./collector";
 import { productUrl } from "./marketplaces";
+
+/** The pilot's User-Agent: it names the pilot and where to read about it, and never imitates a browser (owner decision, 27 Oct). */
+export const BADGE_USER_AGENT = "MooboardBot/1.0 (+https://mooboard.xyz)";
+
+/**
+ * The pilot's request headers, all three of them: `BADGE_USER_AGENT`, and the
+ * collector's Accept and Accept-Language for that market (the same values its
+ * `amazonRequestHeaders` sends, written out here so this module never reaches
+ * for the collector's browser User-Agent). Nothing is added to them.
+ */
+export function badgeRequestHeaders(cfg: MarketConfig): Record<string, string> {
+  return {
+    "User-Agent": BADGE_USER_AGENT,
+    "Accept-Language": `${cfg.locale},en;q=0.8`,
+    Accept: "text/html,application/xhtml+xml",
+  };
+}
 
 /**
  * "Bought in past month" badge pilot (PRIVATE) — the ONE place a product page
  * is requested (build spec §2). Server-only.
  *
  * Exactly one HTTP request per call, to https://www.{domain}/dp/{ASIN} with no
- * query string, carrying the collector's own headers (`amazonRequestHeaders`,
- * unchanged, and nothing added to them), no cookies, no sign-in, no session.
+ * query string, carrying the pilot's own three headers (`badgeRequestHeaders`):
+ * a User-Agent that names the pilot, `BADGE_USER_AGENT`, and never a
+ * browser's; the collector's Accept and Accept-Language for that market; and
+ * nothing else — no cookies, no sign-in, no session, no header that imitates a
+ * browser (no Sec-*, no client hints).
+ *
+ * WHO ASKS (owner decision, 27 Oct). The pilot names itself:
+ * `MooboardBot/1.0 (+https://mooboard.xyz)`. robots.txt on amazon.com and
+ * amazon.co.jp names no MooboardBot group, so the group for every other
+ * robot (`*`) governs it, and that group allows /dp/{ASIN} (it disallows only /dp/
+ * shipping, twister-update, manual-submit, e-mail-friend, product-availability
+ * and rate-this-item). Amazon may refuse a bot so named; a refusal is
+ * classified as any other (badge.ts) and, like every answer but a product
+ * page, stops the run and halts the pilot. There is no fallback to a
+ * browser's User-Agent — ever. The daily best-seller collector is not part of
+ * this decision: its own headers (`amazonRequestHeaders`, collector.ts) are
+ * unchanged, and this module neither imports nor calls them.
+ *
  * Redirects are NEVER followed: a 3xx comes back as itself, its body unread,
  * and the run stops on it. There is no retry, no rotation of any header, no
  * added delay or variation, no route around anything Amazon answers with:
@@ -29,7 +62,7 @@ import { productUrl } from "./marketplaces";
  * plain HTTP client, which has no such rule and never follows a redirect: the
  * status, the headers and the body come back as Amazon sent them. It keeps no
  * cookie and uses no HTTP cache, and Next's patched fetch is not involved. The
- * request carries exactly `amazonRequestHeaders(cfg)` (fetch would have added
+ * request carries exactly `badgeRequestHeaders(cfg)` (fetch would have added
  * its own Accept-Encoding and Sec-Fetch-Mode; this asks for nothing more), so
  * Amazon answers uncompressed — a compressed body is decoded all the same, and
  * one that cannot be decoded is an unread body (an error, a stop).
@@ -44,7 +77,7 @@ export async function fetchProductPage(cfg: MarketConfig, asin: string, timeoutM
   const url = productUrl(cfg.marketplace, asin);
   // An ASIN that is not one never reaches the network (the attempt row's own check refuses it first).
   if (!url) return { requestUrl: `https://www.${cfg.domain}/dp/${asin}`, failed: "error", failedDetail: "not a product address" };
-  return requestOnce(url, amazonRequestHeaders(cfg), timeoutMs);
+  return requestOnce(url, badgeRequestHeaders(cfg), timeoutMs);
 }
 
 /** Plain http is allowed to this machine only: the module's own test, against a local server (badgeFetch.test.ts). */
