@@ -2,8 +2,8 @@
  * Silicon2 "Top 10 Brands by Year" — the coverage universe anchor.
  *
  * Source: Silicon2 (실리콘투, 257720.KQ) investor-relations slide, "Top 10 Brands
- * by Year", covering FY2022 → 2Q2026 (latest column transcribed from the 2Q26
- * Results deck dated 2026-08-13, p.6). Silicon2 is a listed K-beauty export
+ * by Year", covering FY2022 → 3Q2026 (latest column transcribed from the 3Q26
+ * Results deck dated 2026-11-11, p.6). Silicon2 is a listed K-beauty export
  * distributor (StyleKorean), so this is a ranking by ITS distribution scale —
  * NOT an Amazon rank and not a global market share. The two are different
  * lenses and must never be presented as the same measure:
@@ -32,7 +32,7 @@ export const SILICON2_SOURCE = {
  *  2022 · 2023 · 2024 · 2025 · 2Q2026 — no 1Q2026 column). Earlier quarterly
  *  columns are kept here anyway, because the movement between them is the
  *  information, and history is append-only. */
-export const SILICON2_PERIODS = ["2022", "2023", "2024", "2025", "1Q2026", "2Q2026"] as const;
+export const SILICON2_PERIODS = ["2022", "2023", "2024", "2025", "1Q2026", "2Q2026", "3Q2026"] as const;
 export type Silicon2Period = (typeof SILICON2_PERIODS)[number];
 
 /**
@@ -121,6 +121,22 @@ export const SILICON2_TOP10: Record<Silicon2Period, string[]> = {
     "Round Lab",
     "SKIN1004",
     "celimax",
+    "TOCOBO",
+  ],
+  // 3Q26 Results deck (2026-11-11), p.6 ("브랜드 순위 TOP 10"). This slide prints
+  // no arrows, so there is no glyph cross-check; instead the deck reprints the
+  // 2023 · 2024 · 2025 · 2Q2026 columns, and all four match the columns above
+  // rank for rank (tested). No brand is shaded as a new top-10 entry.
+  "3Q2026": [
+    "medicube",
+    "Dr.Althea",
+    "Beauty of Joseon",
+    "Anua",
+    "Biodance",
+    "celimax",
+    "COSRX",
+    "SKIN1004",
+    "Round Lab",
     "TOCOBO",
   ],
 };

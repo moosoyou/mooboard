@@ -142,12 +142,22 @@ describe("derived movement", () => {
     expect(q.find((b) => b.brand === "Round Lab")!.move).toBe("flat");
   });
 
+  it("tracks the 3Q2026 headline: Dr.Althea rises to #2, celimax 9 → 6, no new entry", () => {
+    const q = rankedBrands("3Q2026");
+    const at = (b: string) => q.find((x) => x.brand === b)!;
+    expect(at("medicube").move).toBe("flat");
+    expect([at("Dr.Althea").prevRank, at("Dr.Althea").rank]).toEqual([3, 2]);
+    expect([at("Beauty of Joseon").prevRank, at("Beauty of Joseon").rank]).toEqual([2, 3]);
+    expect([at("celimax").prevRank, at("celimax").rank]).toEqual([9, 6]);
+    expect(q.every((b) => !b.isEntry)).toBe(true);
+  });
+
   it("COSRX's multi-year slide and partial recovery is intact", () => {
-    expect(brandTrajectory("COSRX")).toEqual([1, 2, 3, 9, 8, 6]);
+    expect(brandTrajectory("COSRX")).toEqual([1, 2, 3, 9, 8, 6, 7]);
   });
 
   it("a brand absent from a period reads as null, not zero", () => {
-    expect(brandTrajectory("medicube")).toEqual([null, null, null, 2, 1, 1]);
+    expect(brandTrajectory("medicube")).toEqual([null, null, null, 2, 1, 1, 1]);
   });
 });
 
@@ -160,6 +170,7 @@ describe("company roll-up", () => {
     expect(slots["2024"]).toEqual([1, 4, 6, 7]); // all four in the top 10
     expect(slots["1Q2026"]).toEqual([2, 7, 10]);
     expect(slots["2Q2026"]).toEqual([2, 7, 8]);
+    expect(slots["3Q2026"]).toEqual([3, 8, 9]);
   });
 
   it("returns an empty list for a period where the set holds nothing", () => {
@@ -179,3 +190,22 @@ describe("allPeriods", () => {
 function b0(m: string) {
   return m;
 }
+
+/**
+ * The 3Q26 deck (2026-11-11, p.6) prints no arrows, but it reprints four older
+ * columns. Those reprints, read off the new slide, must equal what was stored
+ * from earlier decks — an independent check that nothing was re-ranked.
+ */
+describe("3Q26 deck reprints the earlier columns unchanged", () => {
+  const REPRINTED: Partial<Record<(typeof SILICON2_PERIODS)[number], string[]>> = {
+    "2023": ["Beauty of Joseon", "COSRX", "Pyunkang Yul", "heimish", "SOME BY MI", "Anua", "rom&nd", "TOCOBO", "Round Lab", "SKIN1004"],
+    "2024": ["Beauty of Joseon", "Anua", "COSRX", "Round Lab", "TOCOBO", "TIRTIR", "SKIN1004", "Pyunkang Yul", "heimish", "numbuzin"],
+    "2025": ["Beauty of Joseon", "medicube", "Anua", "Dr.Althea", "Biodance", "SKIN1004", "Round Lab", "TOCOBO", "COSRX", "d'Alba"],
+    "2Q2026": ["medicube", "Beauty of Joseon", "Dr.Althea", "Biodance", "Anua", "COSRX", "Round Lab", "SKIN1004", "celimax", "TOCOBO"],
+  };
+  for (const [period, brands] of Object.entries(REPRINTED)) {
+    it(`${period} matches`, () => {
+      expect(SILICON2_TOP10[period as keyof typeof SILICON2_TOP10]).toEqual(brands);
+    });
+  }
+});
