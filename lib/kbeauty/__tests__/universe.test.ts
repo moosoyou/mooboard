@@ -1232,3 +1232,30 @@ describe("denied names", () => {
     ]);
   });
 });
+
+describe("the November review (2026-11-21)", () => {
+  const co = (id: string) => KBEAUTY_COMPANIES.find((c) => c.id === id)!;
+
+  it("dates hince's two eras by the option: 75% to 2026-11-10, 100% from that day", () => {
+    expect(resolveBrand(idx, "hince", "2026-11-09")?.ownership.stakePct).toBe(75);
+    expect(resolveBrand(idx, "hince", "2026-11-10")?.ownership.stakePct).toBe(100);
+    expect(resolveBrand(idx, "hince", "2026-11-10")?.company.id).toBe("lg-hnh");
+  });
+
+  it("carries It's Hanbul's NeoPharm stake on the ex-treasury basis the note names", () => {
+    expect(co("neopharm").parent).toMatchObject({ companyId: "its-hanbul", stakePct: 43.16, consolidated: true, from: "2017-05-01" });
+    expect(co("neopharm").parent!.note).toContain("6,751,100 of 15,641,256");
+  });
+
+  it("resolves MEDITHERAPY and Dr.Melaxin to the companies that sell them, and leaves LAKA unresolved", () => {
+    expect(resolveBrand(idx, "MEDITHERAPY", "2026-11-21")?.company.id).toBe("meditherapy");
+    expect(resolveBrand(idx, "Dr.Melaxin", "2026-11-21")?.company.id).toBe("brand501");
+    expect(resolveBrand(idx, "Dr.Melaxin", "2026-11-21")?.confidence).toBe("likely");
+    expect(resolveBrand(idx, "LAKA", "2026-11-21")?.company.id).toBe("unresolved-indie");
+  });
+
+  it("says the Marubeni tender for iFamily SC failed, and keeps the press-only Craver purchase out", () => {
+    expect(co("ifamily-sc").revenueNote).toContain("It FAILED: 3,084,986 shares (18.5%) were tendered");
+    expect(JSON.stringify(co("craver"))).not.toMatch(/77\.81|24\.60/);
+  });
+});
