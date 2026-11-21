@@ -9,12 +9,14 @@ import { INCUMBENCY_DAYS, INCUMBENCY_MIN_SPAN } from "./shelfConcentration";
 import { READ_COVERAGE_WARN } from "./signal";
 import { MARKETS, MARKET_LABEL, marketInProse } from "./marketplaces";
 import { normalizeAlias } from "./attribution";
-import { FLOOR_ROUNDING, K_BRAND_DEFINITION, LISTING_DEFINITION, RANK_DEFINITION, RATINGS_DEFINITION, SHELF_HISTORY, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION } from "./amazonTerms";
-import { TURNOVER_RULE_CLAUSE } from "./historyText";
+import { FLOOR_ROUNDING, K_BRAND_DEFINITION, LISTING_DEFINITION, RANK_DEFINITION, RANK_POINTS_LINE, RATINGS_DEFINITION, SHELF_HISTORY, SHELF_TRACK_RECORD, SLOT_CHANGE_CAVEAT, SLOT_DEFINITION, TRACK_RECORD_LIMIT } from "./amazonTerms";
+import { DEPTH, REGULAR_MIN, STAYER_MIN } from "./persistence";
+import { SPIKER_NEW_MIN_BANKED, SPIKER_RECENT_READS, SPIKER_TOP, TRACK_WINDOW_DAYS } from "./trackRecord";
+import { BREAK_SCOPE, TURNOVER_RULE_CLAUSE } from "./historyText";
 import { BATCH_SCHEDULE, NODES } from "./nodes";
 import { SILICON2_PERIODS, SILICON2_SOURCE, silicon2Universe } from "./silicon2Ranking";
 import { KBEAUTY_COMPANIES, UNIVERSE_CHANGES, UNIVERSE_REVERIFIED, UNIVERSE_REVIEWED_ON } from "./universe";
-import { MIN_HISTORY_DAYS } from "./historyNodes";
+import { MIN_HISTORY_DAYS, SHELF_HISTORY_WINDOW_DAYS } from "./historyNodes";
 import { BASES, BASIS_KEYS, CODE_SPLITS, DEVICE_LINE, LONG_RUN_FROM, lineOf, settledFrom } from "./tradeCodes";
 import { HISTORY_READ_TEXT } from "./tradeLongRun";
 import { GROWTH_MONTHS, LEVEL_BASIS_FROM, LEVEL_MONTHS, RECORDS_RULE, RUN_MIN_MONTHS, SINCE_MIN_MONTHS } from "./tradeRecords";
@@ -157,9 +159,8 @@ function readTimesSentence(): string {
 /** Lanes the collector reads a day: one per node × marketplace path. */
 export const SHELF_LANES = NODES.reduce((n, node) => n + Object.keys(node.paths).length, 0);
 
-/** Days of banked shelf history the History view reads (HISTORY_WINDOW_DAYS in
- *  the server-only store; pinned equal by the test). */
-export const SHELF_HISTORY_WINDOW_DAYS = 180;
+/** Days of banked shelf history the History view reads — defined in historyNodes.ts. */
+export { SHELF_HISTORY_WINDOW_DAYS };
 
 const pctOf = (x: number) => `${Number((x * 100).toFixed(2))}%`;
 
@@ -376,7 +377,10 @@ export const MARKET_WIDE_TURNOVER_RULE: readonly string[] = [
   // The rule's clause is the History card's own (historyText.TURNOVER_RULE_CLAUSE): one sentence in both places.
   `A market-wide turnover is a read on which ${TURNOVER_RULE_CLAUSE} (the reads show the turnover, not its cause); each is dated on its own card in ${SHELF_HISTORY}.`,
   `A turnover is labelled, never excluded: nothing is adjusted for it, it withholds nothing by itself, moves are shown as recorded, including a market whose own pair of reads holds the turnover, and no run is cut; the gates below still apply (a turnover can bring in untitled slots). ` +
-    `A figure whose days span a turnover is read in two halves, before the turnover and from it: the backdrop strips and the Longevity by listing rows in ${SHELF_HISTORY} mark the day with a dashed rule, and the turnover's card gives each market's K-brand slots on the read before and on the day.`,
+    `A figure whose days span a turnover is read in two halves, before the turnover and from it: the backdrop strips and the Longevity by listing rows in ${SHELF_HISTORY} mark the day with a dashed rule, and the turnover's card gives each market's K-brand slots on the read before and on the day. ` +
+    // The Track record's other counts are not split: say so here, the halves rule's one statement (still no "market-wide").
+    // "Read across the turnover", not "count all 30 days": a spiker's newness test reads the lane's whole bank, not 30 days.
+    `The Track record does so for its K-brand figures (in two halves at one turnover, and one more part for each further turnover), and every read still counts in its K-brand figure for all ${TRACK_WINDOW_DAYS} days; its classes, spikers, overlap and order are not split: they are read across the turnover, under the lane's label.`,
   "A figure in any Western market carries the turnover's label, read that day or not, when the turnover's date falls within the days it covers: from the first day of its earlier window to the last of its later one, or, for a pair of days (the Shelf lede, the Brands tile and What changed's line for it, a market's own pair in Today and Movement), after the first day and by the second. " +
     "When the turnover is a figure's first day, the label says the figure starts on it, with no day before it; for a comparison, that its earlier window opens on it. " +
     `A figure whose days all fall after the latest turnover is labelled too while they include a day within ${TURNOVER_HORIZON_DAYS} days (${TURNOVER_HORIZON_DAYS / 7} weeks) of it, whether or not the lists have returned to their earlier levels: a change, a pair of days, or a 7- or 30-day level, never one read's snapshot. How long a turnover's effect lasts is not inferred.`,
@@ -426,7 +430,7 @@ const AMAZON_LEAVES_OUT: string[] = [
   `A list with fewer than ${MIN_HISTORY_DAYS} banked days is not offered in History; a lane with fewer than ${MIN_HISTORY_DAYS} days read is not shown in Who holds the K-beauty shelf or On Amazon, and a block with none is left out. Inside a list History offers, each market is read from its own first day, so a market read on fewer days appears there over the days it was read.`,
   `No coverage chip is printed: a mean is shown whenever it passes the gates above, even when the days read are under ${pctOf(READ_COVERAGE_WARN)} of the days collected; it is a mean over the days read, never over days filled in, and On Amazon's sentence names the days it was read on. A market whose newest read is older than the others' prints its own date.`,
   `A read with fewer than ${pctOf(MIN_LADDER_COMPLETENESS)} of its slots is rejected: that market is left out of the day's views. ` +
-    `When more than ${pctOf(TAXONOMY_BREAK_CHURN)} of a list's listings turned over since a market's read before, in one or two markets alone, or in Japan (a reshuffled list, or days not read in between), the list is shown but its movement (up, down, new, dropped) is not compared, History cuts runs there, and a change whose windows span that day is left out. ` +
+    `When more than ${pctOf(TAXONOMY_BREAK_CHURN)} of a list's listings turned over since a market's read before, ${BREAK_SCOPE} (a reshuffled list, or days not read in between), the list is shown but its movement (up, down, new, dropped) is not compared, History cuts runs there, and a change whose windows span that day is left out. ` +
     `A rank move under ${MOVE_THRESHOLD} places is flat.`,
   `A market that joined a list late is read from its first day (${lateMarkets()}): the days before are not on its strip.`,
   "Day-over-day reads (the Shelf lede, Movement's ALL, the Overview's Brands tile) pool only the markets read on both days of the newest pair; a market on another pair of days is read under its own chip, with its own dates. A market with no usable prior read is left out of them.",
@@ -558,14 +562,14 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     id: "amazon",
     name: "Amazon Best Sellers lists",
     feeds:
-      `Shelf — Today, Movement and History; Companies — On Amazon · last ${COMPANY_SHELF_WINDOW_DAYS} days; the Overview's Shelf and Brands tiles and its exports-and-shelf rows; Exports — Korea's share (its Amazon top 100 rows); ` +
+      `Shelf — Today, Movement, Track record and History; Companies — On Amazon · last ${COMPANY_SHELF_WINDOW_DAYS} days; the Overview's Shelf and Brands tiles and its exports-and-shelf rows; Exports — Korea's share (its Amazon top 100 rows); ` +
       "Reference profiles (the lists and markets where a company's own brands held an attributed slot, over the days read)",
     measures:
       `The order of Amazon's Best Sellers top 100 on ${NODES.length} lists, read in ${SHELF_LANES} lanes (a lane is one market on one list): ${ladderSentence()}. ` +
       "Each listing's title is matched to a brand in the universe map on whole words — punctuation and accents normalised, Japanese katakana names included, the longest matching brand name winning — then to the company that owns it and the ticker that carries it. " +
       `${K_BRAND_DEFINITION} ${FLOOR_ROUNDING}`,
     cadence:
-      `Read once a day at ${readTimesSentence()}; the board's reads are cached for 15 minutes, and a copy up to an hour older may be shown while it refreshes. ` +
+      `Read once a day at ${readTimesSentence()}; the board's reads are cached for 15 minutes, and a copy up to an hour older may be shown while it refreshes; ${SHELF_TRACK_RECORD}'s answer is cached for up to 6 hours at a time (at least 15 minutes), so a new morning's reads show from about 07:30 KST, and a copy up to a day older may be shown while it refreshes; the view prints the dates its figures rest on. ` +
       `History reads a window of the last ${SHELF_HISTORY_WINDOW_DAYS} calendar days of banked reads. A day that failed to read is a gap — never filled in.`,
     limits: [
       RANK_DEFINITION,
@@ -905,6 +909,54 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
 
 
 /**
+ * Shelf · Track record in the Reference (Derived signals): what it measures,
+ * and the three measures of steadiness set side by side — every figure read
+ * from the constant that decides it (trackRecord.ts, persistence.ts,
+ * history.ts, companyShelf.ts). The listing, the rank, the floor and the K-slot
+ * caveat are stated once elsewhere (the Amazon entry, the floor limit below),
+ * so they are pointed to, not restated.
+ */
+export const TRACK_RECORD_READINGS: readonly string[] = [
+  `Track record: per list and market, the latest read set beside the ${TRACK_WINDOW_DAYS} calendar days of reads ending on it (a day not read is a gap, never an absence; each lane names the reads its ${TRACK_WINDOW_DAYS} days rest on). ` +
+    "Presence is the share of those reads on which a listing held a slot in the top 100; top-10 days, the reads on which it ranked 1–10; median rank, over the reads it was present (the mean of the two middle ranks when their number is even). " +
+    `Rank points: each read gives a listing ${DEPTH + 1} − its rank, and 0 when absent; the track record orders listings by their average over the reads, then by presence, then by best rank, and "track record #n" is a listing's position in that order. ` +
+    // The two K-brand shares' denominators (trackRecord.ts foldLane): every listing in the lane, K-brand or not, untitled included.
+    `A K-brand's share of rank points is its listings' rank points as a share of all listings' rank points in that market's list over the same reads, K-brand or not. ${RANK_POINTS_LINE} ` +
+    `Stayer: present on ${pctOf(STAYER_MIN)} or more of the reads; regular, ${pctOf(REGULAR_MIN)} to under ${pctOf(STAYER_MIN)}; occasional, under ${pctOf(REGULAR_MIN)}; a K-brand's class counts the reads with any of its listings in the top 100. ` +
+    `Spiker: in the latest top ${SPIKER_TOP} and either occasional or first held a slot within the lane's last ${SPIKER_RECENT_READS} reads (that test only where the lane has at least ${SPIKER_NEW_MIN_BANKED} reads banked). ` +
+    "The share of top-10 slots held by K-brands is K-brand top-10 slot-days as a share of all top-10 slot-days over the reads counted, untitled ones included. " +
+    "Listings are counted as the Amazon entry defines them; an ASIN repeated on one read counts once, at its best rank.",
+  `Three measures of how consistently listings hold a slot, kept apart by name: stayer, regular and occasional (Track record) count the last ${TRACK_WINDOW_DAYS} days of reads of one market's list, every listing alike; ` +
+    // History counts a day credited to another owner as absent (history.ts: residency = days ÷ every read); Companies leaves it out
+    // (companyShelf.ts: present ÷ eligible reads) — each clause names its own, so "where…" cannot be read as covering both.
+    `durable (≥ ${pctOf(DURABLE_RESIDENCY)} and on the latest read) and transient (≤ ${pctOf(TRANSIENT_RESIDENCY)}) count a company's credited listings, over a window of up to ${SHELF_HISTORY_WINDOW_DAYS} days of reads in History, where days credited to another owner count as absent, and over the last ${COMPANY_SHELF_WINDOW_DAYS} days in Companies, where they are left out. ` +
+    "A listing can be durable in History and not a stayer in the Track record.",
+];
+
+/** What the Track record leaves out (Derived signals' leavesOut), from the constants that decide it (trackRecord.laneGate, kParts). */
+export const TRACK_RECORD_LEAVES_OUT: readonly string[] = [
+  // Which lanes it leaves out on a given day is not restated here: why Japan is read least is the Amazon entry's one dated
+  // limit (the automated-access check), and a second, undated wording of it would drift. The break is scoped in the Amazon
+  // entry's own words (BREAK_SCOPE): a market-wide turnover across the same pair holds no lane, it is labelled.
+  `Track record: a lane (one market on one list) is not shown when its ${TRACK_WINDOW_DAYS} days hold fewer than ${MIN_HISTORY_DAYS} reads, when its latest read is ${SHELF_STALE_DAYS} or more days behind the board's newest read, or when its ${TRACK_WINDOW_DAYS} days include a reshuffle or a gap across which more than ${pctOf(TAXONOMY_BREAK_CHURN)} of the list changed ${BREAK_SCOPE} (the reads cannot vouch for continuity, as in History and Companies); a list with no lane shown is not offered.`,
+  `Track record: a K-brand figure is shown for one half only where that half has at least ${WINDOW_OK_DAYS} reads, and halves are set beside the figure for all ${TRACK_WINDOW_DAYS} days only where the columns set side by side differ in mean untitled slots a read (in the top 10 for the share of top-10 slots, in the top 100 otherwise) by less than ${BARE_TOLERANCE}; otherwise that row shows the figure for all ${TRACK_WINDOW_DAYS} days alone, which counts every read. ` +
+    "A market's list split at other dates than the rest of the glance shows its halves in its own K-brand card only.",
+];
+
+/**
+ * Derived signals' one floor line, scoped to what is a floor. A floor undercounts K-brands: untitled slots, brands
+ * outside the map and matcher misses never count as one. So K-brand and owner counts are floors, and so are the Track
+ * record's two K-brand shares, whose denominator is every listing (all top-10 slots, all rank points). Not every shelf
+ * figure is: the Track record's counts of listings (its glance columns after Reads, trackRecord.ts foldLane) count every
+ * listing, untitled included, and print bare; and an owner's share of attributed K-brand slot-days (Who holds, On
+ * Amazon) is a ratio of two floors, printed bare. The unscoped "Shelf counts, and the shares built from them" covered
+ * both (to 2026-10-23).
+ */
+export const SHELF_FLOORS_LIMIT =
+  "Shelf counts of K-brands, of their owners and of K-brand listings and slots are always floors, marked ≥, as are the Track record's K-brand shares (of all listings' top-10 slots or rank points): untitled slots, brands outside the map and titles the matcher misses are never counted as K-brands; equity-accounted owners are named and never counted. " +
+  "The Track record's counts of listings — top-10 overlap, stayers, spikers, occasional and top-10 listings — count every listing, untitled included, and are not floors.";
+
+/**
  * Release 2's "Derived signals" entry — every definition, threshold and guard
  * behind Breadth and concentration, Volume and unit value, Who holds the
  * K-beauty shelf, On Amazon · last 30 days and Concentration, READ FROM THE
@@ -918,7 +970,7 @@ export const DERIVED_SIGNALS: DataSourceNote = {
   id: "signals",
   name: "Derived signals",
   feeds:
-    "Exports — Breadth and concentration, Volume and unit value, the record line under the Monthly lede (with each destination's in its Total tooltip and the panel it opens) and the long run's United States vs China; Shelf · History — Who holds the K-beauty shelf; Companies — Concentration and On Amazon · last 30 days; the Overview's Exports and Shelf tiles",
+    "Exports — Breadth and concentration, Volume and unit value, the record line under the Monthly lede (with each destination's in its Total tooltip and the panel it opens) and the long run's United States vs China; Shelf · History — Who holds the K-beauty shelf; Shelf · Track record; Companies — Concentration and On Amazon · last 30 days; the Overview's Exports and Shelf tiles",
   measures: "Readings of the data above, recomputed at every read; nothing new is fetched.",
   // One bullet a reading: as one paragraph the seven ran to about 600 words, hard to scan on a phone.
   readings: [
@@ -929,6 +981,7 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     `Who holds the K-beauty shelf: per market and list, the median K-brands, owners and owners you can buy on a read day over the ${SHELF_WINDOW_DAYS} days to the newest read day, the owner with the most attributed K-brand slot-days and its share, and how many of the latest read's K-brand listings were first seen ${INCUMBENCY_DAYS} or more days earlier.`,
     `On Amazon · last ${COMPANY_SHELF_WINDOW_DAYS} days: a company's share of attributed K-brand slot-days per lane, counting only owners consolidated into its own ticker; listings durable at ${pctOf(DURABLE_RESIDENCY)} residency or more (on the list on that share of the window's days read, not counting days it was credited to another owner) and on the newest day, transient at ${pctOf(TRANSIENT_RESIDENCY)} or less; the top listing's share of rank-weighted slot-days (weight 101 − rank).`,
     "Concentration: the largest customer (or the top three or five) and the largest disclosed region line, as filed for one period pair.",
+    ...TRACK_RECORD_READINGS,
   ],
   cadence:
     "Exports readings change when Korea Customs prints, around the 15th; shelf readings with each daily read at 07:00 KST; concentration with each half-year filing.",
@@ -936,14 +989,16 @@ export const DERIVED_SIGNALS: DataSourceNote = {
     `The named destination contributing most is named only when World rose more than ${pctOf(FLAT_YOY)} and every destination was drawn; Rest of world, a residual of many countries, is never the one named, however large its bar; when it added at least as much as the named destination (to 0.1pp), the sentence gives its pp beside it.`,
     `The Overview's year to date gives up to ${YTD_ADDED_MOST} named destinations that added most to World's growth, in pp of World's year-earlier total; Rest of world, a residual, is never one of them — its pp follows in brackets when it added and would rank among them: at least as much as the last one given (to 0.1pp), or fewer than ${YTD_ADDED_MOST} given.`,
     `Two kinds of window, each named where it is shown. Calendar windows of ${SHELF_WINDOW_DAYS} days — the reads in the ${SHELF_WINDOW_DAYS} days to a date — are read by the Overview, Korea's share and Who holds the K-beauty shelf (the ${SHELF_WINDOW_DAYS} days to the newest read day against the ${SHELF_WINDOW_DAYS} days before them), so a day not read shortens a window rather than reaching further back. Read-count windows of ${SHELF_WINDOW_DAYS} reads — the last ${SHELF_WINDOW_DAYS} reads against the ${SHELF_WINDOW_DAYS} before them, which can cover more than ${SHELF_WINDOW_DAYS} days where a day was not read — are read by the History strips (means), the owner scorecard and the owner cards (medians), so the two kinds can cover different days, and each prints its dates.`,
-    "Shelf counts are always floors, marked ≥: untitled slots, brands outside the map and titles the matcher misses are never counted; equity-accounted owners are named and never counted.",
+    SHELF_FLOORS_LIMIT,
     "Customer shares are as filed: 'none at 10% or more' only where the note says so; a percentage derived from a ₩ amount uses the same filing's revenue on the same basis.",
+    TRACK_RECORD_LIMIT,
     "Nothing is combined into a composite figure or estimated: each reading stands on its own, and a record sets a reading only against its own series' history.",
   ],
   leavesOut: [
     `Exports and the Amazon shelf, by market: a row appears only where both facts are complete — the region's 3-month YoY and a 30-day change for every Amazon market in the row. ${CROSS_MARKETS.length} markets are read (${listJoin(CROSS_MARKETS.map((m) => m.label))}); China has no row, because it has no Amazon marketplace.`,
     `Breadth: a destination on a small base (under $${SMALL_BASE_USD / 1e6}mn a month) or across a definition change, or with an earlier window that starts before the change settled (Korea Customs exports), is not compared, so "compared" is the count's denominator; a month with a destination not read, or fewer than ${MIN_READABLE_SLOTS} readable, has no reading.`,
     "A customer line with nothing recorded, and a region line for a company with no regional split, are left out of Concentration.",
+    ...TRACK_RECORD_LEAVES_OUT,
     `A Who-holds change, and its prior tick, only where the windows pass the gates; 'First seen ≥${INCUMBENCY_DAYS} days ago' is blank while a market is too newly collected, and the column is left out when every market is.`,
     `The record line: a ${LEVEL_MONTHS}-month total has no clause when its window is skipped (calendar-shifted, say), or when it is not a record, its highest window starts before ${monthLabel(LEVEL_BASIS_FROM)}, and the latest window at least as high is under ${SINCE_MIN_MONTHS} months back or also starts before ${monthLabel(LEVEL_BASIS_FROM)}; a ${GROWTH_MONTHS}-month YoY is left out — only its run, if any, is named — when its window is skipped (calendar-shifted, say), or when it is neither above nor below every earlier one and the latest windows at least as high and at least as low are both under ${SINCE_MIN_MONTHS} months back; a run under ${RUN_MIN_MONTHS} months is not named; the count of destinations at a record is left out unless every destination's ${LEVEL_MONTHS}-month total to the newest month counts. The line is shown on the All cosmetics basis only, only when its readings end at the Monthly view's month, and not while its read is loading or has failed; a destination's line — in its Total tooltip and in the panel a picked Total opens — sits only under a grid window ending at that month. The largest destination is left out when the newest window is not read for every named destination, or when its run reaches back to the first window read (the one to ${monthLabel(addMonths(LEVEL_BASIS_FROM, LEVEL_MONTHS - 1))}) or the window just before it is not read — there is then no window it began in; it is shown only under United States vs China, on All cosmetics, and only when the largest is one of the two.`,
   ],

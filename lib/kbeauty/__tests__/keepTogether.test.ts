@@ -47,7 +47,7 @@ describe("keepTogether — one set of no-break rules for display text", () => {
     expect(keepTogether("1 Sept, 30 September 2026, 4 June")).toBe(`1${NB}Sept, 30${NB}September${NB}2026, 4${NB}June`);
     expect(keepTogether("before 29 Aug 2025 (2 May 2025 for China)")).toBe(`before${NB}29${NB}Aug${NB}2025 (2${NB}May${NB}2025 for China)`);
     // Not a date: a count before a lower-case word, a year alone, a four-digit number before a month.
-    expect(keepTogether("the 30 days to 21 Oct")).toBe(`the 30 days to${NB}21${NB}Oct`);
+    expect(keepTogether("the 30 days to 21 Oct")).toBe(`the 30${NB}days to${NB}21${NB}Oct`);
     expect(keepTogether("2026 Oct")).toBe("2026 Oct");
     expect(keepTogether("in 2025, may rise")).toBe("in 2025, may rise");
     // An ISO date to the word before it: "2026-09-29" sat alone on a History line at 320.
@@ -80,8 +80,50 @@ describe("keepTogether — one set of no-break rules for display text", () => {
   });
 
   it("holds a pair 'a → b' as one unit", () => {
-    expect(keepTogether(", median best rank #62 → #76.")).toBe(`, median best rank #62${NB}→${NB}#76.`);
+    expect(keepTogether(", median best rank #62 → #76.")).toBe(`, median best rank${NB}#62${NB}→${NB}#76.`);
     expect(keepTogether("banked 26 Jul → 22 Oct · 1,234 market-days read")).toBe(`banked${NB}26${NB}Jul${NB}→${NB}22${NB}Oct${NB}· 1,234 market-days read`);
+  });
+
+  it("holds a count of reads as one unit, its ratio whole: '24 of 30 reads'", () => {
+    // Shelf · Track record's row lines broke "on 24 of 30" / "reads" and "top 10 on 23 of 30" / "reads · median #8" at 320,
+    // then (round 3) "on 24" / "of 30 reads": the break now falls before the count.
+    expect(keepTogether("track record #14 · on 24 of 30 reads")).toBe(`track record${NB}#14${NB}· on 24${NB}of${NB}30${NB}reads`);
+    expect(keepTogether("latest #9 · top 10 on 23 of 30 reads · median #8")).toBe(`latest${NB}#9${NB}· top${NB}10 on 23${NB}of${NB}30${NB}reads${NB}· median${NB}#8`);
+    expect(keepTogether("— on 1 of 21 reads")).toBe(`— on 1${NB}of${NB}21${NB}reads`);
+    expect(keepTogether("on 1,204 of 1,500 reads")).toBe(`on 1,204${NB}of${NB}1,500${NB}reads`);
+    // A ratio of ranks or of days is one unit as well: the page's Read definition broke "at least 95 of 100" / "ranks" at 320.
+    expect(keepTogether("at least 95 of 100 ranks, no rank repeated")).toBe(`at least 95${NB}of${NB}100${NB}ranks, no rank repeated`);
+    expect(keepTogether("read on 5 of 7 days")).toBe(`read on 5${NB}of${NB}7${NB}days`);
+    // Not a ratio: "of the 30 days" (its count is still held to "days", rule 9).
+    expect(keepTogether("read on 22 of the 30 days")).toBe(`read on 22 of the 30${NB}days`);
+  });
+
+  it("holds a bare count to 'reads' or 'days', and 'last' to its count, so neither word sits alone on a line", () => {
+    // At 1024 the Track record's spiker rows broke "… first held a slot within the last 7" / "reads".
+    expect(keepTogether("— on 1 of 21 reads · first held a slot within the last 7 reads")).toBe(`— on 1${NB}of${NB}21${NB}reads${NB}· first held a slot within the last${NB}7${NB}reads`);
+    expect(keepTogether("in its last 30 days")).toBe(`in its last${NB}30${NB}days`);
+    expect(keepTogether("before 8 Oct · 15 reads")).toBe(`before${NB}8${NB}Oct${NB}· 15${NB}reads`);
+    // At 320 the tile, the record heading and the glance's sub-header broke "in the 30" / "days" (and "in 30" / "days"); at
+    // 390 the lede broke "the last 30" / "days of reads"; the page's S5 broke "that week's 7" / "days)".
+    expect(keepTogether("Track record · 30 reads in the 30 days to 21 Oct")).toBe(`Track record${NB}· 30${NB}reads in the 30${NB}days to${NB}21${NB}Oct`);
+    expect(keepTogether("different listings reached the top 10 in the 30 days")).toBe(`different listings reached the top${NB}10 in the 30${NB}days`);
+    expect(keepTogether("the track record is the last 30 days of reads")).toBe(`the track record is the last${NB}30${NB}days of reads`);
+    expect(keepTogether("different, in 30 days")).toBe(`different, in 30${NB}days`);
+    expect(keepTogether("that week's 7 days)")).toBe(`that week's 7${NB}days)`);
+    expect(keepTogether("1 day, 180 days")).toBe(`1${NB}day, 180${NB}days`);
+    // Not a count of days: "30-day", "market-days", "daylight".
+    expect(keepTogether("a 30-day change, 1,234 market-days, 5 daylight")).toBe("a 30-day change, 1,234 market-days, 5 daylight");
+    expect(keepTogether("1 read, 1,204 reads")).toBe(`1${NB}read, 1,204${NB}reads`);
+    // Not a count: "reader", "already".
+    expect(keepTogether("5 readers, already 3 ready")).toBe("5 readers, already 3 ready");
+  });
+
+  it("holds a rank '#n' to the word that names it", () => {
+    // At 1024 "#5" sat alone under "… top 10 on 20 of 21 reads · median".
+    expect(keepTogether("latest #14 · top 10 on 20 of 30 reads · median #4.5")).toBe(`latest${NB}#14${NB}· top${NB}10 on 20${NB}of${NB}30${NB}reads${NB}· median${NB}#4.5`);
+    expect(keepTogether("track record #6")).toBe(`track record${NB}#6`);
+    // Not a rank: "#" after a mark or a digit, or before a letter.
+    expect(keepTogether("· #6, 3 #4, the #top")).toBe("· #6, 3 #4, the #top");
   });
 
   it("holds '≥' and '≤' to their number", () => {
@@ -119,7 +161,7 @@ describe("keepTogether — one set of no-break rules for display text", () => {
     expect(held).toBeGreaterThan(10);
     const amazon = ABOUT_THE_DATA.find((s) => s.id === "amazon")!;
     expect(amazon.limits.map((l) => keepTogether(l))).toContain(
-      `Amazon sometimes answers the collector with its automated-access check, or with a short or empty page${NB}— most often in Japan, often in France and Germany, and in the UK too, read on 22 of the 30 days to${NB}21${NB}Oct${NB}2026 on Beauty (24 on Facial skin care); the gaps are under Cadence and lag.`,
+      `Amazon sometimes answers the collector with its automated-access check, or with a short or empty page${NB}— most often in Japan, often in France and Germany, and in the UK too, read on 22 of the 30${NB}days to${NB}21${NB}Oct${NB}2026 on Beauty (24 on Facial skin care); the gaps are under Cadence and lag.`,
     );
   });
 
@@ -168,7 +210,8 @@ describe("keepTogetherIn — the rules over a rendered tree", () => {
 
   it("leaves code and SVG alone, and is a wrapper as well as a call", () => {
     expect(html(keepTogetherIn(createElement("code", null, "8 Oct")))).toBe("<code>8 Oct</code>");
-    expect(html(createElement(KeepTogether, null, createElement("p", null, "top-10 days to 21 Oct")))).toBe(`<p>${U("top-10")} days to${NB}21${NB}Oct</p>`);
+    // "top-10 days" is one term: rule 9 holds its count to "days" after the unit's span.
+    expect(html(createElement(KeepTogether, null, createElement("p", null, "top-10 days to 21 Oct")))).toBe(`<p>${U("top-10")}${NB}days to${NB}21${NB}Oct</p>`);
   });
 
   it("sets a unit no space can hold in a no-wrap span, its characters as written", () => {
@@ -179,9 +222,9 @@ describe("keepTogetherIn — the rules over a rendered tree", () => {
     // An ISO date breaks at its hyphens in Chrome: "KIND through 2026-09-" / "29" in a narrow History cell at 320.
     expect(html(keepTogetherIn(createElement("p", null, "none on KRX KIND through 2026-09-29")))).toBe(`<p>none on KRX KIND through${NB}${U("2026-09-29")}</p>`);
     expect(html(keepTogetherIn(createElement("p", null, "HS 3304.99.9000, 2004–2011, 2022-2025")))).toBe("<p>HS 3304.99.9000, 2004–2011, 2022-2025</p>");
-    // Read as text, nothing is added: the hyphen a reader searches for is the one on the page.
+    // Read as text, nothing is added: the hyphen a reader searches for is the one on the page (a no-break space reads as one).
     const text = html(keepTogetherIn(createElement("p", null, "a K-brand, its top-10 days"))).replace(/<[^>]+>/g, "");
-    expect(text).toBe("a K-brand, its top-10 days");
+    expect(plain(text)).toBe("a K-brand, its top-10 days");
     // A plain string goes in, and comes out a string where it holds no unit.
     expect(keepTogetherIn("the turnover of 8 Oct.")).toBe(`the turnover of${NB}8${NB}Oct.`);
     expect(html(keepTogetherIn("K-brand slots"))).toBe(`${U("K-brand")} slots`);
@@ -214,6 +257,7 @@ import { ShelfGallery } from "@/components/kbeauty/ShelfGallery";
 import { RankArrows } from "@/components/kbeauty/RankArrows";
 import { ShelfConcentration } from "@/components/kbeauty/ShelfConcentration";
 import { TurnoverTerm } from "@/components/kbeauty/ReferenceLinks";
+import { OwnerTag } from "@/components/kbeauty/OwnerTag";
 import type { ShelfCapture, ShelfSlot } from "../shelf";
 import { L, ledgerOf } from "./shelfFixtures";
 
@@ -233,7 +277,7 @@ describe("the Amazon prose as rendered holds its breaks", () => {
     expect(html).toContain(`≥1 ${U("K-brands")}${NB}· ≥1 listings in 1 market`);
     expect(html).toContain(`${U("K-brand")} listings in the Amazon Best Sellers top${NB}100`);
     expect(html).toContain(`DE${NB}21${NB}Oct`);
-    expect(html).toContain(`(days present, ${U("top-10")} listing-days) is in Shelf${NB}· History.`);
+    expect(html).toContain(`(how often each listing held a slot over the last${NB}30${NB}days of reads, and how high) is in Shelf${NB}·${NB}Track record.`);
     expect(html).toContain(`Beauty${NB}· top${NB}100${NB}· <span class="whitespace-nowrap">DE${NB}21${NB}Oct</span>`);
     // Not the listing itself: an Amazon title is not the board's prose, and is printed as read.
     expect(html).toContain("Anua Heartleaf 77% Soothing Toner");
@@ -272,8 +316,11 @@ describe("the Amazon prose as rendered holds its breaks", () => {
 
   it("an owner's name and its ticker share one no-wrap span wherever the ticker is a component's own text or a button", () => {
     const src = (f: string) => fs.readFileSync(path.join(process.cwd(), "components/kbeauty", f), "utf8");
-    // The Shelf lede: "APR Corp" / "278470.KS · biggest single climb" at 390.
-    expect(src("ShelfPanel.tsx")).toMatch(/<span className="whitespace-nowrap">\s*<CompanyName id=\{res\.company\.id\}[^>]*>\s*\{res\.company\.nameEn\}\s*<\/CompanyName>\{" "\}\s*<ExposureTicker ticker=\{ticker\} via=\{via\} \/>\s*<\/span>/);
+    // The Shelf lede: "APR Corp" / "278470.KS · biggest single climb" at 390 — through OwnerTag, which Shelf · Track record's rows share.
+    expect(src("ShelfPanel.tsx")).toMatch(/\{" — "\}[\s\S]{0,200}<OwnerTag owner=\{\{ id: res\.company\.id, name: res\.company\.nameEn/);
+    // OwnerTag, as it renders: the name and the ticker (and a group's "via") inside one no-wrap span.
+    const tag = renderToStaticMarkup(createElement(OwnerTag, { owner: { id: "cj-olive-young", name: "CJ Olive Young", expression: "direct", ticker: "001040.KS", viaName: "CJ Corp" } }));
+    expect(tag).toMatch(/^<span class="whitespace-nowrap"><span class="text-text-dim">CJ Olive Young<\/span> <span class="whitespace-nowrap text-text-faint ">via CJ Corp<\/span> <span class="num whitespace-nowrap text-tradable ">001040\.KS<\/span><\/span>$/);
     // The profile's owner chain ("rolls into CJ Corp" / "001040.KS — 51.2% held" at 320) and the Companies-tab row's.
     expect(src("ReferenceDrawer.tsx")).toMatch(/<span className="whitespace-nowrap">\s*<CompanyName id=\{s\.company\.id\}[^>]*>\s*\{s\.company\.nameEn\}\s*<\/CompanyName>\s*\{s\.company\.ticker && \(\s*<>\s*\{" "\}\s*<TickerButton /);
     expect(src("UniverseRows.tsx")).toMatch(/<span className="whitespace-nowrap">\s*<CompanyName id=\{up\.id\}>\{up\.nameEn\}<\/CompanyName>\s*\{up\.ticker && \(\s*<>\s*\{" "\}\s*<TickerButton /);

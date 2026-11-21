@@ -1,5 +1,8 @@
 import { marketWideGroups, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN, validateCapture, type PairTurnover, type ShelfCapture } from "./shelf";
 import type { Expression } from "./types";
+import { DEPTH, rankPoints } from "./persistence";
+
+export { DEPTH };
 
 /**
  * Shelf history — longevity and trend, computed from every banked ladder.
@@ -62,7 +65,6 @@ import type { Expression } from "./types";
 export const DURABLE_RESIDENCY = 0.75;
 export const TRANSIENT_RESIDENCY = 0.25;
 export const TOP_BAND = 10;
-export const DEPTH = 100;
 /** A seven-observed-day window needs at least this many days present to state a median. */
 export const WINDOW_OK_DAYS = 4;
 /** Two windows are comparable only if their bare-slot means differ by less than this. */
@@ -403,15 +405,17 @@ export function calendarDates(first: string, last: string): string[] {
 
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
-const weightOf = (rank: number) => Math.max(0, DEPTH - rank + 1);
+/** Rank-weighted slot-days: a read's rank points (persistence.ts), never below zero. */
+const weightOf = (rank: number) => Math.max(0, rankPoints(rank));
 
 export function bandOf(rank: number): "1-30" | "31-50" | "51-80" | "81-100" {
   return rank <= 30 ? "1-30" : rank <= 50 ? "31-50" : rank <= 80 ? "51-80" : "81-100";
 }
 
 /** Dedupe a ladder to one rank per ASIN (Amazon repeats some products across
- *  its two pages); the best rank wins. */
-function dedupe(cap: ShelfCapture): Map<string, { rank: number; title?: string }> {
+ *  its two pages); the best rank wins. Exported for the Track record's fold
+ *  (trackRecord.ts), which counts a repeated ASIN once, at its best rank. */
+export function dedupe(cap: ShelfCapture): Map<string, { rank: number; title?: string }> {
   const m = new Map<string, { rank: number; title?: string }>();
   for (const s of cap.slots) {
     const cur = m.get(s.asin);

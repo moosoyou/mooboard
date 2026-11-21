@@ -26,6 +26,17 @@ import { Fragment, cloneElement, createElement, isValidElement, type Key, type R
  *     "#76." left the second figure alone on the owner card's last line.
  *  7. A bare "%" is held to the word before it, so it never begins a line ("…per
  *     press), % and price undisclosed").
+ *  8. A count of reads, ranks or days is one unit, its ratio whole: "24 of 30
+ *     reads", "95 of 100 ranks" (Shelf · Track record's row lines broke "on 24
+ *     of 30" / "reads", then "on 24" / "of 30 reads", at 320); the break falls
+ *     before the count ("on" / "24 of 30 reads").
+ *  9. A bare count is held to its unit, "reads" or "days": "15 reads", "30 reads
+ *     in the 30 days" (at 320 the Track record's tile and heading broke "in the
+ *     30" / "days"); and "last" to its count, as "top" is (rule 3): "within the
+ *     last 7 reads" is one unit (at 1024 the Track record's spiker rows left
+ *     "reads" alone on a line under "… within the last 7").
+ * 10. A rank "#n" is held to the word that names it: "median #5", "latest
+ *     #12", "track record #6" (at 1024 "#5" sat alone under "… · median").
  *
  * Every rule swaps one space for one no-break space (U+00A0) and never a word or
  * any other character: the wording stays exactly as written, and so does every
@@ -85,6 +96,16 @@ const RULES: readonly [RegExp, string][] = [
   [/(→) (?=\S)/g, NBSP],
   // 7. "press), % and".
   [/(\S) (?=%)/g, NBSP],
+  // 8. "24 of 30 reads", "95 of 100 ranks": "of" to its count, the count to its unit, then the count before "of" to the rest.
+  [/(\bof) (?=\d[\d,]* (?:reads?|ranks?|days?)\b)/g, NBSP],
+  [/(\bof\u00a0\d[\d,]*) (?=(?:reads?|ranks?|days?)\b)/g, NBSP],
+  [/(\b\d[\d,]*) (?=of\u00a0\d[\d,]*\u00a0(?:reads?|ranks?|days?)\b)/g, NBSP],
+  // 9. "last 7 reads", "15 reads", "in the 30 days": a bare count to "reads" or "days" (a ratio's count is rule 8's, already
+  //    held); "last" to its count.
+  [/(\b\d[\d,]*) (?=(?:reads?|days?)\b)/g, NBSP],
+  [/(\b[Ll]ast) (?=\d)/g, NBSP],
+  // 10. "median #5", "latest #12", "record #6": a rank to the word before it.
+  [/(\p{L}) (?=#\d)/gu, NBSP],
 ];
 
 function hold(s: string): string {
@@ -109,13 +130,15 @@ export function keepTogether(text: string, before = "", after = ""): string {
 
 /**
  * The units a break inside would split and no space can hold, as `keepTogether` leaves them (a date's spaces already
- * no-break): "K-brand(s)", "top-N", an ISO date ("2026-09-29", "2024-10"), a range of days or months, "22 Sep–7 Oct",
+ * no-break): "K-brand(s)", "top-N", "track-record", an ISO date ("2026-09-29", "2024-10"), a range of days or months, "22 Sep–7 Oct",
  * "8–14 Oct", "Jan–Jul 2025".
  */
 const UNIT = new RegExp(
   [
     "\\bK-brands?\\b",
     "\\b[Tt]op-\\d+\\b",
+    // Shelf · Track record's "track-record top 10", "track-record order": "track-" / "record" split at 390.
+    "\\b[Tt]rack-record\\b",
     "\\b\\d{4}-\\d{2}(?:-\\d{2})?\\b",
     `\\b\\d{1,2}(?:${NBSP}${MONTH})?–\\d{1,2}${NBSP}${MONTH}\\b(?:${NBSP}\\d{4}\\b)?`,
     `\\b${MONTH}–${MONTH}${NBSP}\\d{4}\\b`,
