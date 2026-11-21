@@ -55,7 +55,7 @@ export interface Region {
    * `named` is the first KST day the board showed it as a destination of its
    * own — the day the change went live, which can be later than the read:
    * before it the region was not on the board, and its countries were inside
-   * Rest of world (`regionsOn`). It MUST be the KST day the change deploys
+   * Rest of world. It MUST be the KST day the change deploys
    * (main deploys on push): set it when merging. firstReadNamed.test.ts holds
    * it to the KST day of the --no-ff merge that brings the region into main,
    * and, until that merge is on origin/main, to today.

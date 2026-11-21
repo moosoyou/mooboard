@@ -909,7 +909,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
     id: "results",
     name: "Company results, 3Q26",
-    feeds: "Companies — the 3Q26 actuals column (a block on each card below lg) and each driver card",
+    feeds: "Companies — the 3Q26 actuals column (a block on each card on phones) and each driver card",
     measures: RESULTS_TEXT.measures,
     cadence:
       "Curated, not fetched: read from the 3Q26 quarterly reports filed on DART on 13–16 November 2026 and checked figure by figure against each income statement on 21 November 2026; each company's block links its report, and every figure keeps the report's receipt number.",
@@ -920,7 +920,6 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     ],
     leavesOut: [
       `A figure that cannot be read from a filing is left out and named here; for 3Q26 every figure of all ${COMPANY_RESULTS_3Q26.length} names is read.`,
-      "No quarter a company has not yet filed: 4Q26 appears only once it is filed.",
     ],
   },
 ];

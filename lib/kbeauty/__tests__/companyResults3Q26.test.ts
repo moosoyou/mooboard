@@ -92,6 +92,8 @@ describe("the 3Q26 actuals", () => {
     expect(yoyOf(120, 100)).toEqual({ kind: "pct", value: expect.closeTo(0.2, 12) });
     expect(yoyOf(-1, 5)).toEqual({ kind: "turned_to_loss" });
     expect(yoyOf(5, -1)).toEqual({ kind: "turned_to_profit" });
+    // Breakeven after a loss is not a profit: no change is printed.
+    expect(yoyOf(0, -5)).toEqual({ kind: "none" });
     expect(yoyOf(-5, -1)).toEqual({ kind: "loss" });
     expect(yoyOf(-5, 0)).toEqual({ kind: "loss" });
     expect(yoyOf(5, 0)).toEqual({ kind: "none" });

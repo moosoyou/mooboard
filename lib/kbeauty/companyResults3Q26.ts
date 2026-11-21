@@ -200,7 +200,7 @@ export type YoY =
 
 export function yoyOf(current: number, prior: number): YoY {
   if (current > 0 && prior > 0) return { kind: "pct", value: current / prior - 1 };
-  if (current >= 0 && prior < 0) return { kind: "turned_to_profit" };
+  if (current > 0 && prior < 0) return { kind: "turned_to_profit" };
   if (current < 0 && prior >= 0) return prior > 0 ? { kind: "turned_to_loss" } : { kind: "loss" };
   if (current < 0 && prior < 0) return { kind: "loss" };
   return { kind: "none" };

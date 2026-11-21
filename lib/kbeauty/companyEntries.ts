@@ -43,7 +43,7 @@ export function marketLetters(entries: readonly EntryMark[] | null | undefined, 
   return readLetters(entries, regions, buckets, [...months, ...months.map((p) => addMonths(p, -12))]);
 }
 
-/** The letters a reading holds: its regions, its compared categories, its months and the same months a year earlier. Sorted, each once. */
+/** Test helper (no board caller since the not-yet-filed reading was removed). The letters a reading holds: its regions, its compared categories, its months and the same months a year earlier. Sorted, each once. */
 export function readingLetters(entries: readonly EntryMark[] | null | undefined, regions: readonly SeriesKey[], cats: CategoryBasis, months: readonly Period[]): string[] {
   return marketLetters(entries, regions, [...new Set(cats.groups.filter((g) => g.compared && g.buckets.length).flatMap((g) => g.buckets))], months);
 }

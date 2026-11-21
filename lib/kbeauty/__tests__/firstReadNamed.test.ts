@@ -7,8 +7,8 @@ import { REGIONS } from "../tradeRegions";
 
 /**
  * A destination named after the initial load carries `firstRead.named`, the
- * first KST day the board showed it (tradeRegions `regionsOn`). Every past
- * day is rebuilt on it (companies ?asOf=, served with a day-long cache): a
+ * first KST day the board showed it. It dates the region as the board
+ * showed it (the past-day rebuild that once read it is gone): a
  * `named` earlier than the day the change went live rebuilds days the board
  * never showed with the destination, and a later one rebuilds days it did
  * show without it. So `named` must be the KST day the change deploys — and
