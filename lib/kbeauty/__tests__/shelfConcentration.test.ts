@@ -56,8 +56,9 @@ describe("counts per read day", () => {
 });
 
 describe("listings whose parent is not established", () => {
-  // LAKA resolves to the map's "Parent not established" bucket, as on live data (id unresolved-indie, not the ledger's
-  // fallback "unresolved"): live, it was counted as an owner in Beauty US, Facial US and Facial DE.
+  // The fixture's LAKA resolves to the map's "Parent not established" bucket, as LAKA did on live data until 2026-11-21
+  // (id unresolved-indie, not the ledger's fallback "unresolved"): live, it was counted as an owner in Beauty US, Facial US
+  // and Facial DE.
   const withLaka = ledgerOf(FROM, TO, {
     US: (d) => {
       const x = base(d);

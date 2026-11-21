@@ -272,7 +272,7 @@ describe("honest unknowns", () => {
     // resolved — to Wonik 032940.KQ and to House of Hur Korea, a consolidated
     // Goodai subsidiary. A brand leaving this list is the map improving, so
     // the list is expected to shrink.
-    for (const b of ["B_LAB", "LAKA"]) {
+    for (const b of ["B_LAB", "비랩"]) {
       const r = resolveBrand(idx, b, TODAY)!;
       expect(r.expression, b).toBe("unresolved");
       expect(r.tickers, b).toEqual([]);
@@ -1247,11 +1247,27 @@ describe("the November review (2026-11-21)", () => {
     expect(co("neopharm").parent!.note).toContain("6,751,100 of 15,641,256");
   });
 
-  it("resolves MEDITHERAPY and Dr.Melaxin to the companies that sell them, and leaves LAKA unresolved", () => {
+  it("resolves MEDITHERAPY, Dr.Melaxin and LAKA to the companies that sell them, and leaves only B_LAB unresolved", () => {
     expect(resolveBrand(idx, "MEDITHERAPY", "2026-11-21")?.company.id).toBe("meditherapy");
     expect(resolveBrand(idx, "Dr.Melaxin", "2026-11-21")?.company.id).toBe("brand501");
     expect(resolveBrand(idx, "Dr.Melaxin", "2026-11-21")?.confidence).toBe("likely");
-    expect(resolveBrand(idx, "LAKA", "2026-11-21")?.company.id).toBe("unresolved-indie");
+    for (const b of ["LAKA", "라카"]) {
+      const r = resolveBrand(idx, b, "2026-11-21")!;
+      expect(r.company.id, b).toBe("laka-cosmetics");
+      expect(r.expression, b).toBe("none_private");
+      expect(r.tickers, b).toEqual([]);
+    }
+    expect(co("unresolved-indie").brands.map((b) => b.brand)).toEqual(["B_LAB"]);
+  });
+
+  it("states LAKA's holders only as filed and dated: the 2025-12-31 audit table, then Kolmar Korea's H1 2026 disposal", () => {
+    const n = co("laka-cosmetics").revenueNote!;
+    expect(n).toContain("Holders at 2025-12-31: 이지철 67.00%, 이동하 21.84%, 최봉조 6.16% and Kolmar Korea 5.00% (2,240 shares)");
+    expect(n).toContain("disposed of by 2026-06-30, to a buyer it does not name");
+    expect(n).toContain("BRN 763-87-00999");
+    // No filing names who bought Goodai's 93.62%, and no filing gives a month for it.
+    expect(n).not.toMatch(/Aug 2025|95%/);
+    expect(JSON.stringify(KBEAUTY_COMPANIES)).not.toContain("new owner not established");
   });
 
   it("says the Marubeni tender for iFamily SC failed, and keeps the press-only Craver purchase out", () => {

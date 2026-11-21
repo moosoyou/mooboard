@@ -57,14 +57,14 @@ const AFTER: Record<string, number> = {
   "goodai-global ES": 9, "goodai-global FR": 5, "goodai-global JP": 5,
   "goodai-global UK": 141, "hi-nature DE": 48, "hi-nature ES": 17,
   "hi-nature FR": 16, "hi-nature UK": 18, "ifamily-sc JP": 20,
-  "lg-hnh JP": 2, "living-earth US": 18, "loccitane DE": 25,
+  "laka-cosmetics JP": 10, "lg-hnh JP": 2, "living-earth US": 18, "loccitane DE": 25,
   "loccitane ES": 118, "loccitane FR": 228, "loccitane UK": 9,
   "manyo JP": 5, "meditherapy US": 89, "memebox US": 10, "pfd ES": 48,
   "rael DE": 44, "the-founders DE": 162, "the-founders ES": 69,
   "the-founders JP": 112, "the-founders UK": 27, "the-founders US": 255,
   "the-pure-lab DE": 44, "the-pure-lab ES": 90, "the-pure-lab FR": 81,
   "the-pure-lab UK": 18, "the-pure-lab US": 83,
-  "unresolved-indie JP": 10, "vt JP": 50,
+  "vt JP": 50,
 };
 
 /**
@@ -101,10 +101,11 @@ const HEAD_MINUS_AFTER: Record<string, number> = { "goodai-global DE": 4 };
  * companies that sell them, with their keys unchanged. Every slot-day moved
  * is one the unresolved bucket held — DE 37 (Dr.Melaxin) to Brand501, US 96
  * to Brand501 7 (Dr.Melaxin) and Meditherapy 89 — so the K-brand total and
- * every other owner stand. LAKA (JP 10) is still unresolved. hince's 100% era
+ * every other owner stand. LAKA followed the same day (JP 10, to Laka
+ * Cosmetics), which leaves the bucket holding no banked slot. hince's 100% era
  * from 2026-11-10 starts after the corpus window, so LG H&H JP stays 2.
  */
-const UNRESOLVED_BEFORE_2026_11_21: Record<string, number> = { "unresolved-indie DE": 37, "unresolved-indie US": 96 };
+const UNRESOLVED_BEFORE_2026_11_21: Record<string, number> = { "unresolved-indie DE": 37, "unresolved-indie JP": 10, "unresolved-indie US": 96 };
 
 describe(`banked attributions (corpus exported ${CORPUS_EXPORTED_ON})`, () => {
   it("credits each owner on each marketplace exactly the pinned slot-days", () => {
@@ -125,11 +126,13 @@ describe(`banked attributions (corpus exported ${CORPUS_EXPORTED_ON})`, () => {
     expect(total + Object.values(HEAD_MINUS_AFTER).reduce((a, b) => a + b, 0)).toBe(8067);
   });
 
-  it("moved only the unresolved bucket's MEDITHERAPY and Dr.Melaxin slots on 2026-11-21, to their sellers", () => {
-    const moved = AFTER["brand501 DE"] + AFTER["brand501 US"] + AFTER["meditherapy US"];
+  it("moved only the unresolved bucket's MEDITHERAPY, Dr.Melaxin and LAKA slots on 2026-11-21, to their sellers", () => {
+    const moved = AFTER["brand501 DE"] + AFTER["brand501 US"] + AFTER["meditherapy US"] + AFTER["laka-cosmetics JP"];
     expect(moved).toBe(Object.values(UNRESOLVED_BEFORE_2026_11_21).reduce((a, b) => a + b, 0));
     expect(AFTER["brand501 DE"]).toBe(UNRESOLVED_BEFORE_2026_11_21["unresolved-indie DE"]);
     expect(AFTER["brand501 US"] + AFTER["meditherapy US"]).toBe(UNRESOLVED_BEFORE_2026_11_21["unresolved-indie US"]);
+    expect(AFTER["laka-cosmetics JP"]).toBe(UNRESOLVED_BEFORE_2026_11_21["unresolved-indie JP"]);
+    expect(Object.keys(AFTER).filter((k) => k.startsWith("unresolved"))).toEqual([]);
   });
 
   it("holds no BIOHEAL BOH title: its listing was first titled after the export, so the 2026-10-21 key moves nothing here", () => {
