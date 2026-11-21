@@ -88,46 +88,21 @@ describe("company-history route", () => {
     expect(new Set(own).size).toBe(13);
     expect(own).toHaveLength(13);
     expect(own).toContain("WORLD");
-    // Every other named partner for the six months before the expected month — the board month needs them all — and,
-    // up to them, for the Aug 2026 entry's year (Sep 2025 on): Rest of world is World less every named partner.
+    // Every other named partner for the six months before the expected month — the board month needs them all.
     const rest = calls.filter((q) => q.since !== CUSTOMS_BANK_FROM);
-    expect(new Set(rest.map((q) => `${q.since}…${q.until ?? ""}`))).toEqual(new Set(["2026-02…", "2025-09…2026-01"]));
+    expect(new Set(rest.map((q) => `${q.since}…${q.until ?? ""}`))).toEqual(new Set(["2026-02…"]));
     const board = rest.filter((q) => q.since === "2026-02").flatMap((q) => q.partners);
     expect(board.filter((p) => own.includes(p))).toEqual([]);
     expect(new Set([...own, ...board]).size).toBe(1 + NAMED_PARTNERS.length);
-    expect(new Set(rest.filter((q) => q.since === "2025-09").flatMap((q) => q.partners))).toEqual(new Set(board));
-    // The synthetic bank carries no entry: nothing is listed, and the quarter so far carries no letter.
-    expect(body.entries).toEqual([]);
+    // No quarter the company has not filed: no entry list, no running point.
+    expect(body).not.toHaveProperty("entries");
+    for (const v of body.history.views) for (const l of v.lines) expect(l, `${v.basis} ${l.id}`).not.toHaveProperty("running");
     expect(yahoo.fetchDailyHistory).toHaveBeenCalledTimes(1);
     expect(yahoo.fetchDailyHistory.mock.calls[0].slice(0, 2)).toEqual(["KRW=X", FX_HISTORY_FROM]);
     const china = body.history.views[0].lines.find((l: { id: string }) => l.id === "china");
     expect(china.counts.quarter.k).toBe(11);
     expect(body.fx.withheld).toBe(0);
     expect(body.exports.latestBanked).toBe("2026-08");
-  });
-
-  it("carries the Aug 2026 entry while the stored month does, and letters the quarter so far on a line reading World — the figure unchanged", async () => {
-    const answer = async (extra: number, kg: number) => {
-      const cells = CELLS.map((c) => (c.partner === "WORLD" && c.period === "2026-08" && c.hs10 === "3304991000" ? { ...c, value: c.value + extra, qty: c.qty + kg, first: c.first + extra } : c));
-      store.readTradeCellsPooled.mockImplementation((q: { since: string; until?: string; partners?: string[] }) => readCells(q, cells));
-      return (await get("?company=cosmax")).json();
-    };
-    const carried = await answer(20_000_000, 50_000);
-    expect(carried.entries.map((e: { letter: string }) => e.letter)).toEqual(["c"]);
-    expect(carried.entries[0].text).toMatch(/^Aug 2026: .* to Canada, inside Rest of world\. Rest of world under /);
-    const revenue = carried.history.views[0].lines.find((l: { id: string }) => l.id === "revenue");
-    expect(revenue.running).toMatchObject({ quarter: "2026-Q3", monthsIn: ["2026-07", "2026-08"], letters: ["c"] });
-    const restated = await answer(1_000_000, 100_000);
-    expect(restated.entries).toEqual([]);
-    const bare = restated.history.views[0].lines.find((l: { id: string }) => l.id === "revenue");
-    expect(bare.running.letters).toEqual([]);
-    // LG H&H reads China, Taiwan and ASEAN only: no letter, though the entry is carried.
-    store.readTradeCellsPooled.mockImplementation((q: { since: string; until?: string; partners?: string[] }) =>
-      readCells(q, CELLS.map((c) => (c.partner === "WORLD" && c.period === "2026-08" && c.hs10 === "3304991000" ? { ...c, value: c.value + 20_000_000, qty: c.qty + 50_000 } : c))),
-    );
-    const lg = await (await get("?company=lg-hnh")).json();
-    expect(lg.entries.map((e: { letter: string }) => e.letter)).toEqual(["c"]);
-    for (const v of lg.history.views) for (const l of v.lines) if (l.running) expect(l.running.letters, `${v.basis} ${l.id}`).toEqual([]);
   });
 
   it("reads customs from CUSTOMS_BANK_FROM at the earliest, so a bank reaching back to 2002 changes no card", async () => {
@@ -168,12 +143,11 @@ describe("company-history route", () => {
     const asia = body.history.views.find((v: { basis: string }) => v.basis === "dart_consolidated").lines.find((l: { id: string }) => l.id === "asia");
     expect(asia.counts.quarter.k).toBe(22);
     // Cosmax reads World alone, so its comparisons are whole; but with a named partner never read there is no
-    // board month — no "exports through", no quarter so far — as on the Exports tab.
+    // board month — no "exports through" — as on the Exports tab.
     const cx = await (await get("?company=cosmax")).json();
     expect(cx.history.views[0].lines[0].counts.quarter.k).toBe(35);
     expect(cx.exports.latestBanked).toBeNull();
     expect(cx.history.views[0].header).toBe("filings through 2Q26 · since 4Q17");
-    expect(cx.history.views[0].lines[0].running).toBeNull();
   });
 
   it("keeps the declared history when the store cannot be read: partial, the failure named", async () => {

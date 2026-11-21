@@ -11,8 +11,7 @@ import type { PointFlag } from "./companyHistory/types";
 import { SMALL_LINE_KRW_MN_PER_MONTH } from "./companyRules";
 import { krwMn, regionsPhrase, usdMn } from "./companiesView";
 import { formatPct, formatPp } from "./tradeFormat";
-import { markText } from "./tradeNotes";
-import { monthLabel, monthsSoFarLabel, type Period } from "./tradePeriods";
+import { monthLabel } from "./tradePeriods";
 
 /**
  * What the Companies › 10-year view card says, cell by cell — pure and
@@ -254,12 +253,6 @@ export interface ChartModel {
   /** Where one run hands over to the next (LG H&H before and after IFRS 15): a divider, never a joined line. */
   dividers: { index: number; label: string }[];
   y: { lo: number; hi: number; ticks: number[] };
-  /**
-   * The market's quarter so far, for the months published (single-quarter mode): a hollow dashed point at the right
-   * edge. `letters`: the lettered entries inside Rest of world its months hold (HistoryRunning `letters`), carried by
-   * its readout and its legend line, the words listed once under the chart.
-   */
-  running: { index: number; label: string; months: number; of: number; to: Period; growth: number; letters: string[] } | null;
   diff: { cap: number };
   /** A line the company stopped disclosing (Cosmax's direct exports from 3Q25): where it ends, and from when. */
   end: { index: number; label: string } | null;
@@ -271,8 +264,7 @@ export interface ChartModel {
  * The quarters on the x-axis, shared by every drawn line of a view so the
  * frame does not move when the reader switches lines: from the start of the
  * comparable span (the "since" the line's own summary counts from) to the
- * newest quarter filed — or, in single-quarter mode, the quarter the export
- * months have reached. A quarter before the first comparison is a gap like
+ * newest quarter filed. A quarter before the first comparison is a gap like
  * any other, so the whole span shows and the card has one "since". Empty when
  * no drawn line has a compared point: then there is no chart (and no basis
  * toggle for it).
@@ -285,7 +277,6 @@ export function chartDomain(view: HistoryViewFold, m: HistoryMeasure): string[] 
   for (const l of lines) {
     const p = latestPoint(l, m);
     if (p && Q_RE.test(p.q)) to = Math.max(to, qIndex(p.q));
-    if (m === "quarter" && l.running) to = Math.max(to, qIndex(l.running.quarter));
   }
   const from = Math.min(...since.map(qIndex));
   if (!Number.isFinite(to) || to < from) return [];
@@ -365,18 +356,7 @@ export function chartModel(line: HistoryLineFold, m: HistoryMeasure, domain: str
     prev = { i, series: s.point.series };
   });
 
-  let running: ChartModel["running"] = null;
-  if (m === "quarter" && line.running) {
-    const index = domain.indexOf(line.running.quarter);
-    if (index >= 0) {
-      const r = line.running;
-      // A payload cached before `letters` existed carries none: nothing is lettered.
-      running = { index, label: r.label, months: r.months, of: r.of, to: r.monthsIn[r.monthsIn.length - 1], growth: r.market.growth, letters: r.letters ?? [] };
-    }
-  }
-
   const vals = slots.flatMap((s) => [s.company, s.market]).filter((v): v is number => v != null);
-  if (running) vals.push(running.growth);
   const clip = (v: number) => Math.max(-Y_CLIP, Math.min(Y_CLIP, v));
   const y = signedTicks(vals.length ? clip(Math.min(...vals)) : -0.1, vals.length ? clip(Math.max(...vals)) : 0.1);
 
@@ -406,7 +386,7 @@ export function chartModel(line: HistoryLineFold, m: HistoryMeasure, domain: str
     const i = domain.indexOf(last.q);
     if (i >= 0 && after.length && after.every((p) => p.krwMn == null)) end = { index: i, label: `ends ${qLabel(last.q)} (no longer disclosed)` };
   }
-  return { slots, dividers, y, running, diff: { cap }, end, share };
+  return { slots, dividers, y, diff: { cap }, end, share };
 }
 
 function niceCeil(x: number): number {
@@ -668,15 +648,6 @@ export function readout(
   return { head, parts };
 }
 
-/**
- * The running quarter's readout: "Jul–Aug 2026 (2 of 3 months of 3Q26): exports +x%[c] against Jul–Aug 2025; the
- * company has not filed the quarter" — the figure carries the letters of the entries its months hold (markText).
- */
-export function runningText(r: NonNullable<ChartModel["running"]>): { text: string } {
-  const so = monthsSoFarLabel(r.to, r.label);
-  return { text: `${so.range} (${so.count}): exports ${pct(r.growth)}${markText(r.letters)} against ${so.priorRange}; the company has not filed the quarter` };
-}
-
 /** A chart's accessible name, with the latest compared numbers in it. */
 export function chartLabel(companyName: string, line: HistoryLineFold, m: HistoryMeasure, f: Pick<CompanyHistoryFold, "events" | "windows">): string {
   const s = statBoxes(f, line, m);
@@ -702,7 +673,6 @@ export function viewSentences(f: CompanyHistoryFold): string[] {
             const r = readout(f, l, slot, m);
             out.push(r.head, ...r.parts.map((x) => x.text));
           }
-          if (model.running) out.push(runningText(model.running).text);
           for (const d of model.dividers) out.push(d.label);
         }
       }

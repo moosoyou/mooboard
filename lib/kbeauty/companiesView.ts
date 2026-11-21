@@ -1,8 +1,8 @@
 import type { CompanyDriver, CompanyKind, CustomerConcentration, CustomerFigure, CustomerMeasure, RevenueLine } from "./companyDrivers";
-import type { CompanyEntry, CompanyFold, LineFold, MarketRead, NowcastFold, StockExcess } from "./companyFold";
+import type { CompanyEntry, CompanyFold, LineFold, MarketRead, StockExcess } from "./companyFold";
 import { SPIKE_GUARD, type FxAverage } from "./fx";
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
-import { monthsSoFarLabel, quarterShort } from "./tradePeriods";
+import { quarterShort } from "./tradePeriods";
 import { WORLD } from "./tradeRegions";
 
 /**
@@ -263,42 +263,9 @@ export interface CompanyGrowthCell {
   total: number | null;
 }
 
-/**
- * The quarter not yet filed: a complete market reading for the months
- * published, or null (a blank cell).
- */
-export interface NowcastCell {
-  /** "3Q26 · Jul–Aug 2026 (2 of 3 months)"; "3Q26 · Jul–Sep 2026 (all 3 months)" once September is read. */
-  period: string;
-  /** Its two unbreakable parts, for a narrow cell: "3Q26 · Jul–Aug 2026" and "2 of 3 months". */
-  head: string;
-  count: string;
-  value: number;
-  /** "weights 2Q25"; for ONE line, which has no mix, its comparator (`oneLineMarket`): "World cosmetics exports". */
-  weights: string;
-  /** What the figure is: "its markets", or for one line its comparator — "World cosmetics exports +38.9%". */
-  market: string;
-  /** One line: `weights` already names the comparator, so a line leading with `market` does not repeat it. */
-  oneLine: boolean;
-  /** The quarter reads other lines than the filed comparison (the register on each window): the cell carries an ⓘ, and its tooltip names the lines. */
-  linesDiffer: boolean;
-  /**
-   * Those lines, in words, where they differ — "China and Other Asia lines" — for
-   * the card below lg, where a touch reader cannot open a tooltip; null otherwise.
-   */
-  covers: string | null;
-  /** The card's lead below lg: "3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months)". */
-  lead: string;
-  /** That line whole: "3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets +54.0% · weights 2Q25" (then " · China and Other Asia lines" where they differ); for one line "…: World cosmetics exports +38.9%". */
-  line: string;
-  /** Tooltip: the lines covered, their weights and each one's market, then the fold's note. */
-  title: string;
-}
-
 export interface RowModel {
   companyGrowth: CompanyGrowthCell;
   mix: MixCell;
-  nowcast: NowcastCell | null;
   cautions: RowCaution[];
 }
 
@@ -369,46 +336,6 @@ export function mixCell(e: CompanyEntry): MixCell {
 }
 
 /**
- * The quarter not yet filed, for the months published — a market reading
- * weighed like the filed comparison beside it, NOT a revenue estimate (the
- * tooltip says so in the fold's own words). Only a complete reading (`ok`) is
- * shown; any other state is a blank cell, and the Reference says why.
- */
-export function nowcastCell(n: NowcastFold | null): NowcastCell | null {
-  if (!n || n.state !== "ok" || n.marketGrowth == null || !n.monthsIn.length) return null;
-  const so = monthsSoFarLabel(n.monthsIn[n.monthsIn.length - 1], n.label);
-  const head = `${n.label} · ${so.range}`;
-  const period = `${head} (${so.of})`;
-  const oneMarket = oneLineMarket(n.lines);
-  const weights = oneMarket ?? `weights ${n.base}`;
-  const market = oneMarket ?? "its markets";
-  // A weight is a share of THESE lines' base revenue, never of total revenue: "China 68% of H1 2025" sat on the
-  // card beside the line table's "China 10%" (of total revenue) for the same line. One line needs no weight.
-  const one = oneMarket != null;
-  const covered = n.lines.map((l) => `${shortLineLabel(l.label)}${one ? "" : ` ${Math.round(l.weight * 100)}%`} (${formatPct(l.market.growth)})`).join(" · ");
-  const coveredHead = one ? "Line covered" : `Lines covered, each weighted by its share of these lines' ${n.base} revenue`;
-  const differ = n.linesDiffer
-    ? " These are not the filed comparison's lines: a declared acquisition, disposal or exit touches one comparison's window and not the other (the 10-year register)."
-    : "";
-  const lead = `${n.label} not yet filed · ${so.range} (${so.of})`;
-  const covers = n.linesDiffer ? `${andList(n.lines.map((l) => shortLineLabel(l.label)))} line${n.lines.length === 1 ? "" : "s"}` : null;
-  return {
-    period,
-    head,
-    count: so.of,
-    value: n.marketGrowth,
-    weights,
-    market,
-    oneLine: one,
-    linesDiffer: n.linesDiffer,
-    covers,
-    lead,
-    line: `${lead}: ${market} ${formatPct(n.marketGrowth)}${one ? "" : ` · ${weights}`}${covers ? ` · ${covers}` : ""}`,
-    title: `${coveredHead}: ${covered}.${differ}\n${n.note}`,
-  };
-}
-
-/**
  * Row-level cautions: only the must-not-miss caution about a complete
  * comparison — every compared line on a composite comparator. Provenance
  * (derived shares) is neutral and lives on the card; a figure that is not
@@ -435,20 +362,8 @@ export function tabHasCaution(companies: CompanyEntry[]): boolean {
   return companies.some((e) => rowCautions(e).length > 0 || e.fold.lines.some((l) => l.mapping === "composite") || !!e.stock.spark?.startNote?.caution);
 }
 
-/**
- * The quarter not yet filed as a company's row and card show it: only beside
- * a filed comparison that compares a line. LG H&H's compares none while LG
- * Pra.L sits in its window, and its quarter — read on two other lines, a small
- * share of revenue — stood beside that blank comparison under a header naming
- * the filed comparison's weighting: a weak comparison, left out rather than
- * caveated (the Reference says so). iFamily SC has none for want of a split.
- */
-export function nowcastCellOf(e: CompanyEntry): NowcastCell | null {
-  return (e.fold.mix?.comparedLines ?? 0) > 0 ? nowcastCell(e.nowcast) : null;
-}
-
 export function rowModel(e: CompanyEntry): RowModel {
-  return { companyGrowth: companyGrowthCell(e), mix: mixCell(e), nowcast: nowcastCellOf(e), cautions: rowCautions(e) };
+  return { companyGrowth: companyGrowthCell(e), mix: mixCell(e), cautions: rowCautions(e) };
 }
 
 /** The excess for one period id, or null. */

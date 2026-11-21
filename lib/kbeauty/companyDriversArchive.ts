@@ -4,19 +4,10 @@ import { COMPANY_DRIVERS, type CompanyDriver } from "./companyDrivers";
  * Every company record that has LEFT the board, kept exactly as it stood —
  * never overwritten, never edited. Client-safe data, no I/O.
  *
- * WHY. The Companies tab's quarter not yet filed weighs each line by the
- * filed comparison's base period, and those weights come from the record
- * (companyDrivers.ts), not from the customs bank. The bank is append-only and
- * vintaged, so the MARKET side of a past day's reading is rebuilt exactly from
- * it (companyFold.nowcastAsOf); the lines and weights only if the record that
- * was on the board that day still exists — this file — and the register as it
- * stood that day (each event added later carries `declared`;
- * companyFold.registerAsOf). Together with each record's `firstDisclosure`,
- * that is what a quarter-by-quarter record will be built from: the reading on
- * the customs data published before the company's first disclosure, beside
- * the figure it then filed. A day before QUARTER_METHOD_FROM is rebuilt under
- * the current method, not the one then on the board. Nothing here is on
- * screen.
+ * WHY. A record is what the board showed while it was on the board: each
+ * one is kept, with its `firstDisclosure`, so what the Companies tab compared
+ * on any past day can be read back (`recordOnBoard`). The board reads no
+ * quarter a company has not filed. Nothing here is on screen.
  *
  * THE PROCEDURE, at every re-transcription (a company files a new period):
  *  1. Copy the record as it is on the board — unchanged, its own

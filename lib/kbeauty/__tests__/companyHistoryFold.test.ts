@@ -265,7 +265,6 @@ describe("pinned like-for-like counts on the bank from 2016-09", () => {
       expect(p.krwMn, q).toBeNull();
       expect(["no_prior", "not_disclosed"], q).toContain(p.state);
     }
-    expect(ex.running).toBeNull(); // the line ended at 2Q25
   });
 
   it("Kolmar Korea: parent 28/32 (toothpaste boundary 4Q19–3Q20); sales abroad 26/32", () => {
@@ -462,18 +461,10 @@ describe("the arithmetic", () => {
     expect(line(LG, "dart_consolidated", "china").text.trailingReadsAs).toMatch(/^The latest four quarters compared run to 1Q25: /);
   });
 
-  it("shows the quarter so far in single-quarter mode only, labelled n of 3", () => {
+  it("shows no quarter the company has not filed: no running point, the axis ends at the last filed quarter", () => {
     const l = line(LG, "dart_consolidated", "china");
-    expect(l.running).toMatchObject({ quarter: "2026-Q3", label: "3Q26", months: 2, of: 3, monthsIn: ["2026-07", "2026-08"] });
-    expect(l.running!.market.growth).not.toBeNull();
+    expect(Object.keys(l)).not.toContain("running");
     expect(Object.keys(l)).not.toContain("trailingRunning");
-    // The running quarter is the market's months read in full — a fact; it carries no company clause.
-    expect(Object.keys(line(AP, "dart_consolidated", "other").running!)).not.toContain("companyWithheld");
-    // It runs through the board month: China unread for Aug 2026 ends the board at Jul 2026.
-    const short = marketContext(CELLS.filter((c) => !(c.partner === "CN" && c.period === "2026-08")));
-    expect(short!.boardMonth).toBe("2026-07");
-    const f = foldCompanyHistory({ record: historyRecord("lg-hnh")!, market: short, fx: flatFx(historyRecord("lg-hnh")!) });
-    expect(line(f, "dart_consolidated", "china").running).toMatchObject({ quarter: "2026-Q3", months: 1, monthsIn: ["2026-07"] });
   });
 
   it("prints a composite comparator's own mix at the first and last full 12-month windows", () => {

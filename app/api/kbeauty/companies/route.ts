@@ -1,33 +1,20 @@
-import { NextRequest, NextResponse } from "next/server";
-import { COMPANIES_ASOF_PAST_CACHE_CONTROL, TRADE_EMPTY_CACHE_CONTROL, companiesCacheControl } from "@/lib/kbeauty/cachePolicy";
+import { NextResponse } from "next/server";
+import { companiesCacheControl } from "@/lib/kbeauty/cachePolicy";
 import { COMPANY_DRIVERS } from "@/lib/kbeauty/companyDrivers";
-import { recordOnBoard } from "@/lib/kbeauty/companyDriversArchive";
-import { QUARTER_METHOD_FROM } from "@/lib/kbeauty/companyRules";
 import { COMPANY_HISTORIES } from "@/lib/kbeauty/companyHistory";
-import {
-  buildCompaniesPayload,
-  marketContext,
-  nowcastAsOf,
-  quarterAfter,
-  quarterWindow,
-  trackRecordMonths,
-  spanKey,
-  type CompaniesParts,
-  type CompaniesPayload,
-  type NowcastFold,
-} from "@/lib/kbeauty/companyFold";
+import { buildCompaniesPayload, marketContext, spanKey, type CompaniesParts, type CompaniesPayload } from "@/lib/kbeauty/companyFold";
+import { RESULTS_3Q26 } from "@/lib/kbeauty/companyResults3Q26";
 import { resolvedMembers } from "@/lib/kbeauty/equityBasket";
 import { computeEquityIndex, krxClosedThrough, type BenchmarkIn, type EquityIndexResult, type MemberIn } from "@/lib/kbeauty/equityIndex";
 import { syntheticRuns, syntheticTradeCells, tradeFixtureEnabled } from "@/lib/kbeauty/fixtures/tradeSynthetic";
 import { FX_SYMBOL, fxPeriodAverage, type FxAverage } from "@/lib/kbeauty/fx";
 import { publishedKrxHolidays } from "@/lib/kbeauty/krxHolidays";
 import { SAMPLE_BANNER, tradeStatus } from "@/lib/kbeauty/trade";
-import { ALL_TRADE_CODES } from "@/lib/kbeauty/tradeCodes";
 import { entryReadSpan } from "@/lib/kbeauty/tradeNotes";
-import { addMonths, expectedLatest, kstDate, monthsBetween } from "@/lib/kbeauty/tradePeriods";
+import { addMonths, expectedLatest, monthsBetween } from "@/lib/kbeauty/tradePeriods";
 import { NAMED_PARTNERS, WORLD } from "@/lib/kbeauty/tradeRegions";
 import { serviceKey } from "@/lib/kbeauty/tradeSource";
-import { readTradeCellsPooled, readTradeRuns, readTradeVintages } from "@/lib/kbeauty/tradeStore.supabase";
+import { readTradeCellsPooled, readTradeRuns } from "@/lib/kbeauty/tradeStore.supabase";
 import type { TradeCell, TradeRunRow } from "@/lib/kbeauty/tradeTypes";
 import { fetchDailyHistory, type DailyHistory } from "@/lib/kbeauty/yahooDaily";
 
@@ -96,8 +83,8 @@ type Read = { symbol: string; ok: true; history: DailyHistory } | { symbol: stri
 /**
  * Per-company driver data for the Companies view: each company's declared
  * revenue by region (lib/kbeauty/companyDrivers.ts) against Korea Customs
- * exports to those regions in its categories, the quarter not yet filed, and
- * its share price against its own exchange's index. The arithmetic is the
+ * exports to those regions in its categories over its latest filed period,
+ * and its share price against its own exchange's index. The arithmetic is the
  * pure fold in lib/kbeauty/companyFold.ts; this route only reads.
  *
  * States:
@@ -108,34 +95,18 @@ type Read = { symbol: string; ok: true; history: DailyHistory } | { symbol: stri
  *    The declared records are always there, so a failed feed is a named gap,
  *    never an empty board.
  *  · 500, uncached — the fold itself threw.
- *
- * `?asOf=YYYY-MM-DD[&quarter=YYYY-Qn]` is the track-record mode: the quarter
- * not yet filed at the end of that KST day — the market side rebuilt exactly
- * from the banked vintages, the lines and weights from the record that was on
- * the board that day (companyDriversArchive.recordOnBoard) and the register as
- * it stood then (companyFold.registerAsOf) — no prices, no FX. Always under the
- * current method: for a day before QUARTER_METHOD_FROM the answer says, in
- * `method.note`, that the board then weighed by the latest disclosed mix. A
- * past day is immutable and cached for a day.
  */
-export async function GET(req: NextRequest) {
+export async function GET() {
   const now = new Date();
-  const quarter = req.nextUrl.searchParams.get("quarter") ?? undefined;
-  if (quarter !== undefined && !/^\d{4}-Q[1-4]$/.test(quarter)) {
-    return NextResponse.json({ error: "quarter must look like 2026-Q3" }, { status: 400 });
-  }
-  const asOf = req.nextUrl.searchParams.get("asOf");
-  if (asOf !== null) return trackRecord(asOf, quarter, now);
-
   try {
-    const payload = await livePayload(now, quarter);
+    const payload = await livePayload(now);
     return NextResponse.json(payload, { headers: { "Cache-Control": companiesCacheControl(now.getTime(), payload.cacheKind) } });
   } catch (e) {
     return NextResponse.json({ error: `companies failed: ${e instanceof Error ? e.message : String(e)}` }, { status: 500 });
   }
 }
 
-async function livePayload(now: Date, quarter: string | undefined): Promise<CompaniesPayload> {
+async function livePayload(now: Date): Promise<CompaniesPayload> {
   const drivers = COMPANY_DRIVERS;
   const keyConfigured = serviceKey() != null;
   const nowMs = now.getTime();
@@ -143,17 +114,17 @@ async function livePayload(now: Date, quarter: string | undefined): Promise<Comp
 
   // ── what to read ──
   const expected = expectedLatest(now);
-  // Every company's prior window, and a year behind the running quarter for
-  // the quarter not yet filed.
-  const since = [...drivers.map((d) => d.prior.from), ...drivers.map((d) => quarterWindow(quarterAfter(d.current.to)).from), addMonths(expected, -14)].sort()[0];
+  // Every company's prior window, and the last 14 months for the board month.
+  const since = [...drivers.map((d) => d.prior.from), addMonths(expected, -14)].sort()[0];
   // A declared entry's year (its month and the ENTRY_PRIOR_MONTHS before), for World and every named partner,
-  // where `since` no longer reaches it: the quarter not yet filed can still compare against the entry's quarter.
+  // where `since` does not reach it: the entry is found on both together, so a filed comparison holding it is lettered.
   const entrySpan = entryReadSpan(since, expected);
   const entryPartners = [WORLD, ...NAMED_PARTNERS];
   const closedThrough = krxClosedThrough(nowMs);
   const priceBase = monthsBefore(closedThrough, PRICE_MONTHS);
   const priceFrom = daysBefore(priceBase, PRICE_LEAD_DAYS);
-  const spans = [...new Map(drivers.flatMap((d) => [d.current, d.prior]).map((s) => [spanKey(s), s])).values()];
+  // The records' periods, and the 3Q26 actuals' two quarters (their USD is at each quarter's own average).
+  const spans = [...new Map([...drivers.flatMap((d) => [d.current, d.prior]), RESULTS_3Q26.current, RESULTS_3Q26.prior].map((s) => [spanKey(s), s])).values()];
   const fxNeeded = spans.some((s) => !FX_MEMO.has(spanKey(s)));
   const fxFrom = daysBefore(`${spans.map((s) => s.from).sort()[0]}-01`, 7);
 
@@ -281,43 +252,11 @@ async function livePayload(now: Date, quarter: string | undefined): Promise<Comp
   }
 
   const entryCells = "error" in trade ? undefined : trade.entryCells;
-  return buildCompaniesPayload({ now, drivers, exports: ex, entryCells, fx, prices: { result, error: priceError, failed }, quarter, registers: REGISTERS });
-}
-
-async function trackRecord(date: string, quarter: string | undefined, now: Date): Promise<NextResponse> {
-  const today = kstDate(now).iso;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
-    return NextResponse.json({ error: "asOf must be a date, YYYY-MM-DD (KST)" }, { status: 400 });
+  const payload = buildCompaniesPayload({ now, drivers, exports: ex, entryCells, fx, prices: { result, error: priceError, failed }, registers: REGISTERS });
+  // The actuals' quarters when no record is on them: an average read is carried; one not read leaves USD out of the block (KRW stays).
+  for (const s of [RESULTS_3Q26.current, RESULTS_3Q26.prior]) {
+    const f = fx.get(spanKey(s));
+    if (f && !payload.fx.some((x) => x.from === f.from && x.to === f.to)) payload.fx.push(f);
   }
-  if (date > today) return NextResponse.json({ error: `asOf ${date} is after today (${today} KST)` }, { status: 400 });
-  // The records on the board that day: their weights, and which quarter each had not yet filed.
-  const records = COMPANY_DRIVERS.map((d) => recordOnBoard(d.companyId, date) ?? d);
-  let vintages;
-  try {
-    // Every line, the device line included: the board month as of `date` is
-    // decided on World and every named partner × every line (trade.ts
-    // `boardMonth`), exactly as the board decided it that day. A cosmetics-only
-    // read has no device cells, so no month would ever be complete.
-    vintages = await readTradeVintages({ periods: trackRecordMonths(date, quarter, [...new Set(records.map((r) => quarterAfter(r.current.to)))]), codes: ALL_TRADE_CODES });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    const status = NOT_PROVISIONED.test(message) ? 503 : 500;
-    return NextResponse.json({ error: `trade vintages could not be read: ${message}` }, { status });
-  }
-  const companies: { companyId: string; name: string; nowcast: (NowcastFold & { asOf: string }) | null }[] = records.map((r) => ({
-    companyId: r.companyId,
-    name: r.name,
-    nowcast: nowcastAsOf(r, vintages, date, { quarter, events: REGISTERS.get(r.companyId) }),
-  }));
-  const method = {
-    from: QUARTER_METHOD_FROM,
-    note:
-      date < QUARTER_METHOD_FROM
-        ? `Rebuilt under the method in force from ${QUARTER_METHOD_FROM} (each line weighed by the filed comparison's base period); on ${date} the board weighed by the latest disclosed mix, so these are not the figures it showed that day.`
-        : null,
-  };
-  return NextResponse.json(
-    { asOf: date, quarter: quarter ?? null, generatedAt: now.toISOString(), vintagesRead: vintages.length, method, companies },
-    { headers: { "Cache-Control": date < today ? COMPANIES_ASOF_PAST_CACHE_CONTROL : TRADE_EMPTY_CACHE_CONTROL } },
-  );
+  return payload;
 }

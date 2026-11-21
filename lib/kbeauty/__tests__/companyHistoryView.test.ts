@@ -34,7 +34,6 @@ import {
   lineEvents,
   qLabel,
   readout,
-  runningText,
   signedTicks,
   sharePct,
   shareText,
@@ -139,7 +138,7 @@ describe("the legend's dashed line", () => {
 });
 
 describe("the x-axis", () => {
-  it("starts at the comparable span the summaries count from, and ends at the quarter the exports have reached", () => {
+  it("starts at the comparable span the summaries count from, and ends at the last quarter filed", () => {
     for (const [f, basis] of [[AP, "parent_separate"], [AP, "dart_consolidated"], [LG, "dart_consolidated"], [CX, "parent_separate"]] as const) {
       const v = view(f, basis);
       const d = chartDomain(v, "quarter");
@@ -150,8 +149,10 @@ describe("the x-axis", () => {
       expect(d[0], `${f.companyId} ${basis}`).toBe(first);
       // The card's one "since": the header names the quarter the axis starts at.
       expect(v.header, `${f.companyId} ${basis}`).toMatch(new RegExp(` · since ${qLabel(first)}$`));
-      // Exports through Aug 2026: 3Q26 is the running quarter, one slot past the last filing.
-      expect(d[d.length - 1], `${f.companyId} ${basis}`).toBe("2026-Q3");
+      // The axis ends at the last quarter filed: no slot for a quarter the company has not filed.
+      const filed = drawnLines(v).map((l) => latestPoint(l, "quarter")?.q ?? "").sort().at(-1);
+      expect(d[d.length - 1], `${f.companyId} ${basis}`).toBe(filed);
+      expect(d[d.length - 1] <= "2026-Q3", `${f.companyId} ${basis}`).toBe(true);
     }
     // LG H&H's first comparison is 1Q22, but its span runs from 4Q17: the years before show as gaps, as
     // interior gaps do, and the header and every line's summary share "since 4Q17".
@@ -160,7 +161,7 @@ describe("the x-axis", () => {
     expect(lg.header).toBe("filings through 2Q26 · exports through Aug 2026 · since 4Q17");
     for (const l of drawnLines(lg)) if (l.counts.quarter.firstCompared) expect(l.text.summary, l.id).toMatch(/ since 4Q17[ .]/);
     expect(chartDomain(view(KM, "parent_separate"), "quarter")[0]).toBe("2018-Q3");
-    // The trailing measure ends at the last filed quarter (no running point there).
+    // The trailing measure ends at the last filed quarter too.
     const t = chartDomain(view(AP, "parent_separate"), "trailing");
     expect(t[t.length - 1]).toBe("2026-Q2");
   });
@@ -223,7 +224,6 @@ describe("the chart never draws a quarter that is not like-for-like", () => {
             expect(model.y.ticks).toContain(0);
             // A withheld quarter's as-filed rate, however large, never widens the axis.
             const lfl = model.slots.flatMap((s) => [s.company, s.market]).filter((x): x is number => x != null);
-            if (model.running?.growth != null) lfl.push(model.running.growth);
             const span = (xs: number[]) => [Math.max(-Y_CLIP, Math.min(0, ...xs)), Math.min(Y_CLIP, Math.max(0, ...xs))];
             const [lo, hi] = span(lfl);
             expect(model.y.lo).toBeLessThanOrEqual(lo + 1e-9);
@@ -260,17 +260,8 @@ describe("what the chart marks", () => {
     const d = chartDomain(view(CX, "parent_separate"), "quarter");
     const model = chartModel(l, "quarter", d);
     expect(model.end).toEqual({ index: d.indexOf("2025-Q2"), label: "ends 2Q25 (no longer disclosed)" });
-    expect(model.running).toBeNull();
+    expect(Object.keys(model)).not.toContain("running");
     expect(chartModel(line(CX, "parent_separate", "revenue"), "quarter", d).end).toBeNull();
-  });
-
-  it("shows the market's quarter so far in single-quarter mode only, labelled n of 3", () => {
-    const l = line(AP, "parent_separate", "asia");
-    const q = chartModel(l, "quarter", chartDomain(view(AP, "parent_separate"), "quarter"));
-    expect(q.running).toMatchObject({ label: "3Q26", months: 2, of: 3 });
-    expect(q.running!.growth).not.toBeNull();
-    expect(runningText(q.running!).text).toMatch(/^Jul–Aug 2026 \(2 of 3 months of 3Q26\): exports [+−]\d+\.\d% against Jul–Aug 2025; the company has not filed the quarter$/);
-    expect(chartModel(l, "trailing", chartDomain(view(AP, "parent_separate"), "trailing")).running).toBeNull();
   });
 
   it("gives each event on a drawn line a letter of its own — one letter, one event, on a chart and in Reference", () => {

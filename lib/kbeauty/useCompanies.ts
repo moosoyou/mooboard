@@ -7,8 +7,8 @@ export type { CompaniesPayload };
 
 /**
  * Per-company driver data for the Companies tab (see /api/kbeauty/companies):
- * declared revenue by region, export growth at each company's mix, the
- * quarter-so-far nowcast and each stock against its own index.
+ * declared revenue by region, export growth at each company's mix, and each
+ * stock against its own index.
  *
  * Client staleness follows the route's own cache kind, so a reader is never
  * held on an answer longer than the edge would hold it: a complete answer

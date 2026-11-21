@@ -18,9 +18,7 @@ import {
   mixBar,
   mixCell,
   mixLegend,
-  nowcastCell,
   odmNote,
-  pct,
   ppNum,
   quarterName,
   readsAs,
@@ -244,7 +242,6 @@ describe("the row", () => {
     const e = by(FULL, "ifamily-sc");
     expect(mixCell(e).state).toBe("none");
     expect(rowModel(e).companyGrowth).toMatchObject({ period: "H1 2026 vs H1 2025", scope: "", usd: null, krw: null, total: e.fold.total.usd.growth });
-    expect(nowcastCell(e.nowcast)).toBeNull();
     expect(rowCautions(e)).toEqual([]);
   });
 
@@ -260,48 +257,16 @@ describe("the row", () => {
   });
 });
 
-describe("the quarter-not-yet-filed cell", () => {
-  it("names the quarter and the months published first — '3Q26 · Jul–Aug 2026 (2 of 3 months)' — then the value and its weights", () => {
-    const n = by(FULL, "apr").nowcast!;
-    const c = nowcastCell(n)!;
-    expect(c).toMatchObject({ period: "3Q26 · Jul–Aug 2026 (2 of 3 months)", weights: "weights 2Q25", linesDiffer: false });
-    expect(c.value).toBe(n.marketGrowth);
-    expect(c.lead).toBe("3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months)");
-    expect(c.line).toBe(`3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): its markets ${pct(n.marketGrowth)} · weights 2Q25`);
-    // The tooltip names every line it covers, with its weight — a share of THESE lines' base revenue, which
-    // live read 41% for North America beside the line table's 31% of total revenue — and market, then the fold's note.
-    expect(c.title).toMatch(/^Lines covered, each weighted by its share of these lines' 2Q25 revenue: North America \d+% \([+−]\d+\.\d%\) · /);
-    expect(c.title).not.toMatch(/\d+% of 2Q25/);
-    expect(c.title).toMatch(/A market reading, not a revenue estimate\.$/);
-    expect(nowcastCell(by(FULL, "dalba-global").nowcast)!.weights).toBe("weights H1 2025");
-  });
-
+describe("the one-line wording", () => {
   it("reads 'World cosmetics exports' for a one-line ODM — no mix to name — and keeps Cosmecca's", () => {
-    for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic"]) {
-      const c = nowcastCell(by(FULL, id).nowcast)!;
-      expect(c.weights, id).toBe("World cosmetics exports");
-      // One line: no weight to print — a "100%" says nothing.
-      expect(c.title, id).toMatch(/^Line covered: [^:]+ \([+−]\d+\.\d%\)\./);
-      expect(c.title, id).not.toMatch(/100%/);
-      // Nor does the card's note under it name regions or a weighting: the World is the comparator, as in the identity.
-      expect(by(FULL, id).nowcast!.note, id).toBe(
-        "3Q26, Jul–Aug 2026 (2 of 3 months): Korea's total cosmetics exports to the World against Jul–Aug 2025, the filed comparison's own comparator. A market reading, not a revenue estimate.",
-      );
-    }
-    // Cosmecca compares two lines: its note keeps the weighting.
-    expect(by(FULL, "cosmecca").nowcast!.note).toContain("weighted by H1 2025 revenue shares, as the filed comparison beside it is.");
     // The card's line table names one compared line as such, with no "(H1 2025 weights)" — desktop and phone alike.
-    for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic"]) expect(by(FULL, id).fold.mix!.comparedLines, id).toBe(1);
+    for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic"]) {
+      expect(by(FULL, id).fold.mix!.comparedLines, id).toBe(1);
+      expect(mixCell(by(FULL, id)), id).toMatchObject({ weights: "World cosmetics exports", oneLine: true });
+    }
     const panel = readFileSync(join(__dirname, "../../../components/kbeauty/CompaniesPanel.tsx"), "utf8");
     expect(panel).toContain("const oneLine = f.mix?.comparedLines === 1;");
     expect(panel.match(/oneLine \? "The compared line" : /g)).toHaveLength(2);
-    expect(nowcastCell(by(FULL, "cosmecca").nowcast)!.weights).toBe("weights H1 2025");
-    // The World one-liner's line leads with its comparator, once — never "its markets … · World cosmetics exports".
-    const cosmax = nowcastCell(by(FULL, "cosmax").nowcast)!;
-    expect(cosmax).toMatchObject({ market: "World cosmetics exports", oneLine: true });
-    expect(cosmax.line).toBe(`3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): World cosmetics exports ${pct(cosmax.value)}`);
-    expect(nowcastCell(by(FULL, "apr").nowcast)).toMatchObject({ market: "its markets", oneLine: false });
-    expect(mixCell(by(FULL, "cosmax")).oneLine).toBe(true);
     expect(mixCell(by(FULL, "cosmecca")).oneLine).toBe(false);
   });
 
@@ -319,13 +284,7 @@ describe("the quarter-not-yet-filed cell", () => {
     });
     const e = by(p, "cosmax");
     expect(e.fold.mix!.comparedLines).toBe(1);
-    // The mix cell, the quarter's cell and its tooltip all agree: one line, no mix, no weight.
     expect(mixCell(e)).toMatchObject({ state: "ok", weights: "exports to the United States", oneLine: true });
-    const n = nowcastCell(e.nowcast)!;
-    expect(n).toMatchObject({ weights: "exports to the United States", market: "exports to the United States", oneLine: true });
-    expect(n.line).toBe(`3Q26 not yet filed · Jul–Aug 2026 (2 of 3 months): exports to the United States ${pct(n.value)}`);
-    expect(n.title).toMatch(/^Line covered: /);
-    expect(e.nowcast!.note).not.toMatch(/weighted/);
     expect(readsAs(e)!.text).not.toMatch(/mix/);
     expect(filingLine(e)).toMatch(/; exports to the United States [+−]\d+\.\d%; outgrowth /);
     // The card's identity and line table key on the count too (CompaniesPanel).
@@ -335,30 +294,15 @@ describe("the quarter-not-yet-filed cell", () => {
     expect(panel).toContain('{row.mix.oneLine ? "Market" : "Market at its mix"}');
     // The table's headers sit above one-line rows too: no "at its mix" header, no "weighted" sub-label.
     expect(panel).toMatch(/Market growth\s*<span className="block font-normal normal-case tracking-normal">at its mix, or its one comparator · exports, same months<\/span>/);
-    expect(panel).toMatch(/Quarter not yet filed\s*<span className="block font-normal normal-case tracking-normal">its markets, YoY<\/span>/);
     expect(panel).not.toMatch(/Market growth at its mix|weighted like the filed comparison|market growth at each company’s mix/);
+    // No column for a quarter not yet filed: the last column is the 3Q26 actuals.
+    expect(panel).not.toMatch(/not yet filed/i);
+    expect(panel).toMatch(/\{ACTUALS_HEAD\}\s*<span className="block font-normal normal-case tracking-normal">\{ACTUALS_SUB\}<\/span>/);
     // The customs entry's "Read on" names the same column the same way.
     expect(ABOUT_THE_DATA.find((s) => s.id === "customs")!.feeds).toContain("Companies (each company's market growth, at its mix or its one comparator);");
     // So does the Overview's intro, which describes the Companies tile's two sources.
     const overview = readFileSync(join(__dirname, "../../../components/kbeauty/OverviewPanel.tsx"), "utf8");
     expect(overview).toContain("Companies tile combines two (exports weighted by each company’s filed revenue mix, or its one comparator), under the rule printed on that tab");
-  });
-
-  it("says 'all 3 months' once the quarter is read in full", () => {
-    const ctx = marketContext(syntheticCells("2025-01", "2026-09", GROWTH));
-    const p = buildCompaniesPayload({ now: NOW, drivers: COMPANY_DRIVERS, exports: { ctx, source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false }, fx: fxMap(), prices: { result: PRICES, failed: [] } });
-    expect(nowcastCell(by(p, "vt").nowcast)!.period).toBe("3Q26 · Jul–Sep 2026 (all 3 months)");
-  });
-
-  it("is blank when a month of the quarter is not fully read", () => {
-    // Germany unread for July 2026, inside 3Q26 (August, the board month, is read).
-    const p = payload({ skip: (partner, _hs, period) => partner === "DE" && period === "2026-07" });
-    expect(by(p, "silicon2").nowcast!.state).toBe("partial");
-    expect(nowcastCell(by(p, "silicon2").nowcast)).toBeNull();
-  });
-
-  it("is blank when exports could not be read at all", () => {
-    expect(nowcastCell(null)).toBeNull();
   });
 });
 

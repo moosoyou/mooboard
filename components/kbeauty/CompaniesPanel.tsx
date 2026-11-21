@@ -14,7 +14,6 @@ import {
   fxText,
   krwMn,
   marketCell,
-  marketCellOf,
   mixBar,
   mixLegend,
   odmNote,
@@ -26,7 +25,6 @@ import {
   rowModel,
   tabHasCaution,
   concentrationRows,
-  nowcastCellOf,
   mixCell,
   sparkGeometry,
   usdMn,
@@ -48,7 +46,9 @@ import { CompanyHistoryView } from "./CompanyHistoryView";
 import { Fold } from "./SignalBits";
 import type { LinkProps } from "./links";
 import { COMPANIES_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
-import { companiesEntries, filedMarks, nowcastMarks } from "@/lib/kbeauty/companyEntries";
+import { companiesEntries, filedMarks } from "@/lib/kbeauty/companyEntries";
+import { ACTUALS_HEAD, ACTUALS_SUB, actualsModel } from "@/lib/kbeauty/companyResultsView";
+import { ActualsCell, ActualsDetail } from "./CompanyActuals";
 import type { EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { EntryList, Mark, Marked } from "./EntryMarks";
 
@@ -88,12 +88,17 @@ import { EntryList, Mark, Marked } from "./EntryMarks";
  * the distributor, the conglomerates, the ODMs) rather than sorted by
  * outgrowth: a sort is a league table, and a league table is a verdict.
  *
- * LETTERED ENTRIES. A quarter not yet filed whose months hold a declared
+ * FILED FIGURES ONLY. Every figure is of a period the company has filed:
+ * the regional comparison on each record's own period, and the 3Q26 actuals
+ * (revenue, operating profit, net profit; lib/kbeauty/companyResultsView.ts)
+ * that all 14 have filed. No quarter a company has not filed is read.
+ *
+ * LETTERED ENTRIES. A filed comparison whose months hold a declared
  * single-month entry inside Rest of world (payload `entries`; the Aug 2026
- * entry to Canada, c) carries its letter after its figure and after each
- * line's market that reads World or Rest of world (lib/kbeauty/
- * companyEntries.ts), as the Exports tab letters the same months; the words
- * are listed once, under the legend. Shown as published, never adjusted.
+ * entry to Canada, c) carries its letter after its market figures
+ * (lib/kbeauty/companyEntries.ts), as the Exports tab letters the same
+ * months; the words are listed once, under the legend. Shown as published,
+ * never adjusted.
  *
  * TWO VIEWS, one tab (the Shelf pattern, boardTabs.COMPANIES_VIEWS): Latest
  * period (this file) and the 10-year view (CompanyHistoryView.tsx), each a
@@ -193,7 +198,7 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
     <EntriesContext.Provider value={data.entries ?? []}>
       <StatusStrip data={data} />
       <Legend data={data} />
-      {/* A lettered entry a quarter not yet filed holds (companyEntries.ts), listed once. */}
+      {/* A lettered entry a filed comparison holds (companyEntries.ts), listed once. */}
       <EntryList entries={companiesEntries(data.companies, data.entries)} className="px-4 pb-2" />
 
       {/* lg and up: the table. */}
@@ -204,14 +209,14 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
           <colgroup span={3} />
           <colgroup span={1} />
           <thead>
-            {/* The two clocks on one row: what the last filing compared, and the quarter it has not filed yet. */}
+            {/* Two blocks of filed figures: the regional comparison on each record's period, and the quarter all 14 have filed. */}
             <tr className="text-micro font-semibold uppercase tracking-wider text-text-faint">
               <td colSpan={3} />
               <th scope="colgroup" colSpan={3} className="pr-3 pt-2 font-semibold">
-                <span className="block border-b border-border-strong pb-0.5 text-center">Last filing</span>
+                <span className="block border-b border-border-strong pb-0.5 text-center">Regional comparison · latest regional filing</span>
               </th>
               <th scope="colgroup" className="pt-2 font-semibold">
-                <span className="block border-b border-border-strong pb-0.5">Not yet filed</span>
+                <span className="block border-b border-border-strong pb-0.5">All 14 filed</span>
               </th>
             </tr>
             <tr className="border-b border-border align-bottom text-micro font-semibold uppercase tracking-wider text-text-faint">
@@ -237,8 +242,8 @@ function Loaded({ data, companyLink, onSelect }: { data: CompaniesPayload; compa
                 <span className="block font-normal normal-case tracking-normal">difference, pp</span>
               </th>
               <th scope="col" className="py-2 font-semibold">
-                Quarter not yet filed
-                <span className="block font-normal normal-case tracking-normal">its markets, YoY</span>
+                {ACTUALS_HEAD}
+                <span className="block font-normal normal-case tracking-normal">{ACTUALS_SUB}</span>
               </th>
             </tr>
           </thead>
@@ -428,8 +433,8 @@ function TableRows(p: RowProps) {
         <td className="w-[6.5rem] py-2 pr-3 text-right">
           <OutgrowthValue row={row} e={e} />
         </td>
-        <td className="w-[12rem] py-2">
-          <NowcastValue row={row} e={e} />
+        <td className="w-[15rem] py-2">
+          <ActualsCell e={e} data={p.data} />
         </td>
       </tr>
       {open && (
@@ -485,15 +490,8 @@ function OutgrowthValue({ row, e }: { row: RowModel; e: CompanyEntry }) {
   );
 }
 
-/** The payload's lettered entries (companyEntries.ts), for the quarter's marks wherever a row, card or driver card prints it. */
+/** The payload's lettered entries (companyEntries.ts), for a filed comparison's marks wherever a row, card or driver card prints it. */
 const EntriesContext = createContext<readonly EntryMark[]>([]);
-
-/** A quarter not yet filed's letters — after its figure, or after one line's market (`line`); nothing when it holds none. */
-function NowcastMark({ e, line }: { e: CompanyEntry; line?: string }) {
-  const entries = useContext(EntriesContext);
-  const m = nowcastMarks(e, entries);
-  return <Mark letters={line ? m?.lines[line] : m?.value} entries={entries} />;
-}
 
 /**
  * The filed comparison's letters (companyEntries.filedMarks) — after the market
@@ -505,32 +503,6 @@ function FiledMark({ e, line, secondary }: { e: CompanyEntry; line?: string; sec
   const entries = useContext(EntriesContext);
   const m = filedMarks(e);
   return <Mark letters={secondary ? m?.secondary : line ? m?.lines[line] : m?.value} entries={entries} />;
-}
-
-/** The quarter not yet filed, for the months published: its period, the figure (lettered where it holds an entry), its weights — or a blank cell. */
-function NowcastValue({ row, e }: { row: RowModel; e: CompanyEntry }) {
-  const n = row.nowcast;
-  if (!n) return null;
-  return (
-    <div title={n.title}>
-      {/* The quarter and its months stay whole; a narrow cell breaks only before the count. */}
-      <span className="block text-micro leading-tight text-text-dim">
-        <span className="whitespace-nowrap">{n.head}</span> <span className="whitespace-nowrap text-text-faint">({n.count})</span>
-      </span>
-      <span className="num text-data font-semibold text-text">{pct(n.value)}</span>
-      <NowcastMark e={e} />
-      <span className="block text-micro leading-tight text-text-faint">
-        {n.weights}
-        {n.linesDiffer && (
-          <>
-            {" "}
-            <span aria-hidden>ⓘ</span>
-            <span className="sr-only">(other lines than the filed comparison; the lines are listed in the driver card)</span>
-          </>
-        )}
-      </span>
-    </div>
-  );
 }
 
 /* ── the stock cell and sparkline ───────────────────────────────────── */
@@ -647,16 +619,12 @@ function CompanyCard(p: RowProps) {
           </>
         )}
       </div>
-      {row.nowcast && (
-        <p className="mt-2 text-label leading-snug text-text-dim" title={row.nowcast.title}>
-          {/* One line leads with its comparator ("World cosmetics exports"), as the table cell names it, and does not repeat it. */}
-          {row.nowcast.lead}: {row.nowcast.market} <span className="num font-semibold text-text">{pct(row.nowcast.value)}</span>
-          <NowcastMark e={e} />
-          {!row.nowcast.oneLine && <> · {row.nowcast.weights}</>}
-          {/* No tooltip on a phone: where the lines differ from the filed comparison's, the card names them. */}
-          {row.nowcast.covers && <> · {row.nowcast.covers}</>}
-        </p>
-      )}
+      <div className="mt-2 border-t border-border pt-2">
+        <span className="block text-micro text-text-faint">
+          {ACTUALS_HEAD} · {ACTUALS_SUB}
+        </span>
+        <ActualsCell e={e} data={p.data} wide />
+      </div>
       <button
         type="button"
         onClick={toggle}
@@ -753,7 +721,7 @@ function DriverCard({
   const odm = r.kind === "odm";
   const fxLines = [fxText(f.fx.current, f.current.label), fxText(f.fx.prior, f.prior.label)].filter((t): t is { text: string } => t != null);
   const conc = concentrationRows(r, f);
-  const nowcastShown = nowcastCellOf(e) != null;
+  const actuals = actualsModel(e.companyId, data.fx);
   const stockShown = stockDetailShown(e);
   const secondaryShown = f.secondary?.mix?.marketGrowth != null && f.secondary.mix.outgrowthPp != null;
   // The card's prose with its breaks held (keepTogether): a date and the word before it ("re-derived 1 Oct 2026 ·"), a "·"
@@ -817,9 +785,9 @@ function DriverCard({
           )}
         </Section>
 
-        {nowcastShown && (
-          <Section title="Quarter not yet filed">
-            <NowcastDetail e={e} />
+        {actuals && (
+          <Section title={`${ACTUALS_HEAD} · ${actuals.period}`}>
+            <ActualsDetail m={actuals} />
           </Section>
         )}
 
@@ -1144,49 +1112,6 @@ function LineBlock({ l, f, e }: { l: LineFold; f: CompanyEntry["fold"]; e: Compa
         <LineNotes l={l} />
       </div>
     </li>
-  );
-}
-
-/** The quarter not yet filed, for the months published — shown only when complete and beside a filed comparison (`nowcastCellOf`): the figure, the fold's note, each line's weight and market. */
-function NowcastDetail({ e }: { e: CompanyEntry }) {
-  const n = e.nowcast;
-  const cell = nowcastCellOf(e);
-  if (!n || !cell) return null;
-  // A weight is a share of these lines' base revenue, not of total revenue (the line table's share): said once, above the list.
-  const weighted = n.lines.length > 1;
-  return (
-    <div className="text-label leading-snug">
-      <p className="text-text">
-        {cell.period}: {cell.market} <span className="num font-semibold">{pct(cell.value)}</span>
-        <NowcastMark e={e} />
-      </p>
-      <p className="mt-0.5 text-micro text-text-faint">{n.note}</p>
-      {weighted && <p className="mt-1 text-micro text-text-faint">Weight: each line&rsquo;s share of these lines&rsquo; {n.base} revenue.</p>}
-      {n.lines.length > 0 && (
-        <ul className="mt-1 space-y-0.5">
-          {n.lines.map((l) => {
-            const c = marketCellOf(l.market);
-            return (
-              <li key={l.id} className="flex justify-between gap-2 text-micro">
-                <span className="min-w-0 text-text-dim">
-                  {l.label}
-                  {weighted && <span className="text-text-faint"> · weight {Math.round(l.weight * 100)}%</span>}
-                </span>
-                <span>
-                  <MarketText c={c} />
-                  <NowcastMark e={e} line={l.id} />
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {n.linesDiffer && (
-        <p className="mt-1 text-micro text-text-faint">
-          These are not the filed comparison’s lines: a declared acquisition, disposal or exit touches one comparison’s window and not the other (the 10-year register).
-        </p>
-      )}
-    </div>
   );
 }
 

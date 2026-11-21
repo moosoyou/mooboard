@@ -101,9 +101,8 @@ import type { SeriesKey } from "./tradeRegions";
  * A NEW FILING NEVER OVERWRITES A RECORD. When a company files a new period,
  * copy its record as it stands into companyDriversArchive.ts first (the
  * procedure is in that file's header), then replace it here with the new
- * period and that period's `firstDisclosure`. The quarter not yet filed is
- * weighed by the record on the board, so a past day's reading can be rebuilt
- * only from the record that was on the board that day.
+ * period and that period's `firstDisclosure`, so what the board showed on a
+ * past day can be read back from the record that was on the board that day.
  */
 
 export type CompanyKind = "brand" | "odm" | "distributor" | "conglomerate";

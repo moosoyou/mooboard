@@ -3,14 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { ABOUT_THE_DATA, LEAVES_OUT_HEADING, deniedNamesSentence, territorySentences } from "../aboutData";
 import { aliasesFrom } from "../attribution";
-import { concentrationRows, fxText, nowcastCell, readsAs, regionLine, rowModel } from "../companiesView";
+import { concentrationRows, fxText, readsAs, regionLine, rowModel } from "../companiesView";
+import { actualsModel } from "../companyResultsView";
 import { COMPANY_DRIVERS, driverById, type CompanyDriver, type RevenueLine } from "../companyDrivers";
 import { COMPANY_HISTORIES, historyRecord } from "../companyHistory";
 import { COMPANIES_METHOD, applyRegister, foldCompany, isCompared, marketContext, registerTouches } from "../companyFold";
 import { foldCompanyHistory, historyFxKeys, type CompanyHistoryFold } from "../companyHistoryFold";
 import * as historyView from "../companyHistoryView";
 import { NOT_FULLY_READ_RULE, REGISTER_RULE, SMALL_LINE_LABEL, WEAK_LINK_RULE, dayLabel } from "../companyRules";
-import { HELD_FLAGS, chartDomain, chartLabel, chartModel, drawnLines, exportsLegend, mixText, readout, runningText, shareText, statBoxes } from "../companyHistoryView";
+import { HELD_FLAGS, chartDomain, chartLabel, chartModel, drawnLines, exportsLegend, mixText, readout, shareText, statBoxes } from "../companyHistoryView";
 import type { FxAverage } from "../fx";
 import { MIN_CLOSES_PER_MONTH } from "../fx";
 import { BARE_TOLERANCE, WINDOW_OK_DAYS } from "../history";
@@ -81,11 +82,8 @@ const SOURCE_PLACEHOLDERS: [string, RegExp][] = [
 
 /**
  * Words that name a figure as incomplete — none may reach a face sentence.
- * "Not yet filed" is exempt: it names the quarter a company has not reported
- * (a fact about its filings, the Companies cell's own label), not a figure
- * the board is missing.
  */
-const INCOMPLETE = /withheld|not read|unread|not fully read|no prior|incomplete|small base|not comparable|not collected|too few|not yet(?! filed)|n\/a\b|no figure|not available|not loaded|exports not|USD\/KRW not/i;
+const INCOMPLETE = /withheld|not read|unread|not fully read|no prior|incomplete|small base|not comparable|not collected|too few|not yet|n\/a\b|no figure|not available|not loaded|exports not|USD\/KRW not/i;
 
 /** Every string leaf of a value (keys are not text). */
 function strings(x: unknown, out: string[] = []): string[] {
@@ -195,7 +193,7 @@ describe("the face's sentences name nothing incomplete, whatever is missing", ()
       for (const e of p.companies) {
         const d = driverById(e.companyId)!;
         n += expectFactsOnly(
-          [...strings(rowModel(e)), ...strings(readsAs(e)), ...strings(nowcastCell(e.nowcast)), ...strings(fxText(e.fold.fx.current, e.fold.current.label)), ...strings(concentrationRows(d, e.fold))],
+          [...strings(rowModel(e)), ...strings(readsAs(e)), ...strings(actualsModel(e.companyId, p.fx)), ...strings(fxText(e.fold.fx.current, e.fold.current.label)), ...strings(concentrationRows(d, e.fold))],
           e.companyId,
         );
       }
@@ -223,7 +221,6 @@ describe("the face's sentences name nothing incomplete, whatever is missing", ()
               const r = readout(f, l, slot, m);
               out.push(r.head, ...r.parts.map((x) => x.text));
             }
-            if (model.running) out.push(runningText(model.running).text);
           }
         }
       }

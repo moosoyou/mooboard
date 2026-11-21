@@ -201,15 +201,6 @@ export function companiesCacheControl(nowMs: number, kind: "complete" | "exports
 }
 
 /**
- * The companies route's track-record mode (`?asOf=YYYY-MM-DD`): what the
- * banked vintages said on a PAST day can no longer change — the store is
- * append-only and each vintage is dated by the KST day it was read — so a day,
- * plus a day stale. Today's answer can still gain vintages and gets the
- * fifteen-minute policy.
- */
-export const COMPANIES_ASOF_PAST_CACHE_CONTROL = "public, s-maxage=86400, stale-while-revalidate=86400";
-
-/**
  * Edge cache for /api/kbeauty/company-history (the ten-year view, one company
  * per request). Its inputs change rarely: declared filings (by commit), a
  * customs bank that gains a month around the 15th, and USD/KRW quarter

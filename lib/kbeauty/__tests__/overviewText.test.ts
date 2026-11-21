@@ -605,19 +605,10 @@ describe("what changed since you last looked", () => {
       expect(overviewText.filingLine(cosmax(companiesPayload({ fxRate: null })))).toMatch(/^Cosmax filed H1 2026: total revenue KRW [+−]\d+\.\d%\.$/);
     });
 
-    it("states the quarter-not-yet-filed method change once — to a reader whose last snapshot predates it", () => {
-      const before = { ...full };
-      delete before.method;
-      const lines = companiesChangeLines(FULL, { companies: before });
-      expect(lines).toHaveLength(1);
-      // The method alone: APR's, d'Alba's, VT's and Amorepacific's compared lines name Australia, a destination since 16 Oct, so
-      // their old-rule figures are not ones any reader saw (the figures, on the day's own destinations: quarterNotYetFiled.test).
-      expect(lines[0].text).toBe(
-        "Method (from 7 Oct 2026): “Quarter so far” is now “Quarter not yet filed”, and weighs each line by the company's filed base period, as the filed comparison does, not by the latest disclosed mix.",
-      );
-      // The snapshot this visit stores carries the key: the next visit has no such line.
-      expect(full.method).toBe("2026-10-07");
-      expect(companiesChangeLines(FULL, { companies: full })).toEqual([]);
+    it("states no method line: a snapshot from before the quarter-not-yet-filed method was retired reads as any other", () => {
+      const before = { ...full, method: "2026-10-07" } as typeof full;
+      expect(companiesChangeLines(FULL, { companies: before })).toEqual([]);
+      expect(Object.keys(full)).not.toContain("method");
       // A reader new to the board has no snapshot, so no change to state.
       expect(companiesChangeLines(FULL, null)).toEqual([]);
     });
