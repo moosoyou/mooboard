@@ -77,11 +77,11 @@ const run = (actions: ReferenceAction[], from: ReferenceState = INITIAL_REFERENC
 /* ── the map ─────────────────────────────────────────────────────────── */
 
 describe("the map the drawer searches", () => {
-  /** Pinned at the November review (2026-11-21); update with the map. MEDITHERAPY and Dr.Melaxin moved out of
-   *  the unresolved bucket into two named private companies, so companies and private names grow by two while the
-   *  brand count stands. */
-  it("is the whole universe: 70 companies and 136 current brands, 34 listed", () => {
-    expect(mapTotals(groups)).toEqual({ companies: 70, brands: 136, listed: 34, privateNamed: 35 });
+  /** Pinned at the November review (2026-11-21); update with the map. MEDITHERAPY, Dr.Melaxin and LAKA moved out
+   *  of the unresolved bucket into three named private companies, so companies and private names grow by three while
+   *  the brand count stands. */
+  it("is the whole universe: 71 companies and 136 current brands, 34 listed", () => {
+    expect(mapTotals(groups)).toEqual({ companies: 71, brands: 136, listed: 34, privateNamed: 36 });
   });
 
   it("counts each filter chip with the same predicate that filters the list", () => {
@@ -99,8 +99,8 @@ describe("the map the drawer searches", () => {
   });
 
   it("returns every company on an empty search — scrolled, never cut", () => {
-    expect(searchMap(groups, "", "all")).toHaveLength(70);
-    expect(searchMap(groups, "   ", "all")).toHaveLength(70);
+    expect(searchMap(groups, "", "all")).toHaveLength(71);
+    expect(searchMap(groups, "   ", "all")).toHaveLength(71);
   });
 });
 
@@ -2071,7 +2071,7 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
       "Goodai Global's KOSPI preliminary listing review (filed 2026-11-13)",
       "Wonik's CMS Lab stake (90.47%)",
       "Vitzrosys's PFD stake (18.91%, carried at fair value, not equity-accounted)",
-      "moved MEDITHERAPY and Dr.Melaxin from 'parent not established' to the companies that sell them",
+      "moved MEDITHERAPY, Dr.Melaxin and LAKA from 'parent not established' to the companies that sell them",
       "APR's KRX unfaithful-disclosure designation (2026-11-12)",
       "removed Vitzrosys's Mizon distribution rights, which no filing states",
     ]) expect(nov.what).toContain(fact);

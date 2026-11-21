@@ -98,7 +98,7 @@ export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
       "PFD's FY2025 audited figures (the ₩27.3bn revenue it showed is FY2023's), the deferral of Craver Holdings' Tokyo listing (press), " +
       "and LG H&H's preferred-bidder status for Haitai htb, added audited figures to Boosters and Hi Nature, raised the confidence of " +
       "Pharma Research, It's Hanbul, Outin Futures, Aekyung, Wonik, Kolmar Holdings, CJ Corp and Beauty Selection on the filings read, " +
-      "removed Vitzrosys's Mizon distribution rights, which no filing states, and moved MEDITHERAPY and Dr.Melaxin from 'parent not established' to the companies that sell them",
+      "removed Vitzrosys's Mizon distribution rights, which no filing states, and moved MEDITHERAPY, Dr.Melaxin and LAKA from 'parent not established' to the companies that sell them",
   },
 ];
 
@@ -3541,7 +3541,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
   },
 
   // ═══ RESOLVED FROM 'PARENT NOT ESTABLISHED' (2026-11-21) ═══════════════════
-  // Both were brands under `unresolved-indie`. The brand objects moved with
+  // All three were brands under `unresolved-indie`. The brand objects moved with
   // their keys unchanged, so the matcher finds the same titles; only the owner
   // they roll up to changed.
   {
@@ -3590,12 +3590,43 @@ export const KBEAUTY_COMPANIES: Company[] = [
     revenueNote:
       "Founded 2017-01-11; CEO 유경화, who holds 35.18%, others 64.82% (FY2025 audit, 회계법인마일스톤, DART " +
       "20260414001700). FY2025 revenue ₩233.7bn (FY2024 ₩80.0bn), OP ₩14.2bn (₩2.9bn) — standalone K-GAAP; " +
-      "it holds 100% of BRAND501 US, BRAND501 TW and BRAND 501 EU. The brand link rests on company-operated " +
-      "sites, not a filing: brand501.com's history names Dr.Melaxin (닥터멜락신, launched 2021) as its own " +
+      "it holds 100% of seven subsidiaries: BRAND501 TW, BRAND501 US, BRAND 501 EU, BRAND 501 UK, " +
+      "BRAND501 SG, BRAND501 HK and BRAND 501 JP. The brand link rests on company-operated " +
+      "sites, not a filing: brand501.com, at the head-office address the audit gives, names Dr.Melaxin " +
+      "(닥터멜락신, launched 2021) as its own " +
       "brand, and the drmelaxin.jp seller notice names 株式会社BRAND501JP with the same CEO.",
     reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [{ brand: "Dr.Melaxin", brandKo: "닥터멜락신", confidence: "likely" }],
+  },
+
+  {
+    id: "laka-cosmetics",
+    nameKo: "주식회사 라카코스메틱스",
+    // A romanisation: no filing gives an English name.
+    nameEn: "Laka Cosmetics",
+    listed: false,
+    ipoStatus: "no known plan",
+    ipoState: "none",
+    tier: "brand_owner",
+    // The FY2025 감사보고서 (삼덕회계법인, filed 2026-04-06). The brand link is the
+    // laka.co.kr seller-of-record footer (company, CEO, BRN and the audit's head-office
+    // address), read 2026-11-21. Kolmar Korea's disposal is its H1 2026 반기보고서
+    // (DART 20260814002721, 타법인출자 현황), carried at ₩0 in its Q3 notes (₩2,601m at 2025-12-31)
+    // (20261116001508). Goodai's side is its FY2025 연결감사보고서 (20260413002204).
+    confidence: "verified",
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260406003334",
+    revenueNote:
+      "Founded 2018-02-02; CEO 이지철. The laka.co.kr seller-of-record footer names (주)라카코스메틱스, CEO " +
+      "이지철, BRN 763-87-00999, at the head-office address its audit gives. FY2025 revenue ₩51.5bn (FY2024 " +
+      "₩22.9bn), OP ₩5.2bn (₩6.5bn) — standalone K-GAAP audit. Holders at 2025-12-31: 이지철 67.00%, 이동하 " +
+      "21.84%, 최봉조 6.16% and Kolmar Korea 5.00% (2,240 shares). Kolmar Korea's H1 2026 report shows those " +
+      "2,240 shares disposed of by 2026-06-30, to a buyer it does not name. Goodai Global held 93.62% at " +
+      "2024-12-31, as a joint venture it equity-accounted, and sold all of it in 2025 (Goodai's FY2025 audit, " +
+      "which does not name the buyer).",
+    reviewBy: "2027-04-30",
+    channelMateriality: "unassessed",
+    brands: [{ brand: "LAKA", brandKo: "라카", confidence: "verified" }],
   },
 
   // ═══ PARENT GENUINELY UNESTABLISHED ══════════════════════════════════════
@@ -3622,7 +3653,6 @@ export const KBEAUTY_COMPANIES: Company[] = [
         confidence: "unresolved",
         note: "≥5 candidate entities; 비랩코리아 is a B Corp certifier, not this",
       },
-      { brand: "LAKA", brandKo: "라카", confidence: "unresolved", note: "Sold out of Goodai, completed Aug 2025; new owner not established" },
     ],
   },
 ];
