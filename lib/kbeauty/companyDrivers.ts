@@ -332,7 +332,7 @@ const Q3_26: MonthSpan = { label: "3Q26", from: "2026-07", to: "2026-09" };
 const Q3_25: MonthSpan = { label: "3Q25", from: "2025-07", to: "2025-09" };
 
 const REVIEWED = "2026-10-01";
-/** The 3Q26 re-transcription (Phase B): CLIO, Manyo and Silicon2, each tied to its income statement and re-derived. */
+/** The 3Q26 re-transcription (Phase B): CLIO, Manyo, Silicon2, d'Alba, Cosmecca, Amorepacific, LG H&H and Cosmax, each tied to its income statement and re-derived. */
 const REVIEWED_3Q26 = "2026-11-21";
 
 const APR_DECK_2Q26 = "https://apr-in.aprd.io/ir/APR_%EA%B2%BD%EC%98%81%EC%8B%A4%EC%A0%81_2Q26_KOR_vF.pdf";
@@ -686,7 +686,8 @@ const CUSTOMERS: Record<string, CustomerConcentration> = {
 
 /**
  * FIRST DISCLOSURE of each record's current period (2Q26 for APR; 3Q26 for
- * CLIO, Manyo and Silicon2; H1 2026 for the rest). The
+ * CLIO, Manyo, Silicon2, d'Alba, Cosmecca, Amorepacific, LG H&H and Cosmax;
+ * H1 2026 for the rest). The
  * H1 2026 and 2Q26 disclosures were read 2026-10-06 from the public DART filing list
  * (dart.fss.or.kr, 15 Jul – 6 Oct 2026, every results-bearing filing kept).
  * The earliest filing carrying the period's figures, by receipt date. A

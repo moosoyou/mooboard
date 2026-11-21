@@ -88,10 +88,14 @@ export function filedMarks(e: Pick<CompanyEntry, "fold">): FiledMarks | null {
   return e.fold.mix?.comparedLines ? (e.fold.marks ?? null) : null;
 }
 
-/** The letters a filed comparison prints anywhere: its compared lines (and so its mix), and its context comparison. */
+/** The letters a filed comparison prints anywhere: its compared lines (and so its mix), and its context comparison where that is shown. */
 export function filedLetters(e: Pick<CompanyEntry, "fold">): string[] {
   const m = filedMarks(e);
-  return m ? [...new Set([...m.value, ...m.secondary])].sort() : [];
+  if (!m) return [];
+  // The context comparison's letters count only where its box is shown (CompaniesPanel: both figures present).
+  const sec = e.fold.secondary?.mix;
+  const secShown = sec?.marketGrowth != null && sec.outgrowthPp != null;
+  return [...new Set([...m.value, ...(secShown ? m.secondary : [])])].sort();
 }
 
 /**

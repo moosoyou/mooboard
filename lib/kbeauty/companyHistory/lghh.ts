@@ -1267,6 +1267,20 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       size: "Avon Canada ₩32,778mn FY2025 (entity revenue equal to 5.1% of FY2025 North America)",
       source: "KIND acptno 20260824000386 and 20260901000452; KIND disclosure list Aug 1 – Oct 2, 2026",
     },
+    {
+      // Added 2026-11-21 with the 3Q26 report; the two events above are left as they read when filed.
+      id: "lghh-avon-deconsolidated-3q26",
+      marker: "A",
+      declared: "2026-11-21",
+      date: { from: "2026-07-01", to: "2026-09-30" },
+      precision: "quarter",
+      lines: [`${IF}.north_america`],
+      kind: "note",
+      effect: "note",
+      label: "Avon US and Avon Canada deconsolidated in 3Q26",
+      text: "The 3Q26 report says The Avon Company (US) and The Avon Company Canada were both disposed of and deconsolidated during the quarter, with their results to the day control was lost kept in Beauty; they are not presented as discontinued operations and earlier North America is not re-presented.",
+      source: `${DART("20261116001266")} consolidated note 4`,
+    },
   ],
   windows: [
     {
