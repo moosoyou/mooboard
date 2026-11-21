@@ -605,7 +605,7 @@ describe("About the data", () => {
     // view that shows a figure holding it (the long run's complete years as a and b; Companies' quarter not yet
     // filed, in both views), on World or Rest of world only in a total or category holding one of its lines.
     expect(all).toContain(
-      "Aug 2026 to Canada under 3304991000 and 3304999000 is a single-month entry inside Rest of world (Canada is not a named destination), shown as published. While the stored month carries it, it is lettered c wherever a value or a change on World or Rest of world, in a total or category holding one of those lines, holds that month: in the Monthly view and the long run, on the Overview, and in Companies' quarter not yet filed (Latest period and the 10-year view's quarter so far), on a line reading World or Rest of world. Its words give Rest of world's own figures under those lines.",
+      "Aug 2026 to Canada under 3304991000 and 3304999000 is a single-month entry inside Rest of world (Canada is not a named destination), shown as published. While the stored month carries it, it is lettered c wherever a value or a change on World or Rest of world, in a total or category holding one of those lines, holds that month: in the Monthly view and the long run, on the Overview, and in Companies (Latest period's filed comparison and quarter not yet filed, and the 10-year view's quarter so far), on a line reading World or Rest of world. Its words give Rest of world's own figures under those lines.",
     );
     expect(all).toContain(
       "The stored month carries it while Rest of world's dollars per kilogram under one of those lines that month is at least 2 times its median over the 11 months before, so if Korea Customs restates the month below that, the letter goes by itself.",
@@ -1292,19 +1292,21 @@ describe("About the data", () => {
     for (const d of COMPANY_DRIVERS) (byPeriod[`${d.current.label} against ${d.prior.label}`] ??= []).push(d.companyId);
     expect(Object.keys(byPeriod).sort()).toEqual(["2Q26 against 2Q25", "3Q26 against 3Q25", "H1 2026 against H1 2025"]);
     expect(byPeriod["2Q26 against 2Q25"]).toEqual(["apr"]);
-    expect(byPeriod["3Q26 against 3Q25"]).toEqual(["clio", "manyo", "silicon2"]);
-    expect(rev.measures).toContain("3Q26 against 3Q25 for CLIO, Manyo and Silicon2; 2Q26 against 2Q25 for APR, which discloses regions by quarter; H1 2026 against H1 2025 for the rest");
+    expect(byPeriod["3Q26 against 3Q25"]).toEqual(["dalba-global", "clio", "manyo", "silicon2", "cosmecca"]);
+    expect(rev.measures).toContain("3Q26 against 3Q25 for d'Alba, CLIO, Manyo, Silicon2 and Cosmecca; 2Q26 against 2Q25 for APR, which discloses regions by quarter; H1 2026 against H1 2025 for the rest");
     // The reviewed dates the cadence names: the second pass, and the 3Q26 re-derivation for exactly the 3Q26 records.
     const reviewed = (day: string) => COMPANY_DRIVERS.filter((d) => d.reviewed === day).map((d) => d.companyId);
     expect(new Set(COMPANY_DRIVERS.map((d) => d.reviewed))).toEqual(new Set(["2026-10-01", "2026-11-21"]));
     expect(reviewed("2026-11-21")).toEqual(byPeriod["3Q26 against 3Q25"]);
     expect(rev.cadence).toContain("re-derived independently from the same filings in a second pass on 2026-10-01");
-    expect(rev.cadence).toContain("the 3Q26 records (CLIO, Manyo, Silicon2) were tied to each income statement and re-derived on 2026-11-21");
+    expect(rev.cadence).toContain("the 3Q26 records (d'Alba, CLIO, Manyo, Silicon2, Cosmecca) were tied to each income statement and re-derived on 2026-11-21");
     // Every record held off 3Q26 for a reason is named with it; the rest are said to wait for their 3Q26 filing to be transcribed.
     const notMoved = rev.leavesOut.find((x) => x.startsWith("Periods not moved to 3Q26"))!;
     expect(notMoved).toContain("Every other company on H1 2026 stays there until its 3Q26 filing is transcribed.");
-    for (const name of ["APR", "VT", "d'Alba", "Cosmecca"]) expect(notMoved, name).toContain(name);
-    for (const id of ["apr", "vt", "dalba-global", "cosmecca"]) expect(driverById(id)!.current.label, id).not.toBe("3Q26");
+    for (const name of ["APR", "VT"]) expect(notMoved, name).toContain(name);
+    for (const id of ["apr", "vt"]) expect(driverById(id)!.current.label, id).not.toBe("3Q26");
+    // A record on 3Q26 is not named there.
+    for (const d of COMPANY_DRIVERS.filter((x) => x.current.label === "3Q26")) expect(notMoved, d.companyId).not.toContain(d.name.split(" ")[0]);
     // The quarter not yet filed: what it is, the dated method note — the Companies Method list's own sentence — and
     // what a past day is rebuilt from (the vintaged bank, the archive, the first disclosure, the register's dates).
     expect(rev.cadence).toContain("the quarter not yet filed — the oldest quarter not yet on a company's card — is a market reading for its months published through the board month");

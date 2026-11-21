@@ -323,7 +323,7 @@ describe("category coverage in the sentence's limit", () => {
     expect(f.mix!.categoryCoverage!.prior).toBeCloseTo(227_062 / (227_062 + 90_049 + 10_623), 12);
     expect(f.readsAs!.limit).toMatch(/The compared categories are 69% of 2Q25 revenue by business; the rest has no export comparator\./);
     const dalba = driverById("dalba-global")!;
-    const g = foldCompany({ driver: dalba, market: ctxOf({}), fx: { current: fxAt(1480, dalba.current), prior: fxAt(1420, dalba.prior) } });
+    const g = foldCompany({ driver: dalba, market: ctxOf({}, undefined, dalba.current.to), fx: { current: fxAt(1480, dalba.current), prior: fxAt(1420, dalba.prior) } });
     expect(g.readsAs!.limit).not.toMatch(/compared categories/);
   });
 

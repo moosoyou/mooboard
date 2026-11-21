@@ -25,7 +25,7 @@ import { BASES, type BucketKey } from "./tradeCodes";
 import { addMonths, makePeriod, monthLabel, monthsSoFarLabel, periodRange, quarterKey, quarterShort, type Period } from "./tradePeriods";
 import { REGIONS, WORLD, compositionChanges, membersAt, regionsOn, seriesLabel, type Region, type SeriesKey } from "./tradeRegions";
 import type { TradeCell, TradeVintage } from "./tradeTypes";
-import type { EntryMark } from "./tradeNotes";
+import { markText, readLetters, type EntryMark } from "./tradeNotes";
 import type { HistoryEvent } from "./companyHistory/types";
 
 /**
@@ -450,6 +450,38 @@ export interface CompanyFold {
   secondary: { label: string; note: string; markets: { lineId: string; market: MarketRead }[]; mix: MixFold | null } | null;
   /** Deterministic sentence and its limit, or null when the numbers are not all there. */
   readsAs: { text: string; limit: string } | null;
+  /**
+   * The lettered customs entries the filed comparison's market reads hold
+   * (companyEntries.ts), null when none does. Optional: a payload cached
+   * before the field existed letters nothing.
+   */
+  marks?: FiledMarks | null;
+}
+
+/**
+ * The filed comparison's letters: the entries (tradeNotes.EntryMark) in its
+ * current or base period's months, on a compared line's regions, under one of
+ * the record's compared categories. A line's letters go on its market,
+ * outgrowth and contribution; `value`, every compared line's, on the market
+ * at its mix and the outgrowth; `secondary` on the context comparison, by its
+ * own categories. Sorted, each once.
+ */
+export interface FiledMarks {
+  value: string[];
+  lines: Record<string, string[]>;
+  secondary: string[];
+}
+
+/** The compared categories' buckets, each once. */
+const comparedBuckets = (cats: CategoryBasis): BucketKey[] => [...new Set(cats.groups.filter((g) => g.compared && g.buckets.length).flatMap((g) => g.buckets))];
+
+function filedMarksOf(driver: CompanyDriver, compared: RevenueLine[], months: Period[], entries: readonly EntryMark[] | null | undefined): FiledMarks | null {
+  if (!entries?.length || !compared.length) return null;
+  const lines = Object.fromEntries(compared.map((l) => [l.id, readLetters(entries, l.regions, comparedBuckets(driver.categories), months)]));
+  const value = [...new Set(Object.values(lines).flat())].sort();
+  const sec = driver.secondary;
+  const secondary = sec ? [...new Set(compared.flatMap((l) => readLetters(entries, l.regions, comparedBuckets(sec.categories), months)))].sort() : [];
+  return value.length || secondary.length ? { value, lines, secondary } : null;
 }
 
 export interface FoldInput {
@@ -459,6 +491,8 @@ export interface FoldInput {
   /** Why `market` is null. */
   marketUnavailable?: string;
   fx: { current: FxAverage | null; prior: FxAverage | null };
+  /** The payload's lettered entries (trade.residualEntries on the market read), for the filed comparison's marks. */
+  entries?: readonly EntryMark[] | null;
 }
 
 const growthOf = (cur: number, prior: number) => (prior > 0 ? cur / prior - 1 : null);
@@ -631,7 +665,7 @@ export function odmComparator(driver: CompanyDriver): string {
   return `Korea's total cosmetics exports to the World (and, ${offText})`;
 }
 
-function readsAs(driver: CompanyDriver, mix: MixFold | null): CompanyFold["readsAs"] {
+function readsAs(driver: CompanyDriver, mix: MixFold | null, marks: FiledMarks | null): CompanyFold["readsAs"] {
   if (!mix || mix.marketGrowth == null || mix.company.usd.growth == null || mix.outgrowthPp == null) return null;
   const odm = driver.kind === "odm";
   // "Compared revenue", not "revenue in its export-linked regions": an
@@ -646,7 +680,7 @@ function readsAs(driver: CompanyDriver, mix: MixFold | null): CompanyFold["reads
   const where = odm ? odmComparator(driver) : one ? `Korea's exports to ${regionsInSentence(cmp[0].regions)} in its categories` : "Korea's exports to those lines' regions in its categories";
   const text =
     `${who} ${moved(mix.company.usd.growth)} in USD (${driver.current.label} against ${driver.prior.label}); ` +
-    `${where}${one ? "" : `, at its ${driver.prior.label} mix,`} ${moved(mix.marketGrowth)} — a difference of ${fmtPp(mix.outgrowthPp)}.`;
+    `${where}${one ? "" : `, at its ${driver.prior.label} mix,`} ${moved(mix.marketGrowth)}${markText(marks?.value)} — a difference of ${fmtPp(mix.outgrowthPp)}${markText(marks?.value)}.`;
   const composite = mix.compositeShare > 0 ? ` ${Math.round(mix.compositeShare * 100)}% of it maps to several export regions summed in undisclosed proportions.` : "";
   // APR's devices sit inside every regional line but have no export
   // comparator: say how much of the business the categories cover.
@@ -759,6 +793,7 @@ export function foldCompany(input: FoldInput): CompanyFold {
   }
 
   const totalUsd = usdOf(driver.total.current, driver.total.prior, fx);
+  const marks = market ? filedMarksOf(driver, compared, [...cur, ...prior], input.entries) : null;
   return {
     companyId: driver.companyId,
     name: driver.name,
@@ -774,7 +809,8 @@ export function foldCompany(input: FoldInput): CompanyFold {
     lines,
     mix,
     secondary,
-    readsAs: readsAs(driver, mix),
+    readsAs: readsAs(driver, mix, marks),
+    marks,
   };
 }
 
@@ -1344,6 +1380,7 @@ function withCells(idx: Index, cells: readonly TradeCell[]): Index {
 
 export function buildCompaniesPayload(parts: CompaniesParts): CompaniesPayload {
   const { drivers, exports: ex, fx, prices } = parts;
+  const entries = ex.ctx ? residualEntries(withCells(ex.ctx.idx, parts.entryCells ?? [])) : [];
   const companies: CompanyEntry[] = drivers.map((declared) => {
     const events = parts.registers?.get(declared.companyId);
     const driver = applyRegister(declared, events);
@@ -1352,6 +1389,7 @@ export function buildCompaniesPayload(parts: CompaniesParts): CompaniesPayload {
       market: ex.ctx,
       marketUnavailable: ex.unavailable,
       fx: { current: fx.get(spanKey(driver.current)) ?? null, prior: fx.get(spanKey(driver.prior)) ?? null },
+      entries,
     });
     // The quarter reads the record as declared, with the register on its own window.
     const nc = ex.ctx ? nowcast(declared, ex.ctx, { quarter: parts.quarter, events }) : null;
@@ -1402,6 +1440,6 @@ export function buildCompaniesPayload(parts: CompaniesParts): CompaniesPayload {
       })(),
     },
     companies,
-    entries: ex.ctx ? residualEntries(withCells(ex.ctx.idx, parts.entryCells ?? [])) : [],
+    entries,
   };
 }

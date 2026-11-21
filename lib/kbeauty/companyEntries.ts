@@ -1,10 +1,10 @@
 import { nowcastCellOf } from "./companiesView";
 import type { CategoryBasis, CompanyDriver } from "./companyDrivers";
-import { isCompared, quarterMonths, type CompanyEntry } from "./companyFold";
+import { isCompared, quarterMonths, type CompanyEntry, type FiledMarks } from "./companyFold";
 import type { BucketKey } from "./tradeCodes";
 import { addMonths, type Period } from "./tradePeriods";
 import type { SeriesKey } from "./tradeRegions";
-import { entryLands, type EntryMark } from "./tradeNotes";
+import { readLetters, type EntryMark } from "./tradeNotes";
 
 /**
  * Companies' readings of Korea Customs exports that hold a lettered entry
@@ -18,24 +18,33 @@ import { entryLands, type EntryMark } from "./tradeNotes";
  * months or the same months a year earlier hold the entry's month: the
  * Exports tab's rule (tradeNotes.windowLetters), on the company's own lines.
  *
- * WHERE IT IS LETTERED. The quarter not yet filed — its figure, each line's
- * market, in the row, the card and the driver card — and its figures in the
- * Overview's one-time method line; in the 10-year view, the running quarter
- * so far (companyHistoryFold `running.letters`, the same rule on the line's
- * comparator). A filed comparison holds none today: no record's filed or base
- * period, and no 10-year point's, reaches Aug 2026. The tests fail as soon as
- * one does (the 3Q26 filings), so the filed comparison is lettered by this
- * same rule before it is shown.
+ * WHERE IT IS LETTERED.
+ *  · The quarter not yet filed — its figure, each line's market, in the row,
+ *    the card and the driver card — and its figures in the Overview's
+ *    one-time method line (`nowcastMarks`).
+ *  · The filed comparison (since the 3Q26 records, 21 Nov 2026: their months
+ *    hold Aug 2026) — the fold's own `marks` (companyFold `FiledMarks`,
+ *    worked out when the payload is built, on the record's compared lines,
+ *    its compared categories, and the current and base periods' months
+ *    exactly): each compared line's market, outgrowth and contribution; the
+ *    market at its mix and the outgrowth wherever the row, card, identity,
+ *    lines table and sentence print them; the labelled context comparison by
+ *    its own categories; and the Overview's figures read from it (the tile's
+ *    outgrowth per name, the results-day line, "now compared"). The
+ *    company's own figures (revenue, its growth) are never lettered: they are
+ *    not customs reads.
+ *  · In the 10-year view, the running quarter so far (companyHistoryFold
+ *    `running.letters`, the same rule on the line's comparator). No 10-year
+ *    point reaches Aug 2026 yet (the registers run through 2Q26); the tests
+ *    fail as soon as one does, so that view's filed comparisons are lettered
+ *    before such a point is transcribed.
+ * Each view lists the entries its figures letter once (`companiesEntries`),
+ * in the entry's own words; a figure is never changed or withheld for it.
  */
 
 /** The letters a market read holds: its regions, its buckets, its months and the same months a year earlier. Sorted, each once. */
 export function marketLetters(entries: readonly EntryMark[] | null | undefined, regions: readonly SeriesKey[], buckets: readonly BucketKey[], months: readonly Period[]): string[] {
-  const read = new Set([...months, ...months.map((p) => addMonths(p, -12))]);
-  return [
-    ...new Set(
-      (entries ?? []).filter((e) => read.has(e.period) && regions.some((k) => buckets.some((b) => entryLands(e, "all", b, k)))).map((e) => e.letter),
-    ),
-  ].sort();
+  return readLetters(entries, regions, buckets, [...months, ...months.map((p) => addMonths(p, -12))]);
 }
 
 /** The letters a reading holds: its regions, its compared categories, its months and the same months a year earlier. Sorted, each once. */
@@ -70,12 +79,32 @@ export function quarterBeforeLetters(record: CompanyDriver, quarter: string, boa
 }
 
 /**
+ * The filed comparison's letters (companyFold `FiledMarks`) — null when it
+ * holds none, or for a payload cached before the field existed, so every
+ * figure reads as before. Only where the comparison compares a line: a
+ * comparison left blank letters nothing.
+ */
+export function filedMarks(e: Pick<CompanyEntry, "fold">): FiledMarks | null {
+  return e.fold.mix?.comparedLines ? (e.fold.marks ?? null) : null;
+}
+
+/** The letters a filed comparison prints anywhere: its compared lines (and so its mix), and its context comparison. */
+export function filedLetters(e: Pick<CompanyEntry, "fold">): string[] {
+  const m = filedMarks(e);
+  return m ? [...new Set([...m.value, ...m.secondary])].sort() : [];
+}
+
+/**
  * The entries a Companies payload letters anywhere, for the tab's one list:
- * only from the quarters the tab shows (companiesView.nowcastCellOf). A
- * quarter left out — LG H&H's beside its blank filed comparison — letters
- * nothing, so the list never names an entry no figure on the tab holds.
+ * from the filed comparisons that compare a line, and only from the quarters
+ * the tab shows (companiesView.nowcastCellOf). A quarter left out — LG H&H's
+ * beside its blank filed comparison — letters nothing, so the list never
+ * names an entry no figure on the tab holds.
  */
 export function companiesEntries(companies: readonly CompanyEntry[], entries: readonly EntryMark[] | null | undefined): EntryMark[] {
-  const used = new Set(companies.filter((e) => nowcastCellOf(e) != null).flatMap((e) => nowcastMarks(e, entries)?.value ?? []));
+  const used = new Set([
+    ...companies.filter((e) => nowcastCellOf(e) != null).flatMap((e) => nowcastMarks(e, entries)?.value ?? []),
+    ...companies.flatMap((e) => (entries?.length ? filedLetters(e) : [])),
+  ]);
   return (entries ?? []).filter((x) => used.has(x.letter));
 }
