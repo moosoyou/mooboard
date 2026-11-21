@@ -3590,7 +3590,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     revenueNote:
       "Founded 2017-01-11; CEO 유경화, who holds 35.18%, others 64.82% (FY2025 audit, 회계법인마일스톤, DART " +
       "20260414001700). FY2025 revenue ₩233.7bn (FY2024 ₩80.0bn), OP ₩14.2bn (₩2.9bn) — standalone K-GAAP; " +
-      "it holds 100% of seven overseas subsidiaries: BRAND501 TW, BRAND501 US, BRAND 501 EU, BRAND 501 UK, " +
+      "it holds 100% of seven subsidiaries: BRAND501 TW, BRAND501 US, BRAND 501 EU, BRAND 501 UK, " +
       "BRAND501 SG, BRAND501 HK and BRAND 501 JP. The brand link rests on company-operated " +
       "sites, not a filing: brand501.com, at the head-office address the audit gives, names Dr.Melaxin " +
       "(닥터멜락신, launched 2021) as its own " +
@@ -3612,7 +3612,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // The FY2025 감사보고서 (삼덕회계법인, filed 2026-04-06). The brand link is the
     // laka.co.kr seller-of-record footer (company, CEO, BRN and the audit's head-office
     // address), read 2026-11-21. Kolmar Korea's disposal is its H1 2026 반기보고서
-    // (DART 20260814002721, 타법인출자 현황), restated at nil in its Q3 notes
+    // (DART 20260814002721, 타법인출자 현황), carried at ₩0 in its Q3 notes (₩2,601m at 2025-12-31)
     // (20261116001508). Goodai's side is its FY2025 연결감사보고서 (20260413002204).
     confidence: "verified",
     source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260406003334",
