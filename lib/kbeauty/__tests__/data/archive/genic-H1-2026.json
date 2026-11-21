@@ -1,0 +1,144 @@
+{
+  "companyId": "genic",
+  "name": "Genic",
+  "nameKo": "제닉",
+  "ticker": "123330.KQ",
+  "exchange": "KOSDAQ",
+  "kind": "odm",
+  "current": {
+    "label": "H1 2026",
+    "from": "2026-01",
+    "to": "2026-06"
+  },
+  "prior": {
+    "label": "H1 2025",
+    "from": "2025-01",
+    "to": "2025-06"
+  },
+  "basis": "Entity. The Korea parent's separate revenue equals consolidated revenue in both periods; the only subsidiary, a small Chinese sales company, adds no external revenue.",
+  "total": {
+    "current": 78566.4,
+    "prior": 42476.9
+  },
+  "regionalSplit": "disclosed",
+  "lines": [
+    {
+      "id": "parent",
+      "label": "Korea parent, Genic (㈜제닉; equals consolidated)",
+      "current": 78566.4,
+      "prior": 42476.9,
+      "mapping": "proxy",
+      "regions": [
+        "WORLD"
+      ],
+      "exportLinked": true,
+      "note": "Customer location (inferred): Korea ₩72.8bn vs ₩38.9bn; Europe ₩4.8bn vs ₩2.5bn; North America and Asia under ₩1bn each. Hydrogel face masks ₩62.9bn vs ₩33.1bn (+90.2%). One customer took ₩54.8bn vs ₩29.3bn (69.8% vs 68.9%; the H1 2025 report's C사 carries the identical ₩29.3bn, so it is inferred to be the same customer, not stated); the filing does not name it."
+    }
+  ],
+  "categories": {
+    "groups": [
+      {
+        "id": "all",
+        "label": "All cosmetics",
+        "buckets": [
+          "skincare",
+          "functional",
+          "makeup",
+          "sheet_masks",
+          "other"
+        ],
+        "compared": true
+      }
+    ],
+    "rationale": "The ODM rule, the board's default: the Korea entity is compared with Korea's total cosmetics exports to the World, because most of its sales go to brand owners whose onward export destinations are not disclosed. Its own direct exports, where disclosed, are named in the line note. Genic is a hydrogel-mask specialist (face masks 80%, eye patches 4%), and its masks fall under 3304.99 in the customs rulings (Skincare, or Functional with a claim), not the sheet-mask line. The World default is kept so every ODM is read on one rule; a Skincare + Functional & sun care + Sheet masks basket, which fits its products better, is carried beside it as a labelled context comparison."
+  },
+  "secondary": {
+    "label": "Skincare, Functional & sun care and Sheet masks exports (context)",
+    "note": "Hydrogel masks are 84.4% of revenue (face 80.0%, eye patches 4.4%; H1 2026) and fall under 3304.99 in the customs rulings: Skincare, or Functional & sun care with an MFDS functional claim, which the filing states for its own Cellderma line. How the ODM volume splits between the two is not disclosed, so they are summed. Essence sheet masks (5.4%) are the Sheet masks line. Other skincare (7.7%) is Skincare, or Functional & sun care where a product carries a functional claim; the filing's R&D results name two that do, a barrier cream that passed MFDS functional review and a sunscreen reported as a UV-protection functional cosmetic. The rest is film and nose packs (0.6%), which the filing describes as collagen film cosmetics for export to China, and other sales (1.9%), whose main item it gives as raw materials and components. Makeup and Other cosmetics are left out: the product table lists neither. Context beside the ODM default, not a replacement for it.",
+    "categories": {
+      "groups": [
+        {
+          "id": "masks_skincare",
+          "label": "Hydrogel and sheet masks, skincare",
+          "buckets": [
+            "skincare",
+            "functional",
+            "sheet_masks"
+          ],
+          "compared": true
+        }
+      ],
+      "rationale": "Genic's own categories (its hydrogel-mask specialism), shown as context only."
+    }
+  },
+  "sources": [
+    {
+      "what": "Separate and consolidated revenue; regional note; customer A with its prior-period comparative",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813001174",
+      "where": "H1 2026 half-year report: income statement, note 4(3), note 4(5)"
+    },
+    {
+      "what": "Product lines (shares of revenue), exports, customers",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813001174",
+      "where": "H1 2026 half-year report, II.4 (품목별 매출 현황)"
+    },
+    {
+      "what": "Functional products named in the R&D results (a barrier cream, a sunscreen)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813001174",
+      "where": "H1 2026 half-year report, II.6 (연구개발 실적)"
+    },
+    {
+      "what": "H1 2025 product lines, exports, customers",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814002438",
+      "where": "H1 2025 half-year report, II.4"
+    }
+  ],
+  "firstDisclosure": {
+    "date": "2026-08-13",
+    "kind": "report",
+    "what": "H1 2026 half-year report (반기보고서)",
+    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813001174"
+  },
+  "customers": {
+    "basis": "consolidated",
+    "measure": "largest",
+    "current": {
+      "state": "value",
+      "period": "H1 2026",
+      "pct": 69.8,
+      "krwMn": 54841.6,
+      "how": "derived",
+      "derived": "A사 ₩54,841,649k ÷ consolidated revenue ₩78,566,374,757 = 69.80%"
+    },
+    "prior": {
+      "state": "value",
+      "period": "H1 2025",
+      "pct": 68.91,
+      "krwMn": 29272.2,
+      "how": "derived",
+      "derived": "₩29,272,178k ÷ consolidated revenue ₩42,476,915,748 = 68.91%"
+    },
+    "notes": [
+      "The H1 2025 report labels it C사; the match rests on the identical ₩29,272,178k comparative, so it is inferred, not stated."
+    ],
+    "sources": [
+      {
+        "what": "A사 ₩54,841,649k (H1 2026) and ₩29,272,178k (H1 2025)",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813001174",
+        "where": "H1 2026 half-year report: consolidated note 4(5); II.4 다.; income statement"
+      },
+      {
+        "what": "C사 ₩29,272,178k (H1 2024 ₩2,285,250k), a new customer",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814002438",
+        "where": "H1 2025 half-year report, consolidated note 4(5)"
+      }
+    ]
+  },
+  "confidence": "verified",
+  "caveats": [
+    "About 92% of revenue is booked in Korea (92.6% in H1 2026, 91.6% in H1 2025), mostly to one unnamed customer; the export link runs only through that customer's exports, whose destinations are not disclosed.",
+    "The regional note's foreign rows are below II.4 export sales in both periods (by ₩0.43bn and ₩0.28bn); the filing does not explain the gap.",
+    "No IR deck: the filing is the only source."
+  ],
+  "reviewed": "2026-10-01"
+}

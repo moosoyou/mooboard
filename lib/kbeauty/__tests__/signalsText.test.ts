@@ -346,7 +346,7 @@ describe("R2.5 Concentration as filed", () => {
   it("joins the customer and region lines with the limit, neutral", () => {
     const d = driverById("genic")!;
     const t = concentrationText(concentrationRows(d, null))!;
-    expect(t.text).toBe("Largest customer: 69.8% of revenue, H1 2026 (consolidated, unnamed, derived); H1 2025: 68.9%. Largest disclosed line: Korea parent 100% of H1 2026 revenue (H1 2025 100%) · H1 2026: compared via a proxy 100%.");
+    expect(t.text).toBe("Largest customer: 69.8% of revenue, H1 2026 (consolidated, unnamed, derived); H1 2025: 68.9%. Largest disclosed line: Korea parent 100% of 3Q26 revenue (3Q25 100%) · 3Q26: compared via a proxy 100%.");
     expect(t.limit).toBe(CONCENTRATION_LIMIT);
     // The notes' 10% rule, not a ceiling on what filings name (Silicon2's Boots UK is 4.1%).
     expect(CONCENTRATION_LIMIT).toMatch(/The notes must disclose a customer at 10% of revenue or more \(K-IFRS 1108, IFRS 8 ¶34\), so 'no customer at 10% or more' means none that large, not none/);

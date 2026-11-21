@@ -35,8 +35,8 @@ const REGISTERS = new Map(COMPANY_HISTORIES.map((r) => [r.companyId, r.events] a
 /** The records on the board on 6 Oct 2026 (before the 3Q26 re-transcription): the pinned reads are that day's. */
 const BOARD = boardBefore3Q26(COMPANY_DRIVERS);
 /** The records on 3Q26 since the 3Q26 re-transcription (21 Nov 2026), in board order, and the records they replaced, in archive order. */
-const ON_3Q26 = ["dalba-global", "clio", "manyo", "silicon2", "amorepacific", "lg-hnh", "cosmax", "cosmecca"];
-const ARCHIVED = ["clio 2Q26", "manyo H1 2026", "silicon2 H1 2026", "dalba-global H1 2026", "cosmecca H1 2026", "amorepacific H1 2026", "lg-hnh H1 2026", "cosmax H1 2026"];
+const ON_3Q26 = ["dalba-global", "clio", "ifamily-sc", "manyo", "silicon2", "amorepacific", "lg-hnh", "cosmax", "kolmar-korea", "cosmecca", "cnc-intl", "genic"];
+const ARCHIVED = ["clio 2Q26", "manyo H1 2026", "silicon2 H1 2026", "dalba-global H1 2026", "cosmecca H1 2026", "amorepacific H1 2026", "lg-hnh H1 2026", "cosmax H1 2026", "kolmar-korea H1 2026", "cnc-intl H1 2026", "ifamily-sc H1 2026", "genic H1 2026"];
 const SPANS = [...new Map(BOARD.flatMap((d) => [d.current, d.prior]).map((s) => [spanKey(s), s])).values()];
 const FX = new Map<string, FxAverage>(SPANS.map((s) => [spanKey(s), fxAt(1400, s)]));
 
@@ -328,12 +328,17 @@ describe("the capture: each record's first disclosure, and the archive", () => {
       expect(["preliminary", "deck", "report"]).toContain(f.kind);
       expect(f.what, d.companyId).not.toMatch(/예고|기업설명회|IR\)?개최/);
       // A preliminary filing, where there is one, is the earlier of the two: never after the period's own report.
-      // Only filings after the period ended carry its figures (a 3Q26 record also cites the H1 2026 report it subtracts).
+      // Only reports filed after the period ended carry its figures (a 3Q26 record also cites the H1 2026 report it
+      // subtracts; Kolmar Korea's toothpaste-transfer filing of 1 Oct 2026 carries none).
       const ended = `${d.current.to.replace("-", "")}31`;
-      const report = d.sources.concat(d.customers.sources).map((s) => /rcpNo=(2026\d{4})/.exec(s.url)?.[1]).filter((x): x is string => !!x && x > ended);
+      const report = d.sources
+        .concat(d.customers.sources)
+        .filter((s) => /report/.test(s.where ?? ""))
+        .map((s) => /rcpNo=(2026\d{4})/.exec(s.url)?.[1])
+        .filter((x): x is string => !!x && x > ended);
       if (report.length) expect(f.date.replace(/-/g, "") <= report.sort()[0], d.companyId).toBe(true);
     }
-    // No preliminary results filed: the half-year report (VT, iFamily SC, Genic) or the 3Q26 quarterly report (Manyo) is the first disclosure.
+    // No preliminary results filed: the half-year report (VT) or the 3Q26 quarterly report (iFamily SC, Manyo, Genic) is the first disclosure.
     expect(COMPANY_DRIVERS.filter((d) => d.firstDisclosure.kind === "report").map((d) => d.companyId)).toEqual(["vt", "ifamily-sc", "manyo", "genic"]);
     expect(driverById("apr")!.firstDisclosure.date).toBe("2026-08-05");
   });

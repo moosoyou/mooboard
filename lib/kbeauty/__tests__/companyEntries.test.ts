@@ -27,7 +27,7 @@ import { boardBefore3Q26, fxAt, syntheticCells } from "./companyFixtures";
 
 const C = RESIDUAL_ENTRIES[0];
 /** The records on the board whose filed comparison holds c (21 Nov 2026). */
-const LETTERED_FILED = ["cosmax", "cosmecca", "dalba-global"];
+const LETTERED_FILED = ["cnc-intl", "cosmax", "cosmecca", "dalba-global", "genic", "kolmar-korea"];
 const REGISTERS = new Map(COMPANY_HISTORIES.map((r) => [r.companyId, r.events] as const));
 const GROWTH = { region: { US: 1.3, EU27: 1.2, JP: 1.1, CN: 0.9, ASEAN: 1.15, UK: 1.6, ME: 1.2, RUCA: 1.1, HK: 1.05, TW: 1.1, ROW: 1.25 } };
 
@@ -285,9 +285,10 @@ describe("the filed comparison is lettered by the same rule", () => {
       if (ra && any) expect(ra.text, e.companyId).toMatch(/[+−]?\d+\.\d%\[c\] — a difference of [+−]\d+\.\dpp\[c\]\.$/);
       if (ra && !any) expect(ra.text, e.companyId).not.toMatch(MARK_SPLIT);
     }
-    // The 3Q26 records whose compared lines read World or Rest of world: d'Alba's Others (Rest of world) and
-    // Cosmecca's parent (World). CLIO's, Manyo's and Silicon2's 3Q26 lines read named destinations only; the records
-    // on H1 2026 or 2Q26 do not reach Aug 2026.
+    // The 3Q26 records whose compared lines read World or Rest of world: d'Alba's Others (Rest of world) and the ODM
+    // parents (World: Cosmax, Kolmar Korea, Cosmecca, C&C International, Genic). CLIO's, Manyo's, Silicon2's,
+    // Amorepacific's and LG H&H's 3Q26 lines read named destinations only, iFamily SC compares none; the records on
+    // H1 2026 or 2Q26 do not reach Aug 2026.
     expect(lettered.sort()).toEqual(LETTERED_FILED);
     // The records whose filed period reaches the entry's month.
     expect(NOW.companies.filter((e) => e.record.current.to >= C.period).map((e) => e.companyId).sort()).toEqual(

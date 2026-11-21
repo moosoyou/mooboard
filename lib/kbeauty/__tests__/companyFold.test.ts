@@ -356,7 +356,8 @@ describe("the ODM path", () => {
   });
 
   it("World growth equals the growth of every named partner plus Rest of world", () => {
-    const f = foldCompany({ driver: driverById("kolmar-korea")!, market: ctxOf({ region: { US: 2 } }), fx: FLAT_FX });
+    // The H1 2026 record, as it was on the board on 6 Oct 2026 (archived since its 3Q26 record shipped).
+    const f = foldCompany({ driver: recordOnBoard("kolmar-korea", "2026-10-06")!, market: ctxOf({ region: { US: 2 } }), fx: FLAT_FX });
     const named = NAMED_PARTNERS.length;
     const lines = BASES.all.buckets.flatMap((b) => b.codes).length;
     const prior = lines * (named * BASE + ROW_BASE);
@@ -365,7 +366,8 @@ describe("the ODM path", () => {
   });
 
   it("carries C&C's Makeup comparison as a labelled secondary beside the default", () => {
-    const f = foldCompany({ driver: driverById("cnc-intl")!, market: ctxOf({ bucket: { makeup: 1.1, skincare: 1.4, functional: 1.4, sheet_masks: 1.4, other: 1.4 } }), fx: FLAT_FX });
+    // The H1 2026 record, as it was on the board on 6 Oct 2026 (archived since its 3Q26 record shipped).
+    const f = foldCompany({ driver: recordOnBoard("cnc-intl", "2026-10-06")!, market: ctxOf({ bucket: { makeup: 1.1, skincare: 1.4, functional: 1.4, sheet_masks: 1.4, other: 1.4 } }), fx: FLAT_FX });
     expect(f.mix!.marketGrowth).toBeGreaterThan(0.3);
     expect(f.secondary!.label).toMatch(/Makeup/);
     expect(f.secondary!.mix!.marketGrowth).toBeCloseTo(0.1, 12);
@@ -374,7 +376,8 @@ describe("the ODM path", () => {
 
   it("carries Genic's Skincare + Functional & sun care + Sheet masks comparison as a labelled secondary beside the default", () => {
     const g = { bucket: { skincare: 1.2, functional: 1.2, sheet_masks: 1.2, makeup: 2.0, other: 2.0 } };
-    const f = foldCompany({ driver: driverById("genic")!, market: ctxOf(g), fx: FLAT_FX });
+    // The H1 2026 record, as it was on the board on 6 Oct 2026 (archived since its 3Q26 record shipped).
+    const f = foldCompany({ driver: recordOnBoard("genic", "2026-10-06")!, market: ctxOf(g), fx: FLAT_FX });
     // The default stays all cosmetics to the World — here pulled up by makeup and other.
     expect(f.mix!.marketGrowth).toBeGreaterThan(0.3);
     expect(f.readsAs!.text).toMatch(/^Genic's Korea-entity revenue .*Korea's total cosmetics exports to the World/);
@@ -394,7 +397,8 @@ describe("the ODM path", () => {
 
 describe("iFamily SC — not disclosed", () => {
   it("shows its own growth with no market comparison, no mix and no nowcast", () => {
-    const d = driverById("ifamily-sc")!;
+    // The H1 2026 record, as it was on the board on 6 Oct 2026 (archived since its 3Q26 record shipped).
+    const d = recordOnBoard("ifamily-sc", "2026-10-06")!;
     const ctx = ctxOf();
     const f = foldCompany({ driver: d, market: ctx, fx: FLAT_FX });
     expect(f.disclosure).toBe("not_disclosed");
