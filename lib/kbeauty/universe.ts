@@ -83,6 +83,19 @@ export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
     on: "2026-10-22",
     what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), by which its Amazon.co.jp listing is titled (it names the brand in Latin only as 'BOH', three letters too common elsewhere to be a key), and reworded CJ Olive Young's note, which said the Amazon shelf cannot see it, and the notes of Amorepacific, Amorepacific Holdings, LG H&H, Hugel, Dongkook Pharmaceutical, PFD and six ODMs, so that no Amazon slot reads as demand, sales or revenue",
   },
+  // ready/kbeauty-universe-nov: the November review (notes/kbeauty-work univ-review/{A,B,C}.md, applied
+  // 2026-11-21 with the Q3 2026 quarterly reports, which every listed Korean row filed by 2026-11-16).
+  // Dated for a merge on 2026-11-21; whoever merges it on a later day moves this date, and the
+  // reference.test.ts pins, to the merge day.
+  {
+    on: "2026-11-21",
+    what:
+      "changed the rows that the Q3 2026 quarterly reports, audits and filings since the October pass move: It's Hanbul's NeoPharm stake to 43.16% of the shares outside treasury, " +
+      "Hugel's share count after the 2026-11-11 cancellation (Aphrodite 45.57% of issued), LG H&H's purchase of the last 25% of hince's owner Viva Wave (100% from 2026-11-10), " +
+      "the failed Marubeni tender for iFamily SC, VT's cancellation of its treasury shares, Goodai Global's KOSPI preliminary listing review (filed 2026-11-13), " +
+      "Wonik's CMS Lab stake (90.47%), Vitzrosys's PFD stake (18.91%, carried at fair value, not equity-accounted), CJ Corp's Olive Young stake on both share bases " +
+      "and Cosmax BTI's history, and moved MEDITHERAPY and Dr.Melaxin from 'parent not established' to the companies that sell them",
+  },
 ];
 
 export const KBEAUTY_COMPANIES: Company[] = [
@@ -110,10 +123,12 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "2024-10-18 → 10-30, relisted 2024-10-31 — so per-share figures before 2024-10-31 are on the old 5x " +
       "basis. H1 2026 revenue ₩1,360.9bn, 90.5% exported (FY2025 ₩1,527.3bn). APR is absorbing its 100% " +
       "device-making subsidiary APR Factory ((주)에이피알팩토리; small-scale merger, merger date 2026-12-31, no new " +
-      "shares) — no brand or consolidation change. Corporate site apr-in.com — aprbeauty.com is an " +
-      "UNRELATED Toronto firm.",
-    // The APR Factory merger date — the next structural checkpoint.
-    reviewBy: "2026-12-31",
+      "shares) — no brand or consolidation change. KRX designated APR an unfaithful-disclosure company " +
+      "(불성실공시법인) on 2026-11-12 for not filing its Q3 2026 preliminary results on time: a ₩8mn fine, 0 " +
+      "penalty points, no listing-eligibility review (KRX notice, 2026-11-11). Corporate site apr-in.com — " +
+      "aprbeauty.com is an UNRELATED Toronto firm.",
+    // The APR Factory merger registration (2027-01-06) — the next structural checkpoint.
+    reviewBy: "2027-01-15",
     channelMateriality: "material",
     channelNote:
       "Most of its revenue is exports, and Amazon is one of the shelves it sells on abroad.",
@@ -208,7 +223,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "a d'Alba call option after 3 years and put options for the sellers, founder and fund against " +
       "d'Alba. Accounting classification not yet " +
       "disclosed; a minority stake, not mapped.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "material",
     channelNote:
       "Most of its sales are exports, and Amazon is one of the shelves it sells on abroad.",
@@ -295,7 +310,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelNote:
       "About half of its revenue is booked in Korea (domestic 39%; duty-free and cross-border 13%), through " +
       "channels this shelf cannot see. Amazon is one channel of the business; its slots there are places in Amazon's ranking, not sales.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     brands: [
       { brand: "Laneige", brandJa: "ラネージュ", brandKo: "라네즈", confidence: "verified", note: "Cosmetics division" },
       {
@@ -402,7 +417,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "AMOREPACIFIC Group (아모레퍼시픽그룹) to AMOREPACIFIC Holdings Corp. in March 2025; ticker " +
       "unchanged — key on the number. Holds the five subs below directly — Innisfree 90.4%, the other " +
       "four 100% — plus Osulloc Farm 98.6% and Pacific Tech 100%.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "minor",
     // Not "indirect": beside the scorecard's DIRECT chip (consolidated) that read as the ticker not carrying the slot.
     // Not "not the holding company's own" either: the scorecard credits Innisfree to 002790.KS as DIRECT, and the
@@ -460,12 +475,12 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "comparatives. LG H&H USA sold The Avon Company (US) to Stratford Worldwide, closing 2026-09-01 " +
       "(USD 5.6mn, after converting USD 206mn of intercompany loans to equity), and Avon Canada is to " +
       "follow for USD 1; Avon was never mapped. A reported Torriden review (press 2026-01-27) was " +
-      "formally dropped 2026-05-19. The Haitai htb (해태htb) beverage review is still undecided per repeated " +
-      "rumour " +
-      "replies (next re-filing due 2026-12-17); a Coca-Cola Beverage sale was denied as groundless " +
-      "(2026-06-18).",
-    // Covers the Viva Wave option window (~Oct–Nov 2026) and the Q3 report.
-    reviewBy: "2026-12-31",
+      "formally dropped 2026-05-19. In the Haitai htb (해태htb) beverage review, LG H&H has named a " +
+      "preferred bidder for its stake (보라티알컨소시움), which it says is not a signed agreement, with no " +
+      "price or terms set (rumour reply, 2026-11-18; next re-filing due 2027-05-17); a Coca-Cola Beverage " +
+      "sale was denied as groundless.",
+    // The Viva Wave option closed 2026-11-10 (Q3 2026 quarterly report, 분기보고서, filed 2026-11-16).
+    reviewBy: "2027-06-30",
     channelMateriality: "minor",
     // "Its cosmetics volume runs through China, duty-free and Olive Young" was the
     // claim baca908 struck from Amorepacific's note, and it is as stale here: its
@@ -521,11 +536,22 @@ export const KBEAUTY_COMPANIES: Company[] = [
           "DART brand tables, so it may be dormant.",
       },
       {
-        brand: "hince", brandJa: "ヒンス", brandKo: "힌스", stakePct: 75, consolidated: true, confidence: "verified",
+        brand: "hince", brandJa: "ヒンス", brandKo: "힌스", stakePct: 75, consolidated: true, to: "2026-11-10", confidence: "verified",
         note:
-          "via Viva Wave (비바웨이브) — 75% for ₩44.4bn (signed 2023-09-25, closed 2023-11-20); call/put on the " +
-          "remaining 25% open three years after closing, i.e. ~Oct–Nov 2026; LG also holds a right of first " +
-          "refusal on it. hince.co.kr seller of record is Viva Wave (주식회사 비바웨이브).",
+          "via Viva Wave (비바웨이브) — 75% for ₩44.4bn (signed 2023-09-25, closed 2023-11-20), with a call/put " +
+          "on the remaining 25% from three years after closing. hince.co.kr seller of record is Viva Wave " +
+          "(주식회사 비바웨이브).",
+      },
+      // The second era starts on the day the option price was paid: the board approved buying the last 25%
+      // on 2026-11-03 (특수관계인으로부터 주식의 취득) and the Q3 2026 report records the ₩15,378mn as paid on
+      // 2026-11-10.
+      {
+        brand: "hince", brandJa: "ヒンス", brandKo: "힌스", stakePct: 100, consolidated: true, from: "2026-11-10", confidence: "verified",
+        note:
+          "via Viva Wave (비바웨이브), 100% since 2026-11-10: LG H&H exercised its option on the remaining 25% " +
+          "(10,893 shares, held by Viva Wave's director 허재석) for ₩15.38bn, approved 2026-11-03 and paid " +
+          "2026-11-10 (LG H&H Q3 2026 quarterly report, 분기보고서). hince.co.kr seller of record is Viva Wave " +
+          "(주식회사 비바웨이브).",
       },
       // TWO ERAS. This row used to be a single 100% era from 2025-01-01 — a
       // date no filing carries — so every banked day before 2025 resolved to
@@ -641,7 +667,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "mapped. ROUTE TO MARKET: CLIO ran its own Club Clio brand-store chain (100+ stores in 2018) and " +
       "closed the last in H1 2022; online and health-and-beauty (H&B) stores were 66% of Q1 2023 sales " +
       "(IB Tomato, 2023-06-30).",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [
       { brand: "CLIO", brandJa: "クリオ", brandKo: "클리오", confidence: "verified" },
@@ -695,7 +721,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "went to affiliate Shinsegae Casa (신세계까사) for ₩91.7bn with a 2026-01-01 transfer date and is now " +
       "a discontinued operation. Controlled by Shinsegae Inc. (신세계) 39.71% plus Shinsegae Inc.'s own " +
       "largest shareholder (정유경, 29.77% of it) with 15.45% directly (55.16%) at 2026-06-30.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [
       {
@@ -760,7 +786,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "fund. 100% subs: Manyo Gongjang Japan and Manyo Factory US LLC (set up 2026-01-22). Route to " +
       "market per press (Asiae CORE, 2024-04-24): Olive Young at home; Japan moving from online to " +
       "offline; US Costco and Ulta placements planned for 2024.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [
       { brand: "ma:nyo", brandJa: "マニョ", brandKo: "마녀공장", aliases: ["manyo", "manyo factory"], confidence: "verified" },
@@ -804,7 +830,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "completion is not separately disclosed). H1 2026 consolidated revenue ₩126.6bn; separate sales " +
       "69.8% export. MERZY sits in 100% sub MeFactory (㈜미팩토리). A'PIEU was shopped and shelved (see " +
       "brand note).",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     // WAS 'minor', and deliberately NOT carried forward. That declaration rested
     // on "sells primarily through Korean offline stores", which the company's
     // own 2025-12-11 filing refutes: it is closing those stores and names
@@ -866,17 +892,18 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "Laminating, via 100% sub GMP (㈜지엠피) spun off 2023-07-03, is 5.9%. Cube Entertainment (a 30.61% " +
       "stake bought from IHQ for ₩29.1bn in Feb 2020 — press: Asiae CORE, 2020-02-25) was " +
       "deconsolidated on a 2024-07-22 partial sale and is now a 9.34% equity-method stake; Cube, listed as " +
-      "an affiliate (관계사), separately holds 12.29% of VT inside the 39.25% group. VT Cosmetics is " +
+      "an affiliate (관계사), separately holds 4,294,839 VT shares (12.85% since the 2026-10-20 cancellation) inside the founder's group. VT Cosmetics is " +
       "in-house: VT Cosmetic (㈜브이티코스메틱) was absorbed by the listed GMP (㈜지엠피) on 2019-10-11, " +
       "which was renamed VT GMP (브이티지엠피) and then VT (브이티) on 2023-07-03. Finished goods are bought " +
       "from ODMs Cosmecca Korea (코스메카코리아) and 65.62%-owned consolidated sub ENC (㈜이앤씨; raised " +
       "from 55.67% on 2025-07-24 per VT's acquisition-decision filing of that date); the filing says Reedle " +
-      "Shot is made via ENC. The largest shareholder, one of two co-CEOs (정철), holds 16.96%, the group " +
-      "39.25% at 2026-06-30, unchanged through 2026-09-11 (5% reports for " +
-      "a share pledge on 2026-08-28 and a lending extension on 2026-09-11, with no change in holdings). A " +
-      "₩15.0bn buyback of ~1.02mn shares (~2.9%), running 2026-08-14 to 2026-11-12 with the shares to be " +
-      "cancelled, will lift these percentages slightly.",
-    reviewBy: "2026-12-31",
+      "Shot is made via ENC. The largest shareholder, one of two co-CEOs (정철), holds 5,925,531 shares and " +
+      "the group 13,714,039, unchanged through 2026-11-20 (5% reports for a share pledge on 2026-08-28 and " +
+      "loan extensions on 2026-09-11, 2026-10-02 and 2026-11-20): 16.96% / 39.25% of 34,941,838 shares, and " +
+      "17.73% / 41.04% of 33,416,480 since VT bought back 1,219,878 shares for ₩15.0bn (2026-08-14 to " +
+      "10-06) and cancelled all 1,525,358 treasury shares on 2026-10-20 (KRX change-listing effective " +
+      "2026-11-05).",
+    reviewBy: "2027-06-30",
     channelMateriality: "material",
     channelNote:
       "Cosmetics is nearly all of its revenue and most of its sales are abroad, with Amazon one of its " +
@@ -911,9 +938,14 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "Nuse (2023-06) and RDRD (skincare, 2026-02). The founder-CEO (김태욱) holds 28.40%; the group holds " +
       "43.34%, incl. a co-CEO (김성현) at 14.00%, at 2026-06-30. The rise from 41.70% is almost entirely the " +
       "2026-06-11 treasury-share cancellation (17,319,900 → 16,681,385 shares); the only holding change is " +
-      "+7,970 shares to a director from the 2026-05-21 treasury-share staff bonus, not market buying. No " +
-      "change of control and no M&A in the 2025-26 filings.",
-    reviewBy: "2026-12-31",
+      "+7,970 shares to a director from the 2026-05-21 treasury-share staff bonus, not market buying; the " +
+      "same holdings stand at 2026-09-30 (Q3 2026 quarterly report, 분기보고서). Marubeni Corporation, through " +
+      "its 100%-owned Welliant Co., Ltd. (웰라이언트 주식회사), tendered for 20–28% of the shares at ₩12,000 " +
+      "(2026-10-23 to 11-11) with the board's support. It FAILED: 3,084,986 shares (18.5%) were tendered, " +
+      "short of the 3,336,277 minimum, so none were bought, the side letter with the two co-CEOs never took " +
+      "effect and Marubeni holds no shares (tender result report, 공개매수결과보고서, 2026-11-13). No change " +
+      "of control.",
+    reviewBy: "2027-06-30",
     channelMateriality: "material",
     // First judged on a one-day probe of Japan's Makeup ladder (2026-09-20).
     // Where rom&nd holds slots is the profile's live line now (shelfPresence.ts),
@@ -984,7 +1016,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "third-party output for medicube and forment (both APR), Arencia, Jung Saem Mool, ELROEL and " +
       "Vaseline. That is manufacturing margin, never ownership. Also runs pet-food subsidiaries (오션, " +
       "베이펫), ~4% of H1 2026 revenue.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [
       {
@@ -1031,22 +1063,29 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // at 2026-06-30). Over what can vote, the holder has a MAJORITY today,
     // which is what a take-private reading turns on — but the 2026-08-21 EGM
     // approved a hold-and-dispose plan, NOT keeping the block (H1 2026 report,
-    // 자기주식 취득ㆍ처분ㆍ소각 계획; press on the EGM result): cancel
-    // 1,037,872 (300,000 + 735,531 + 2,341) and deliver 447,226 to staff as
-    // options/RSUs. Once delivered, the stake is 5,566,791 / (12,515,173 −
+    // 자기주식 취득ㆍ처분ㆍ소각 계획; the EGM proxy): cancel 1,037,872
+    // (300,000 + 735,531 + 2,341) and deliver 447,226 to staff as
+    // options/RSUs. The first 300,000 were cancelled on 2026-11-11 (board
+    // 2026-11-04, 주식소각결정; registered that day per the Q3 2026 report):
+    // issued 12,215,173, treasury 1,185,098. Once delivered, the stake is 5,566,791 / (12,515,173 −
     // 1,037,872) = ~48.5% of the shares that vote. The share basis leads — it
     // is the row's correction. The treasury percentage is stated on the SAME
     // issued count as the 44.48%: 1,500,741 of 12,515,173 is 12.0% (12.2% was
     // the pre-conversion count).
     revenueNote:
-      "44.48% OF ISSUED SHARES IS ~50.5% OF THE SHARES THAT VOTE — FOR NOW: the largest shareholder, " +
-      "Aphrodite Acquisition Holdings LLC (Cayman), holds 5,566,791 of the 12,515,173 shares issued after " +
-      "converting its own CB in July 2026, and Hugel's treasury shares carry no vote: 1,500,741 at " +
-      "2026-06-30 (12.0% of issued; 12.2% before that conversion), 1,485,098 (11.87%) by the 2026-08-21 " +
-      "EGM (press). That EGM approved a hold-and-dispose plan, not keeping the block: 447,226 shares " +
-      "(3.57%) go to staff as options/RSUs and the other 1,037,872 (8.29%) are to be cancelled, 300,000 of " +
-      "them in 2026. Once the staff shares are delivered, the same stake is ~48.5% of the shares that " +
-      "vote — no longer a majority. With special relations the group holds 45.58% of issued. KOSDAQ since " +
+      "44.48% OF ISSUED SHARES (45.57% AFTER THE 2026-11-11 CANCELLATION) IS ~50.5% OF THE SHARES THAT " +
+      "VOTE — FOR NOW: the largest shareholder, Aphrodite Acquisition Holdings LLC (Cayman), holds 5,566,791 " +
+      "of the 12,515,173 shares issued after converting its own CB in July 2026 (unchanged at 2026-09-30), " +
+      "and Hugel's treasury shares carry no vote: 1,500,741 at 2026-06-30 (12.0% of issued; 12.2% before " +
+      "that conversion), 1,485,098 (11.87%) at the 2026-08-21 EGM (the EGM proxy, 참고서류, filed " +
+      "2026-08-06). That EGM approved a hold-and-dispose plan, not keeping the block: 447,226 shares " +
+      "(3.57%) go to staff as options/RSUs and the other 1,037,872 (8.29%) are to be cancelled. The first " +
+      "300,000 were cancelled on 2026-11-11 (board decision 2026-11-04, 주식소각결정), taking issued shares " +
+      "to 12,215,173 and treasury to 1,185,098 (Q3 2026 quarterly report, 분기보고서), so the same stake is " +
+      "45.57% of issued; the voting-basis figure does not move (5,566,791 of 11,030,075, 50.47%), as " +
+      "treasury shares carried no vote. Once the staff shares are delivered, the same stake is ~48.5% of " +
+      "the shares that vote — no longer a majority. With special relations the group held 45.58% of " +
+      "issued before the cancellation. KOSDAQ since " +
       "2015-12-24. A toxin company with a skincare line: Wellage cosmetics was ₩36.5bn, 14.35% of H1 2026 " +
       "consolidated revenue of ₩254.5bn (toxin 57.8%, filler/skinbooster 25.9%), so the Wellage line " +
       "is a small part of this ticker. Aphrodite's co-largest holders are CBC's C-Bridge V Investment Six " +
@@ -1058,11 +1097,10 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "membership, not consolidation, so there is no parent link. OPEN, UNRESOLVED: every three months " +
       "since a 2022-07-12 Bloomberg take-private report, Hugel re-files that the holder is reviewing " +
       "'strategic options' and nothing is decided (undecided, 미확정: not a plan, so listing state is " +
-      "unchanged). The next re-filing is due 2026-11-06.",
-    // NOT the 2026-12-31 the other re-verified rows carry. The take-private
-    // re-disclosure falls on 2026-11-06; a December date would let the
-    // staleness gate sleep through it for seven weeks.
-    reviewBy: "2026-11-30",
+      "unchanged); the 2026-11-06 re-filing said the same, and the next is due 2027-02-05.",
+    // Set just after the next take-private re-filing (due 2027-02-05), so the
+    // staleness gate cannot sleep through it.
+    reviewBy: "2027-02-28",
     channelMateriality: "unassessed",
     brands: [
       {
@@ -1099,7 +1137,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "~₩70bn, operating since 2025-04). The largest shareholder ((주)세심) and its group hold 62.61% of " +
       "voting shares (68.58% incl. " +
       "equity-linked) at 2026-09-08, after off-market buying.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [
       {
@@ -1147,7 +1185,8 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "The cosmetics arm (Centellian 24) is about 30% of consolidated revenue (1Q26) and is expanding " +
       "offline in Japan and the US; Amazon is one of its shelves, so the shelf is a relevant channel here, unlike " +
       "for most pharma issuers.",
-    source: "https://www.dkpharm.co.kr/m/esg/esg_result3.php",
+    // H1 2026 반기보고서 (KRX KIND copy acptno 20260814000307) — DK&Com's 20.62% and the listing date.
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814000524",
     revenueNote:
       "KOSDAQ since 2007-05; never KOSPI. The cosmetics arm is now the largest division — 1Q26 Healthcare " +
       "₩99.8bn vs OTC ₩44.5bn + ETC ₩53.7bn — but cosmetics is ₩76.3bn of that Healthcare line, i.e. ~30% " +
@@ -1157,7 +1196,10 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "NAME TRAPS: not 동국홀딩스 001230.KS (Dongkuk Steel), not 동국생명과학, not 동아제약. Also consolidates a " +
       "separate cosmetics ODM subsidiary, 리봄화장품 Ribom (~₩32.1bn FY2025), reported on its own line — " +
       "Centellian 24 is NOT in it, so a Ribom-made brand appearing on an Amazon list is a distinct ODM row, " +
-      "never a second Centellian 24 row, or the roll-up double-counts this ticker.",
+      "never a second Centellian 24 row, or the roll-up double-counts this ticker. An EGM on 2026-11-27 " +
+      "votes on renaming the company 디케이센텔리안 주식회사 (board 2026-10-12); no English name is filed. " +
+      "Screen on 086450.",
+    // The 2026-11-27 rename EGM: record the result and the new name only once it is filed.
     reviewBy: "2026-12-31",
     brands: [
       {
@@ -1187,16 +1229,21 @@ export const KBEAUTY_COMPANIES: Company[] = [
     ticker: "214450.KQ",
     listed: true,
     tier: "brand_owner",
-    confidence: "likely",
+    confidence: "verified",
     channelMateriality: "unassessed",
+    // H1 2026 반기보고서 (KRX KIND copy acptno 20260814002436) — listing date, revenue mix, the cosmetics
+    // line's name; holders re-read in the Q3 2026 quarterly report (분기보고서).
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002997",
     channelNote:
       "Read any absence of Rejuran as unproven: " +
       "until the brand key was corrected the matcher was looking for the two consecutive words " +
       "'Rejuran Cosmetic', which no product title carries, so the shelf could not have found it.",
     revenueNote:
-      "A PDRN/PN medical-aesthetics company whose cosmetics line rides the same platform as its " +
-      "injectables — so cosmetics is a fraction of the P&L, not the business.",
-    reviewBy: "2026-12-31",
+      "KOSDAQ since 2015-07-24. A PDRN/PN medical-aesthetics company whose cosmetics line (Rejuran " +
+      "Cosmetic, 리쥬란 코스메틱) rides the same platform as its injectables: cosmetics was 31.5% of H1 2026 " +
+      "revenue, medical devices 54.2% (H1 2026 half-year report, 반기보고서), so cosmetics is a part of the " +
+      "P&L, not the business. Largest holder 정상수, 30.80% at 2026-09-30.",
+    reviewBy: "2027-06-30",
     brands: [
       {
         // THE SHELF NAME, not the descriptive one. Titles read "Rejuran
@@ -1208,7 +1255,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         brand: "Rejuran",
         brandKo: "리쥬란",
         aliases: ["Rejuran Healer"],
-        confidence: "likely",
+        confidence: "verified",
         note:
           "The cosmetics line only. The PDRN/PN injectable sold under the same name is a prescription " +
           "device, outside consumer beauty, so a shelf hit here is cosmetics.",
@@ -1222,11 +1269,14 @@ export const KBEAUTY_COMPANIES: Company[] = [
     ticker: "092730.KQ",
     listed: true,
     tier: "brand_owner",
-    confidence: "likely",
+    confidence: "verified",
     channelMateriality: "unassessed",
+    // Q3 2026 분기보고서 (filed 2026-11-13) — share counts, treasury (386,733), the holder table and, after
+    // the period, It's Hanbul's 2026-11-04/05 buying; the H1 2026 report names the brands.
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261113000886",
     parent: {
       companyId: "its-hanbul",
-      stakePct: 41.11,
+      stakePct: 43.16,
       consolidated: true,
       from: "2017-05-01",
       confidence: "verified",
@@ -1234,13 +1284,16 @@ export const KBEAUTY_COMPANIES: Company[] = [
         "CONSOLIDATED ON DE FACTO CONTROL, not equity-methoded — the case this field exists to get right. " +
         "It's Hanbul's FY2025 사업보고서 lists 네오팜 under 연결대상 종속회사 with 지배력판단근거 " +
         "'사실상지배력' and states that although the holding is under 50% it can determine NeoPharm's " +
-        "financial and operating policies. THE PERCENTAGE HAS A BASIS: 41.11% is voting shares excluding " +
-        "treasury per that filing (~40.1% of issued shares; the 잇츠한불 외 3인 group is ~42.3%), and a " +
-        "vendor profile will substitute whichever of the three it happens to carry. Control dates from " +
+        "financial and operating policies. THE PERCENTAGE HAS A BASIS: 43.16% is voting shares excluding " +
+        "treasury (6,751,100 of 15,641,256) after on-market buying on 2026-11-04/05 (It's Hanbul 5% report, " +
+        "2026-11-09; NeoPharm's Q3 2026 report); that is 42.12% of issued shares, and the 잇츠한불 외 3인 " +
+        "group holds 43.34% of issued. At FY2025 the same basis read 41.11% (40.12% of issued), and a " +
+        "vendor profile will substitute whichever of these it happens to carry. Control dates from " +
         "2017-05-01, not from the Dec 2015 agreement: 한불화장품 (unlisted) agreed then to buy 27.87% for " +
         "~₩72.1bn, NeoPharm's 최대주주 변경 was disclosed 2016-06-23 at 31.49%, and 잇츠스킨 absorbed its " +
         "own parent 한불화장품 on 2017-05-01 and renamed to 잇츠한불 — which is when THIS ticker became " +
-        "the parent. A 2019 제3자배정 유상증자 lifted the stake to today's level.",
+        "the parent. A 2019 제3자배정 유상증자 lifted the stake to ~40%; on-market buying since (+160,200 " +
+        "shares in H1 2026 and +160,200 on 2026-11-04/05) took it higher.",
     },
     revenueNote:
       "Derma/barrier specialist, and a CONSOLIDATED subsidiary of It's Hanbul 226320.KS — not independent. " +
@@ -1248,7 +1301,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "a statement about what sits UNDER NeoPharm, not about who sits above it. NeoPharm is also where the " +
       "group's profit sits, so 226320's consolidated line reads largely as a NeoPharm read — count the two " +
       "tickers once, not twice.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     brands: [
       {
         brand: "Real Barrier",
@@ -1276,10 +1329,12 @@ export const KBEAUTY_COMPANIES: Company[] = [
           "Real Barrier Cicarelief",
           "Real Barrier Control-T",
         ],
-        confidence: "likely",
+        confidence: "verified",
       },
-      { brand: "Atopalm", brandKo: "아토팜", confidence: "likely" },
-      { brand: "Zeroid", brandKo: "제로이드", confidence: "likely" },
+      // Atopalm, Real Barrier and Zeroid are named as NeoPharm's own cosmetics brands in its H1 2026
+      // half-year report. It also names 더마비 and 티엘스, left out until a Latin name is verified.
+      { brand: "Atopalm", brandKo: "아토팜", confidence: "verified" },
+      { brand: "Zeroid", brandKo: "제로이드", confidence: "verified" },
     ],
   },
   {
@@ -1289,9 +1344,16 @@ export const KBEAUTY_COMPANIES: Company[] = [
     ticker: "226320.KS",
     listed: true,
     tier: "brand_owner",
-    confidence: "likely",
+    confidence: "verified",
     channelMateriality: "unassessed",
-    reviewBy: "2026-12-31",
+    // H1 2026 반기보고서 (KRX KIND copy acptno 20260814002051) — history, brands, NeoPharm; holders re-read
+    // in the Q3 2026 quarterly report (분기보고서).
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002606",
+    revenueNote:
+      "KOSPI since 2015-12-28, listed as It's Skin (잇츠스킨), which absorbed its own parent 한불화장품 " +
+      "(merger effective 2017-05-01) and took the name 잇츠한불. Consolidates NeoPharm 092730.KQ (see that " +
+      "row). Founder family control: 임병철 35.25%, family group 61.59% at 2026-09-30.",
+    reviewBy: "2027-06-30",
     brands: [
       {
         brand: "It's Skin", brandKo: "잇츠스킨",
@@ -1299,7 +1361,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         // is dropped, so "it's skin" is too). The Beyond/Real Barrier rule;
         // no attribution in 74 banked days. 잇츠스킨 stays a key.
         neverMatch: ["It's Skin"],
-        confidence: "likely",
+        confidence: "verified",
       },
     ],
   },
@@ -1310,11 +1372,18 @@ export const KBEAUTY_COMPANIES: Company[] = [
     ticker: "227610.KQ",
     listed: true,
     tier: "brand_owner",
-    confidence: "uncertain",
+    confidence: "verified",
     channelMateriality: "unassessed",
-    revenueNote: "Brand link established from secondaries only — not filing-read.",
-    reviewBy: "2026-12-31",
-    brands: [{ brand: "Neogen Dermalogy", brandKo: "네오젠 더마로지", aliases: ["Neogen"], confidence: "uncertain" }],
+    // H1 2026 반기보고서 (KRX KIND copy acptno 20260814000609) — own-brand list, listing date, holder;
+    // the holder re-read in the Q3 2026 quarterly report (분기보고서).
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814000971",
+    revenueNote:
+      "KOSDAQ since 2017-07-12. A cosmetics ODM that also owns its brands in-house: the H1 2026 half-year " +
+      "report (반기보고서) lists NEOGEN DERMALOGY (네오젠 더마로지), launched as NEOGEN in 2009, among its own " +
+      "brands (자사 브랜드), with no separate brand entity. Largest holder 나종국, 14.64% at 2026-09-30. A 2:1 " +
+      "share consolidation took effect 2026-05-07, so earlier per-share figures are on the old basis.",
+    reviewBy: "2027-06-30",
+    brands: [{ brand: "Neogen Dermalogy", brandKo: "네오젠 더마로지", aliases: ["Neogen"], confidence: "verified" }],
   },
   {
     id: "aekyung",
@@ -1323,8 +1392,11 @@ export const KBEAUTY_COMPANIES: Company[] = [
     ticker: "018250.KS",
     listed: true,
     tier: "brand_owner",
-    confidence: "likely",
+    confidence: "verified",
     channelMateriality: "unassessed",
+    // H1 2026 반기보고서 [기재정정] — brands and holders; the change of control is the 최대주주변경
+    // filing of 2026-03-26 (KRX KIND acptno 20260326002354).
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814004155",
     channelNote:
       "LUNA cannot be counted either way — its name is "
       + "declared unmatchable (FOREO's device carries the same word), so the shelf is blind to it by "
@@ -1333,13 +1405,13 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "KOSPI since 2018-03-22. Cosmetics (AGE20'S, LUNA) sits beside a large household/personal-care " +
       "business (2080, Kerasys), so cosmetics is only part of the P&L. CONTROL CHANGE — two dates, and " +
       "only the second one is the change: SPA signed 2025-10-21 for 16,672,578 shares (63.13%) with a 5% " +
-      "deposit (₩23.5bn) paid that day, and control passing later to 뷰티라이프원(유) + 태광산업 at 31.56% " +
-      "each on a revised ₩444.2bn consideration. The Oct 2025 date that circulates is the signing, not " +
+      "deposit (₩23.5bn) paid that day, and control passing on 2026-03-26 (closing, per the 최대주주변경 " +
+      "filing of that date) to 뷰티라이프원(유) + 태광산업 at 31.56% each on a revised ₩444.2bn consideration. The Oct 2025 date that circulates is the signing, not " +
       "the transfer; dating a change of control to a signature is how a date-keyed lookup ends up " +
       "attributing a quarter to the wrong owner.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     brands: [
-      { brand: "AGE 20's", brandKo: "에이지투웨니스", aliases: ["AGE20'S"], confidence: "likely" },
+      { brand: "AGE 20's", brandKo: "에이지투웨니스", aliases: ["AGE20'S"], confidence: "verified" },
       {
         brand: "LUNA",
         brandKo: "루나",
@@ -1350,7 +1422,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         // because Aekyung really does own it; it will not attribute, and a
         // wrong ticker on a Swedish device is far worse than a blank.
         neverMatch: ["LUNA", "루나"],
-        confidence: "likely",
+        confidence: "verified",
       },
     ],
   },
@@ -1363,7 +1435,8 @@ export const KBEAUTY_COMPANIES: Company[] = [
     tier: "brand_owner",
     confidence: "verified",
     channelMateriality: "unassessed",
-    source: "https://www.sec.gov/Archives/edgar/data/0001001250/000100125026000041/el-20260630.htm",
+    // The 10-Q for the quarter to 2026-09-30 (filed 2026-11-02); the FY2026 10-K is el-20260630.htm.
+    source: "https://www.sec.gov/Archives/edgar/data/1001250/000100125026000060/el-20260930.htm",
     revenueNote:
       "A US-LISTED expression of a Korean brand, and the only one in this map. Estée Lauder owns 100% " +
       "of Have & Be Co., Dr.Jart+'s owner, having taken a minority stake first and bought the rest. " +
@@ -1375,9 +1448,9 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "a sale and declined to comment throughout. OWNERSHIP IS UNCHANGED: the FY2026 10-K (FYE " +
       "2026-06-30) carries Dr.Jart+ as a portfolio brand with no held-for-sale or discontinued-operations " +
       "classification, and the 2026-08-19 results release lists it in the portfolio. It was kept because " +
-      "the bids were short, not because EL called it core, so the December review is a real one — " +
-      "re-check if a held-for-sale classification appears in a 10-Q.",
-    reviewBy: "2026-12-31",
+      "the bids were short, not because EL called it core, so each 10-Q is re-read for a held-for-sale " +
+      "classification; the 10-Q for the quarter to 2026-09-30 (filed 2026-11-02) carries none.",
+    reviewBy: "2027-02-28",
     brands: [{ brand: "Dr.Jart+", brandKo: "닥터자르트", aliases: ["Dr Jart", "DrJart"], confidence: "verified" }],
   },
   {
@@ -1387,22 +1460,26 @@ export const KBEAUTY_COMPANIES: Company[] = [
     ticker: "032940.KQ",
     listed: true,
     tier: "brand_owner",
-    confidence: "likely",
+    confidence: "verified",
     channelMateriality: "unassessed",
     channelNote: "Whether Amazon is a channel for Cell Fusion C is not established.",
-    source: "https://cellfusionc.co.kr/shopinfo/company.html",
+    // Q3 2026 분기보고서 (filed 2026-11-16) — the CMS Lab stake at 2026-09-30; the H1 2026 report
+    // (DART 20260814002865) gives the first-acquisition date and CMS Lab's H1 revenue.
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001220",
     revenueNote:
-      "KOSDAQ since 1997. Cosmetics reaches this ticker through subsidiary CMS Lab (씨엠에스랩), which owns the " +
-      "Cell Fusion C brand — so the chain is brand → CMS Lab → Wonik, not brand → Wonik. STAKE IS " +
-      "CONTESTED: 97.41% per a 2020 KOSDAQ technical-analysis report vs ~92% at end-2024 in secondaries; " +
-      "left unrecorded rather than picked, pending a DART 사업보고서 read. This entry REPLACES a Cell Fusion C " +
+      "KOSDAQ since 1997-07-18. Cosmetics reaches this ticker through subsidiary CMS Lab (씨엠에스랩), which " +
+      "owns the Cell Fusion C brand — so the chain is brand → CMS Lab → Wonik, not brand → Wonik. Wonik " +
+      "holds 90.47% of CMS Lab at 2026-09-30 (90.65% at 2025-12-31) and consolidates it (Q3 2026 quarterly " +
+      "report, 분기보고서); first acquired 2015-07-31. CMS Lab's H1 2026 revenue was ₩49.8bn. The 97.41% " +
+      "(2020 KOSDAQ technical-analysis report) and ~92% (secondaries) once quoted are superseded. This " +
+      "entry REPLACES a Cell Fusion C " +
       "row that sat under 'Parent not established' — the map was rendering a listed name as unresolved.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     brands: [
       {
         brand: "Cell Fusion C",
         brandKo: "셀퓨전씨",
-        confidence: "likely",
+        confidence: "verified",
         note: "Brand owned by subsidiary CMS Lab (CEO 이진수, BRN 206-86-32439), consolidated into Wonik.",
       },
     ],
@@ -1414,11 +1491,19 @@ export const KBEAUTY_COMPANIES: Company[] = [
     ticker: "044820.KS",
     listed: true,
     tier: "conglomerate",
-    confidence: "likely",
+    confidence: "verified",
     channelMateriality: "not_applicable",
     channelNote: "The holdco of an ODM — two steps from the shelf. A customer's slot is not its revenue.",
-    revenueNote: "The HOLDCO above Cosmax (192820.KS). Screen on the number; the opco did not rename with it.",
-    reviewBy: "2026-12-31",
+    // H1 2026 반기보고서 (KRX KIND copy acptno 20260814001865) — history and the associate accounting;
+    // the 27.23% and the equity method re-read in the Q3 2026 quarterly report (분기보고서).
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002427",
+    revenueNote:
+      "The HOLDCO above Cosmax (192820.KS), and the pre-2014 Cosmax listing itself: KOSDAQ 2002, KOSPI " +
+      "2006, it split off the operating company on 2014-03-01 and renamed itself Cosmax BTI, while the new " +
+      "company took the Cosmax name and ticker 192820. So a 'Cosmax' price series before April 2014 is " +
+      "044820's. It holds 27.23% of Cosmax (ex-treasury) and EQUITY-ACCOUNTS it as an associate (H1 2026 " +
+      "half-year report, 반기보고서, and the Q3 2026 report): Cosmax's revenue is not in this ticker's top line.",
+    reviewBy: "2027-06-30",
     brands: [],
   },
   {
@@ -1428,15 +1513,18 @@ export const KBEAUTY_COMPANIES: Company[] = [
     ticker: "024720.KS",
     listed: true,
     tier: "conglomerate",
-    confidence: "likely",
+    confidence: "verified",
     channelMateriality: "not_applicable",
     channelNote: "The holdco of an ODM — two steps from the shelf.",
+    // Kolmar Korea's 최대주주등소유주식변동신고서 (2026-10-30) — the stake; Kolmar Holdings' H1 2026
+    // report (DART 20260814003720) — what it holds.
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261030800288",
     revenueNote:
       "The HOLDCO. Renamed from 한국콜마홀딩스 — screen on 024720, not the name; the OPCO 161890 is STILL " +
-      "한국콜마 and did NOT rename with it. Holds 26.31% of Kolmar Korea directly, 26.55% with related " +
-      "parties as at 2026-04-28; stale vendor profiles still carry ~30.23%. DOES NOT hold HK inno.N or " +
+      "한국콜마 and did NOT rename with it. Holds 26.31% of Kolmar Korea directly and 26.58% with related " +
+      "parties (Kolmar Korea's largest-holder filing, 2026-10-30); stale vendor profiles still carry ~30.23%. DOES NOT hold HK inno.N or " +
       "Yonwoo — both sit under the OPCO, so 024720 reaches them only through its 26% of 161890.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     brands: [],
   },
   {
@@ -1466,7 +1554,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "A KOSDAQ-listed contract manufacturer with US plants, now 66.67% held by Cosmecca Korea " +
       "(241710.KQ). Both are listed, so the same manufacturing is visible through two tickers — count " +
       "it once.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     brands: [],
   },
   {
@@ -1483,9 +1571,10 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "slot on this board is evidence about this ticker. It is here for coverage of the tier.",
     revenueNote:
       "Primary packaging — pumps, tubes, airless containers — for Korean cosmetics brands. A SUPPLIER " +
-      "ONLY: it owns no brand, and its customer mix is not disclosed brand by brand, so it carries no " +
+      "ONLY in cosmetics: it owns no cosmetics brand (an 80%-held health-supplement subsidiary sells its " +
+      "own supplement lines, ~1% of H1 2026 sales), and its customer mix is not disclosed brand by brand, so it carries no " +
       "read-through rows. First entry in the packaging tier, which was defined in the schema and empty.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     brands: [],
   },
   {
@@ -1495,16 +1584,20 @@ export const KBEAUTY_COMPANIES: Company[] = [
     ticker: "001040.KS",
     listed: true,
     tier: "conglomerate",
-    confidence: "likely",
+    confidence: "verified",
     channelMateriality: "not_applicable",
+    // CJ Olive Young's FY2025 연결감사보고서 (note 1.1) — the stake on both bases; CJ's H1 2026 report
+    // (DART 20260814002852) carries the same 11,077,032 shares.
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260327000349",
     channelNote:
       "A diversified group whose beauty exposure is one unlisted retail subsidiary; an Amazon slot says " +
       "nothing measurable about this ticker.",
     revenueNote:
-      "Holds ~51% of the unlisted CJ Olive Young, Korea's dominant beauty retailer — the channel most " +
+      "Holds 51.15% of the unlisted CJ Olive Young's issued shares — 66.1% of those outstanding, since " +
+      "Olive Young holds 22.58% as treasury (FY2025 audit; CJ's H1 2026 report) — Korea's dominant beauty retailer — the channel most " +
       "of the private brands on this board actually sell through. Food, logistics and entertainment " +
       "dominate the P&L, so treat this as the only listed door to Olive Young, not as a beauty name.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-04-30",
     brands: [],
   },
   {
@@ -1520,15 +1613,19 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "Two different relations, and only one is brand-scoped. Its Mizon distribution rights cover six " +
       "APAC markets — Indonesia, Malaysia, Singapore, Vietnam, Thailand, Australia — none of which is an " +
       "Amazon marketplace this board reads, so any Mizon slot on this board's shelf is not distribution " +
-      "revenue for 054220. Its 18.90% equity stake is in PFD the company, so it moves with all three PFD " +
-      "brands, though only through equity-method net income rather than revenue.",
-    source: "https://kind.krx.co.kr",
+      "revenue for 054220. Its 18.91% equity stake is in PFD the company, so it moves with all three PFD " +
+      "brands, though only through the stake's fair value rather than revenue.",
+    // FY2025 사업보고서 (filed 2026-03-16) — the 18.91% and no equity-method investee; the H1 2026 and
+    // Q3 2026 reports carry the same.
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260316001630",
     revenueNote:
       "Primarily a power-systems and IT company; cosmetics is a diversification, not the business. Acquired " +
-      "18.90% of PFD (completed 2024-12-11, disclosed 2024-12-12) — a MINORITY, NON-CONSOLIDATING stake, so " +
-      "PFD's revenue does not enter 054220's top line and only its share of net income appears below the " +
-      "operating line.",
-    reviewBy: "2026-12-31",
+      "18.91% of PFD for ₩8.0bn (completed 2024-12-11, disclosed 2024-12-12) — a MINORITY stake, neither " +
+      "consolidated nor equity-accounted: its FY2025 annual and 2026 interim reports book no equity-method " +
+      "investee and carry unlisted shares at fair value through profit or loss, so PFD's revenue never " +
+      "enters 054220's top line and the stake moves its P&L only through fair-value changes. Its own " +
+      "cosmetics business had no sales by FY2025 (a six-person team preparing Indonesian certification).",
+    reviewBy: "2027-03-31",
     brands: [],
   },
 
@@ -1556,7 +1653,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "HK$34/share take-private, completed 2024-10-15 with shares withdrawn 2024-10-16 (Blackstone and " +
       "Goldman Sachs Alternatives financing). So Erborian's expression was 'diluted' via 0973.HK up to that " +
       "date and 'none_private' after it.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     brands: [
       {
         brand: "Erborian",
@@ -1579,12 +1676,17 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // "So the shelf weighs more for it" (to 2026-10-22) read the board's slots as a lens on the company: the note speaks of the channel.
     channelNote: "A small company whose main brand, Mizon, sells abroad with Amazon among its shelves, so Amazon matters more to it than to a large group.",
     source: "https://mizon.pfdbrand.com/about-us",
+    // Figures and holders: the FY2025 감사보고서 (오성회계법인, DART 20260403000128); the ₩27.3bn year is
+    // FY2023, read off the FY2024 audit's comparative (DART 20250408003114).
     revenueNote:
-      "Small: whole-company revenue ₩27.3bn with ₩2.99bn OP. UNIT TRAP — several English summaries render " +
-      "the Korean '273억원' as '273 billion won', a 100x error, the same shape this map already flags on " +
+      "Small: FY2025 revenue ₩31.5bn with ₩1.70bn OP (FY2024 ₩24.9bn, an operating loss; FY2023 ₩27.3bn, " +
+      "₩2.99bn OP), standalone K-GAAP audits. Holders at 2025-12-31: the CEO (남궁광) 36.7%, Vitzrosys 18.9%, " +
+      "others 44.4%. It absorbed its 100% subsidiary Village 11 Factory ((주)빌라쥬11팩토리) on 2024-11-18. " +
+      "UNIT TRAP — several English summaries render the FY2023 revenue in Korean, '273억원', as '273 " +
+      "billion won', a 100x error, the same shape this map already flags on " +
       "Craver. PFD was founded 2015 and holds the Mizon trademark; the brand itself dates to 2007, so PFD " +
       "is not its originator and the acquisition date is not established.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     brands: [
       { brand: "Mizon", brandKo: "미즈온", confidence: "verified" },
       { brand: "VILLAGE 11 FACTORY", confidence: "likely" },
@@ -1594,7 +1696,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       {
         companyId: "vitzrosys",
         relation: "equity_stake",
-        stakePct: 18.9,
+        stakePct: 18.91,
         consolidated: false,
         from: "2024-12-11",
         // NOT scoped to a brand, and that is the point. `brands` narrows a
@@ -1606,8 +1708,8 @@ export const KBEAUTY_COMPANIES: Company[] = [
         disclosed: true,
         disclosedIn: "Vitzrosys disclosure 2024-12-12",
         note:
-          "A MINORITY, NON-CONSOLIDATING stake: PFD is not Vitzrosys's subsidiary and PFD revenue does not " +
-          "enter 054220's top line. Vitzrosys separately distributes Mizon in six APAC markets (Indonesia, " +
+          "A MINORITY stake, neither consolidated nor equity-accounted (FY2025 annual report): PFD revenue " +
+          "does not enter 054220's top line, and the stake moves its P&L only at fair value. Vitzrosys separately distributes Mizon in six APAC markets (Indonesia, " +
           "Malaysia, Singapore, Vietnam, Thailand, Australia) — none of which is an Amazon marketplace this board reads.",
       },
     ],
@@ -1642,7 +1744,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "reg 797-81-00501, Gangnam-gu, Seoul. Shareholding structure is UNRESOLVED rather than " +
       "confirmed-independent — no funding round, listed holder or acquisition found, which is not the same " +
       "as knowing there are none.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     brands: [{ brand: "Arencia", brandKo: "아렌시아", confidence: "verified" }],
     // Scoped to the named products: `skus` is printed by the panel, and the
     // bridge scopes by brand only, so without it one disclosed SKU would read
@@ -1712,8 +1814,11 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "Korean brand aggregator founded Jul 2019, CEO Choi Yun-ho, biz reg 182-88-01269. ₩12bn Series A " +
       "closed Jan 2022 — all financial investors, no listed strategic, so there is NO equity read-through " +
       "to map. NAME COLLISION: do not confuse with 부스터즈 Boosterz, a consolidated subsidiary of FSN " +
-      "(214270.KQ) — a different company one Korean character away, also in brand commerce.",
-    reviewBy: "2026-12-31",
+      "(214270.KQ) — a different company one Korean character away, also in brand commerce. FY2025 " +
+      "revenue ₩152.7bn (FY2024 ₩72.8bn), OP ₩25.5bn (₩9.1bn), standalone K-GAAP audit (회계법인마일스톤, " +
+      "DART 20260327000280); at 2025-12-31 the CEO (최윤호) held 59.84% on a voting basis that leaves out " +
+      "treasury shares, the 에스앤에스-넥스트커머스 1호 조합 13.45% (voting RCPS) and others 26.71%.",
+    reviewBy: "2027-06-30",
     brands: [{ brand: "EQQUALBERRY", confidence: "verified" }],
   },
   {
@@ -1763,15 +1868,21 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "retail tier is not left empty.",
     source: "https://corp.oliveyoung.com/ko/business/brand",
     revenueNote:
-      "Unlisted; ~51% held by CJ Corp (001040.KS), which is the only listed door to it. Its private " +
+      "Unlisted; 51.15% held by CJ Corp (001040.KS) — 66.1% of the shares outstanding, Olive Young holding " +
+      "22.58% as treasury — which is the only listed door to it. Its private " +
       "labels are house brands of the retailer, not third-party brands it merely stocks.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-04-30",
     parent: {
       companyId: "cj-corp",
-      stakePct: 51.2,
+      stakePct: 51.15,
       consolidated: true,
-      confidence: "likely",
-      note: "CJ Corp consolidates Olive Young, so 100% of its revenue reaches the group top line.",
+      confidence: "verified",
+      // Olive Young's FY2025 연결감사보고서, note 1.1.
+      source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260327000349",
+      note:
+        "CJ Corp consolidates Olive Young, so 100% of its revenue reaches the group top line. CJ Corp holds " +
+        "51.15% of the issued shares, 66.1% of those outstanding: Olive Young holds 22.58% as treasury " +
+        "(FY2025 audit note 1.1).",
     },
     brands: [
       // brandJa: the brand's own Japanese name — CJ OLIVE YOUNG Japan's press releases (PR TIMES) and its official Qoo10 store
@@ -1803,7 +1914,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "stake. This entry REPLACES a NOONI row under 'Parent not established'. No IPO status is recorded: a " +
       "reported Samsung Securities mandate could not be confirmed from any reachable source, and an " +
       "unverified 'preparing' here would flip the board's chip to IPO PENDING.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     brands: [
       { brand: "NOONI", brandKo: "누니", confidence: "verified" },
       { brand: "I'M MEME", brandKo: "아임미미", confidence: "likely" },
@@ -1875,7 +1986,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         "stake rose to 70.45% through an extra ~₩1.0bn investment during FY2024. Consolidated: 100% of its " +
         "revenue (₩6.06bn in FY2025) is in Goodai's top line.",
     },
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-01-31",
     brands: [{ brand: "House of Hur", brandJa: "ハウスオブハー", confidence: "verified", from: "2022-01-01" }],
   },
   {
@@ -1909,7 +2020,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "Mediheal never reached 439090 on any basis. Unlisted 'beauty unicorn'; Mediheal is its flagship. " +
       "FY2025 consolidated revenue ₩363.1bn, OP ₩8.4bn (FY2024 ₩388.0bn, ₩26.8bn) — including Manyo for " +
       "January to April only, so FY2026 loses four months of it.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     brands: [{ brand: "Mediheal", brandKo: "메디힐", brandJa: "メディヒール", confidence: "verified" }],
   },
   {
@@ -1928,10 +2039,12 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "US-DOMICILED, NOT A KOREAN ISSUER — mapped so the queue stops re-surfacing it, and flagged so nobody " +
       "reads its slots as Korean corporate exposure. Founded 2017 in Los Angeles by three Korean-American " +
       "women (Yanghee Paik, Aness An, Binna Won), with a Seoul product/R&D office and Korean contract " +
-      "manufacturing. CONTROL CHANGED 2026-08-24: TowerBrook Capital Partners took a majority at a reported " +
-      "~₩400bn, buying out the venture and strategic holders; Yanghee Paik remains CEO. Still no listed " +
+      "manufacturing. CONTROL CHANGED 2026-08-24: TowerBrook Capital Partners bought a majority including " +
+      "control at a reported ~₩400bn (Korean press; TowerBrook's own release calls it a strategic " +
+      "investment and gives no terms), with early holders such as Spigen Korea selling out; Yanghee Paik " +
+      "remains CEO. Still no listed " +
       "parent and no Korean issuer.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     brands: [{ brand: "Rael", brandKo: "라엘", confidence: "verified", from: "2017-01-01" }],
   },
   {
@@ -1939,7 +2052,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     nameKo: "주식회사 구다이글로벌",
     nameEn: "GOODAI GLOBAL INC.",
     listed: false,
-    ipoStatus: "IPO preparing — preliminary review not yet filed",
+    ipoStatus: "IPO filed — KOSPI preliminary listing review filed 2026-11-13",
     ipoState: "pending",
     tier: "brand_owner",
     tier1: true,
@@ -1956,11 +2069,11 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // is stated as a risk, not as the cause of a slip.
     revenueNote:
       "English legal name is GOODAI — 'Gudai' fails entity matching. KOSPI IPO with Mirae Asset (lead), " +
-      "NH, Citi and Morgan Stanley. The preliminary review was targeted for Sep 2026 (press), but KRX " +
-      "KIND shows no application through 2026-09-29; press targets a listing in early 2027. Open risk: KRX " +
-      "has reportedly signalled it may treat Craver Holdings' Tokyo listing as a duplicate listing " +
-      "(중복상장) that blocks Goodai's (thebell 2026-07-23), while InvestChosun (2026-08-14) reports both " +
-      "tracks proceeding. FY2025 consolidated revenue ₩1.4718tn (OP ₩273.4bn) vs ₩373.1bn (unaudited " +
+      "NH, Citi and Morgan Stanley. It filed for the KOSPI preliminary listing review on 2026-11-13 (KRX " +
+      "KIND; Mirae Asset named as the listing sponsor), after a September target lapsed; press targets a " +
+      "listing in early 2027. KRX's duplicate-listing (중복상장) concern over Craver Holdings' Tokyo listing " +
+      "(thebell 2026-07-23) led Goodai to put its own KOSPI listing first and defer Craver's (EBN " +
+      "2026-10-22). FY2025 consolidated revenue ₩1.4718tn (OP ₩273.4bn) vs ₩373.1bn (unaudited " +
       "K-IFRS comparative) — overwhelmingly M&A consolidation (Craver from 2024-11-30, TIRTIR 2025-03-31, " +
       "Round Lab and Skinfood 2025-08-31), NOT organic. The founder (천주혁) holds 96.4% of the 61,000 issued " +
       "shares (FY2025 audit), BUT ₩800bn of private CBs issued 2025-08-21 (to 코리아뷰티 유한회사, a limited " +
@@ -1968,7 +2081,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "convert at ₩59.0m/share, refixable down to the IPO price — ~13,556 new shares, ~79% for the " +
       "founder fully diluted — and holders can demand early redemption if a qualified listing is not " +
       "completed.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-01-31",
     channelMateriality: "material",
     channelNote:
       "Its brands, Beauty of Joseon and TIRTIR among them, sell abroad with Amazon among their shelves.",
@@ -2093,8 +2206,8 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // press-only, so this stays `exploring` — and KRX's reported duplicate-
     // listing stance means this track and Goodai's may not both proceed.
     ipoStatus:
-      "Japan listing via parent Craver Holdings — TSE target Q3 2027, SMBC Nikko mandate (press); Goodai " +
-      "owes the FIs a buyback if no qualified listing (FY2025 audit)",
+      "Japan listing via parent Craver Holdings deferred — Goodai now lists on KOSPI first (press, Oct " +
+      "2026); SMBC Nikko mandate (press); Goodai owes the FIs a buyback if no qualified listing (FY2025 audit)",
     ipoState: "exploring",
     tier: "brand_owner",
     confidence: "verified",
@@ -2156,7 +2269,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     },
     channelMateriality: "material",
     channelNote: "Amazon is a real channel for SKIN1004.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-01-31",
     brands: [
       { brand: "SKIN1004", aliases: ["skin1004"], confidence: "verified" },
       { brand: "ZOMBIE BEAUTY", confidence: "likely" },
@@ -2199,7 +2312,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "TRAP: in Aug 2025 The Founders BOUGHT ~1% of HK-listed YesAsia (~₩4bn per press; the audit shows " +
       "₩4.06bn of listed equity bought in FY2025) — Anua's owner investing OUT, not Anua becoming listed. " +
       "The '₩1tn milestone' press is run-rate/GMV, not reported revenue.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "material",
     channelNote:
       "Amazon is a primary channel for Anua.",
@@ -2263,15 +2376,16 @@ export const KBEAUTY_COMPANIES: Company[] = [
     ipoStatus: "no known plan",
     ipoState: "none",
     tier: "brand_owner",
-    // Company-level confidence stays `likely` until the FY2025 audit's
-    // shareholder note is read; the BRAND link below is now verified.
-    confidence: "likely",
+    // The FY2025 감사보고서 (삼일회계법인, filed 2026-04-01) — shareholder note, P&L and related parties.
+    confidence: "verified",
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260401001126",
     revenueNote:
-      "FY2024 revenue ₩135.7bn (+226.5%). The FY2025 audit was filed 2026-04-01 (DART rcpNo " +
-      "20260401001126) but not read in this review — the FY2024 figure is a year stale. Founder-led " +
-      "(박재빈); Series A in 2022 (~₩13bn, Altos Ventures-led, press); no change of control or IPO filing " +
-      "found.",
-    reviewBy: "2026-12-31",
+      "FY2025 revenue ₩248.1bn (FY2024 ₩135.7bn), OP ₩40.3bn (₩26.8bn) — standalone K-GAAP audit. Its " +
+      "audit names 김미화 as controlling shareholder (지배주주) with 52.17% of all shares and the CEO (박재빈) " +
+      "35.44%, other common 4.66% and preferred 7.73% at 2025-12-31; Altos Korea Opportunity Fund 5 holds a " +
+      "right to nominate an outside director (Series A in 2022, ~₩13bn, Altos Ventures-led, press). No " +
+      "change of control or IPO filing found.",
+    reviewBy: "2027-06-30",
     channelMateriality: "material",
     channelNote:
       "A single-brand company whose Biodance masks sell abroad, with Amazon among their shelves.",
@@ -2377,7 +2491,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "neither consolidated NOR equity-accounted: under the SME special treatment and the 2022.12.2 " +
       "transitional rule Parket carries them at cost as available-for-sale securities, so no subsidiary " +
       "result reaches these figures.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [
       {
@@ -2405,7 +2519,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     // press. "No preferred bidder" is an absence of reporting, not a filing.
     ipoStatus:
       "100% held by JKL Partners' Dec-2021 buyout vehicle (프리즘투유한회사); JKL sale process running since " +
-      "mid-2025 — no preferred bidder reported through 2026-09",
+      "mid-2025 — no preferred bidder reported through 2026-11-10",
     ipoState: "none",
     tier: "brand_owner",
     confidence: "verified",
@@ -2420,7 +2534,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "street " +
       "view (IB Tomato, Jul 2026); ~₩110bn recovered by JKL through dividends (same report; the audit " +
       "shows ₩32bn paid in FY2025 and ₩22bn in FY2024).",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-03-31",
     channelMateriality: "unassessed",
     brands: [
       {
@@ -2454,7 +2568,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "FY2025 revenue ₩73.1bn (FY2024 ₩61.5bn), OP ₩12.1bn (₩14.9bn) — standalone K-GAAP audit; no " +
       "subsidiaries. The CEO (김진우) held 100% at both 2025-12-31 and 2024-12-31. Seller of record on " +
       "isntree.com is ISNTREE ((주)이즈앤트리), BRN 130-86-66821 = DART register.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [
       {
@@ -2493,7 +2607,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "71.57%, another individual 7.92%, others 20.51%. The standalone audit was re-filed 2026-08-04 as an " +
       "amendment (기재정정) to fix transposed SG&A line labels; totals unchanged. drceuracle.com is a " +
       "parked for-sale domain — the brand's own mall is lghmall.co.kr.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [
       {
@@ -2527,7 +2641,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "Seongsuil-ro 89 (성수일로 89), Seongdong-gu, Seoul; the global store's terms name 'DFS Company Co., " +
       "Ltd.' at the same address. No " +
       "investment, M&A or listing plan found.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [
       {
@@ -2572,7 +2686,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "(아비브 in class 03 held by the company). DART's company card still shows CEO 이영민 at a 송파구 " +
       "address; the audited statements and the footer agree on 김민우 at 언주로 538, so the card is the " +
       "stale one.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [
       {
@@ -2602,14 +2716,19 @@ export const KBEAUTY_COMPANIES: Company[] = [
     confidence: "likely",
     channelMateriality: "material",
     channelNote: "Amazon is a real channel for Purito.",
-    source: "https://dealsite.co.kr/articles/139656",
+    // The FY2025 감사보고서 (한영회계법인, filed 2026-03-31) — holder table and P&L; the fund above the
+    // vehicle is press-sourced (dealsite 139656). Row confidence stays `likely`: the ownership half is
+    // filing-read, the Purito brand link is not.
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260331002206",
     revenueNote:
-      "CEO 조인제. 100% held by PE firm Coston Asia through the SPC 코스톤네이처홀딩스 (Coston Nature Holdings) " +
-      "since 2022, acquired for ₩37.3bn out of Coston's second blind fund. The OPCO is what carries the " +
-      "brand and earns the Amazon slots; the SPC and the fund are ownership metadata above it, not the " +
-      "entity to attribute to. Upgraded from 'uncertain' — the earlier link was address-match " +
-      "corroboration only, and is now deal-sourced.",
-    reviewBy: "2026-12-31",
+      "FY2025 revenue ₩68.4bn (FY2024 ₩34.0bn), OP ₩20.4bn (₩10.0bn) — standalone K-GAAP audit. CEO 조인제. " +
+      "Its FY2025 audit names one shareholder, 코스톤네이처홀딩스 유한회사 (Coston Nature Holdings), with 100% " +
+      "and as its parent. That the vehicle belongs to PE firm Coston Asia, which bought the company in 2022 " +
+      "for ₩37.3bn out of its second blind fund, is press-reported (dealsite), not in the audit. The OPCO is " +
+      "what carries the brand and holds the Amazon slots; the vehicle and the fund are ownership metadata " +
+      "above it, not the entity to attribute to. The Purito brand link itself rests on no primary record " +
+      "read: purito.com names no company.",
+    reviewBy: "2027-06-30",
     brands: [{ brand: "Purito", brandJa: "ピュリト", brandKo: "퓨리토", aliases: ["Purito Seoul"], confidence: "likely" }],
   },
   {
@@ -2633,7 +2752,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "PENDING, not done: the company's own 2026-09-07 release says MBK Partners will buy 40% for ~₩172bn " +
       "(~₩430bn valuation), the founder keeping 60% and control 'following completion'. The signing date " +
       "is press-only and conflicting (Hankyung 09-03: SPA signed in August; The Guru 09-08: signed 09-07), " +
-      "so the row dates the deal by the release. No closing was found as of 2026-09-28, so do not write " +
+      "so the row dates the deal by the release. No closing was found as of 2026-11-10, so do not write " +
       "60/40 as fact until one is. The brand link rests on three primary records: the axis-y.co.kr " +
       "seller-of-record footer (아시아마스터트레이드(주), BRN 107-88-01119), DART (same BRN, homepage " +
       "www.axis-y.com) and KIPRIS (the class-03 AXIS-Y mark is the company's).",
@@ -2708,7 +2827,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         "amounts (₩10.76bn of fund interest out, ₩10.19bn of Lab & Company in), not a filed statement. " +
         "Neither audit states the basis of control at 38.17%.",
     },
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     brands: [
       { brand: "I'm From", aliases: ["Im From"], brandJa: "アイムフロム", brandKo: "아임프롬", confidence: "verified" },
       { brand: "SKIN&LAB", brandKo: "스킨앤랩", confidence: "likely" },
@@ -2748,7 +2867,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "28.34% that day; GP Club's audit describes the purchase as 26.95%). KODI is GP Club's SUBSIDIARY, " +
       "so a KODI holder gets none of JM Solution. KODI sold ₩0.46bn to the GP Club group in H1 2026 " +
       "against ₩43.6bn of revenue (~1%): an ownership link, not a manufacturing dependence.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [
       {
@@ -2836,7 +2955,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "Kolmask (콜마스크; 97.9% bought from sister company Kolmar BNH, closed 2026-02-02, then topped up " +
       "from individual holders). Kolmar Holdings (024720) reaches these only through its 26.31% of " +
       "161890.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "not_applicable",
     channelNote:
       "Same as every ODM: a customer's Amazon slots are places in Amazon's ranking, not sales, and never this company's revenue.",
@@ -2908,7 +3027,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "(127.6%). Do NOT present it as Biodance's sole supplier. Cosmax's Q2'26 IR deck also names Biodance " +
       "as a customer (no product named), and press reports also name Encos (엔코스) and iCure (아이큐어) as " +
       "Biodance mask makers (not in any filing read).",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "not_applicable",
     channelNote:
       // The map marks the Biodance link "reported, not disclosed" (Beauty Selection's readThrough, disclosed: false):
@@ -2948,7 +3067,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "Amorepacific (a 2019 quality-testing agreement, and first place in its ODM-partner evaluation in " +
       "2020, 2024 and 2025), and put the top three customers (Korea and North America) at ~24.5% of " +
       "sales.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "not_applicable",
     channelNote:
       "ODM — a customer's Amazon slots are places in Amazon's ranking, not sales, and never this company's revenue.",
@@ -3000,15 +3119,14 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "on the 2026-10-01 EGM electing two CVC Capital Partners executives as non-executive directors " +
       "(기타비상무이사) for three-year terms, with 98.1% of votes cast: 이원배 (Principal, Singapore) and " +
       "조은철 (Senior Managing Director, CVC Capital Partners Korea). The board, not Starlink, is filed as " +
-      "nominating both.",
+      "nominating both. The 3Q26 quarterly report (분기보고서, filed 2026-11-13) lists six directors at " +
+      "2026-09-30 — three executive, three independent — and notes the two elected on 2026-10-01 on top.",
     // The 2026-10-01 EGM result is filed (DART 20261001900444): both CVC
-    // executives were elected. No known event before the year-end review makes
-    // a sentence stale: the 3Q26 report (due 2026-11-16) adds a period but
-    // leaves the dated H1 2026 / FY2025 facts true. It is also the first filing
-    // to list the board after the EGM, so the note gives no seat count until
-    // then: the H1 report's six directors are as of 2026-08-14, and an inside
-    // director's departure may not be filed on its own.
-    reviewBy: "2026-12-31",
+    // executives were elected. The 3Q26 report (DART 20261113000882) is the
+    // first filing to list the board after the EGM; it gives the 2026-09-30
+    // board and footnotes the two elected the next day, so the note states
+    // both rather than adding them into a total no filing prints.
+    reviewBy: "2027-06-30",
     channelMateriality: "not_applicable",
     channelNote:
       "Company IR says it exited Amazon's low-margin fulfilment business and its Amazon contribution is about zero; the filings never name Amazon, but fulfilment fell to 1.60% of H1 2026 revenue. Its top-10 book is a different lens, never an Amazon read-through.",
@@ -3055,7 +3173,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "mark (편강한의원, reg. 41-0092477, filed by 서효석) and the marks for its herbal remedy (편강탕), and " +
       "the clinic's website lists Pyunkang Yul (편강율) as a family site. Who controls (주)편강 is not " +
       "established. There is no legal entity called '(주)편강율'; Pyunkang Yul is a brand.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [{ brand: "Pyunkang Yul", brandJa: "ピョンガンユル", brandKo: "편강율", confidence: "verified" }],
     readThrough: [
@@ -3110,7 +3228,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "(㈜비에스에이치알) as a shareholder. In FY2025 Oneand converted a ₩2.16bn loan into equity of DOA " +
       "(㈜디오에이), lifting its stake from 10% to 40% (carried at cost ₩2.54bn; DOA's FY2025 revenue " +
       "₩12.93bn). What DOA sells is not established. All Clean Balm is the hero SKU.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [
       {
@@ -3171,7 +3289,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "Inc., BRN 463-88-00529 (the BRN Silicon2's filings give for Benton, 주식회사 벤튼); the footer " +
       "romanises the " +
       "owner as LEE JANG WON. Silicon2 bought ₩1.82bn in FY2025 (~15% of revenue) and ₩1.07bn in H1 2026.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [
       {
@@ -3258,7 +3376,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "shares (₩13.05bn) and kept the rest. It was not a standalone sell-down into the brand's rise. " +
       "FY2025 revenue ₩42.4bn (FY2024 ₩29.3bn). In FY2025 Silicon2 bought ₩34.5bn of goods from Picton, " +
       "about four-fifths of that revenue.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [{ brand: "TOCOBO", brandJa: "トコボ", brandKo: "토코보", confidence: "verified" }],
     readThrough: [
@@ -3330,7 +3448,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "equity-investment table (FY2025 and H1 2026), and a DART company-name search (2026-09) found no " +
       "filing by it, so its shareholders are not public. The company writes its English name GET BEAUTY " +
       "CO.,LTD (en.miguhara.com), and KIPO records it as Get Beauty Co., Ltd.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
     brands: [{ brand: "MIGUHARA", brandKo: "미구하라", confidence: "verified" }],
   },
@@ -3360,7 +3478,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "Company-stated brand revenue (careers site, unaudited): ₩48.9bn in 2024, before this entity " +
       "existed (the press has ₩40bn), and about ₩300bn in 2025. A reported ₩1tn sale was officially " +
       "denied in Jan 2026.",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-06-30",
     channelMateriality: "material",
     channelNote:
       "Its lead brand, Dr.Althea, sells abroad with Amazon among its shelves.",
@@ -3412,14 +3530,72 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "BRN 711-87-00381; founded 2016-07-15. The company writes its own English name as ABSORBLAB " +
       "(celimax.com footer; its overseas subsidiaries are all named Absorblab). Absolv/Absolve/AppSolve " +
       "Lab are the same company. FY2025, its first audited year: revenue ₩174.2bn vs ₩46.2bn unaudited " +
-      "FY2024. Common shareholders: an individual (배인환) 35.65%, the CEO (김민석) 30.02%, others 34.33%. No corporate holder is " +
+      "FY2024. Common shareholders at 2025-12-31: an individual (배인환) 35.65%, the CEO (김민석) 30.02%, others 34.33%. No corporate holder is " +
       "named, and 3,220 RCPS remain after 10,825 were redeemed in 2025. Explicitly NOT in Silicon2's " +
       "equity-investment table (FY2025, H1 2026).",
-    reviewBy: "2026-12-31",
+    reviewBy: "2027-04-30",
     channelMateriality: "material",
     channelNote:
       "A single-brand company whose celimax sells abroad, with Amazon among its shelves.",
     brands: [{ brand: "celimax", brandJa: "セリマックス", brandKo: "셀리맥스", confidence: "verified" }],
+  },
+
+  // ═══ RESOLVED FROM 'PARENT NOT ESTABLISHED' (2026-11-21) ═══════════════════
+  // Both were brands under `unresolved-indie`. The brand objects moved with
+  // their keys unchanged, so the matcher finds the same titles; only the owner
+  // they roll up to changed.
+  {
+    id: "meditherapy",
+    nameKo: "주식회사 메디테라피",
+    // A romanisation: no filing gives an English name.
+    nameEn: "Meditherapy",
+    listed: false,
+    ipoStatus: "no known plan",
+    ipoState: "none",
+    tier: "brand_owner",
+    confidence: "verified",
+    // The FY2025 감사보고서 (회계법인파인우드, filed 2026-04-10). The brand link is the
+    // meditherapy.co.kr seller-of-record footer (same BRN), read 2026-11-10 and 2026-11-21.
+    source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260410001922",
+    revenueNote:
+      "Founded 2017-08; CEO 이승진; BRN 690-87-00672. The meditherapy.co.kr seller-of-record footer names " +
+      "주식회사 메디테라피 with the same BRN. FY2025 revenue ₩92.2bn (FY2024 ₩81.6bn), OP ₩1.8bn (₩10.2bn) — " +
+      "standalone K-GAAP audit. The audit names the CEO and 이한승 as its major shareholders (대주주), without " +
+      "percentages, and no corporate parent.",
+    reviewBy: "2027-06-30",
+    channelMateriality: "unassessed",
+    brands: [
+      {
+        brand: "MEDITHERAPY", brandKo: "메디테라피", confidence: "verified",
+        note:
+          "Its name contains the substring 'thera', which is exactly what produced a false 'Hera' match " +
+          "before word-boundary attribution — it is a real and distinct brand, not a parsing artefact.",
+      },
+    ],
+  },
+  {
+    id: "brand501",
+    nameKo: "주식회사 브랜드501",
+    // The company's own Latin spelling (brand501.com, drmelaxin.jp).
+    nameEn: "BRAND501",
+    listed: false,
+    ipoStatus: "no known plan",
+    ipoState: "none",
+    tier: "brand_owner",
+    // `likely`, not `verified`: the audit is read, but it names no brand. The
+    // brand link rests on company-operated sites, not on a seller-of-record BRN
+    // or a filing.
+    confidence: "likely",
+    source: "https://brand501.com/",
+    revenueNote:
+      "Founded 2017-01-11; CEO 유경화, who holds 35.18%, others 64.82% (FY2025 audit, 회계법인마일스톤, DART " +
+      "20260414001700). FY2025 revenue ₩233.7bn (FY2024 ₩80.0bn), OP ₩14.2bn (₩2.9bn) — standalone K-GAAP; " +
+      "it holds 100% of BRAND501 US, BRAND501 TW and BRAND 501 EU. The brand link rests on company-operated " +
+      "sites, not a filing: brand501.com's history names Dr.Melaxin (닥터멜락신, launched 2021) as its own " +
+      "brand, and the drmelaxin.jp seller notice names 株式会社BRAND501JP with the same CEO.",
+    reviewBy: "2027-06-30",
+    channelMateriality: "unassessed",
+    brands: [{ brand: "Dr.Melaxin", brandKo: "닥터멜락신", confidence: "likely" }],
   },
 
   // ═══ PARENT GENUINELY UNESTABLISHED ══════════════════════════════════════
@@ -3447,16 +3623,6 @@ export const KBEAUTY_COMPANIES: Company[] = [
         note: "≥5 candidate entities; 비랩코리아 is a B Corp certifier, not this",
       },
       { brand: "LAKA", brandKo: "라카", confidence: "unresolved", note: "Sold out of Goodai, completed Aug 2025; new owner not established" },
-      {
-        brand: "Dr.Melaxin", brandKo: "닥터멜락신", confidence: "unresolved",
-        note: "Parent not yet established.",
-      },
-      {
-        brand: "MEDITHERAPY", brandKo: "메디테라피", confidence: "unresolved",
-        note:
-          "Its name contains the substring 'thera', which is exactly what produced a false 'Hera' match " +
-          "before word-boundary attribution — it is a real and distinct brand, not a parsing artefact.",
-      },
     ],
   },
 ];

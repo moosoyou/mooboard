@@ -277,6 +277,16 @@ export interface BasketExclusion {
   reason: string;
 }
 
+/** A stake the universe records, read from it so a reason cannot drift from the row. */
+function universeStake(companyId: string, pick: (c: Company) => number | undefined): string {
+  const pct = pick(KBEAUTY_COMPANIES.find((c) => c.id === companyId)!);
+  if (pct === undefined) throw new Error(`equityBasket: no stake recorded for ${companyId}`);
+  return `${pct}%`;
+}
+const NEOPHARM_STAKE = universeStake("neopharm", (c) => c.parent?.stakePct);
+const PFD_STAKE_OF_VITZROSYS = universeStake("pfd", (c) => c.readThrough?.find((r) => r.companyId === "vitzrosys")?.stakePct);
+const OLIVE_YOUNG_STAKE = universeStake("cj-olive-young", (c) => c.parent?.stakePct);
+
 export const BASKET_EXCLUSIONS: BasketExclusion[] = [
   // Rule 1
   { companyId: "estee-lauder", rule: "not_krx", reason: "US-listed in USD, and Dr.Jart+ is a rounding error in Estée Lauder's P&L (universe)." },
@@ -286,20 +296,23 @@ export const BASKET_EXCLUSIONS: BasketExclusion[] = [
   { companyId: "cosmax-bti", rule: "same_chain", chainOf: "cosmax", reason: "Holding company above Cosmax 192820.KS, which is the member." },
   { companyId: "kolmar-holdings", rule: "same_chain", chainOf: "kolmar-korea", reason: "Holding company above Kolmar Korea 161890.KS (26.31% held), which is the member." },
   { companyId: "englewood-lab", rule: "same_chain", chainOf: "cosmecca", reason: "Consolidated by Cosmecca Korea since 2018-06-08 (now 66.67%), so it is already inside Cosmecca's results." },
-  { companyId: "neopharm", rule: "same_chain", chainOf: "its-hanbul", reason: "Consolidated by It's Hanbul (41.11%, de facto control since 2017-05-01); the chain is represented by It's Hanbul, itself excluded below." },
+  { companyId: "neopharm", rule: "same_chain", chainOf: "its-hanbul", reason: `Consolidated by It's Hanbul (${NEOPHARM_STAKE} of the shares outside treasury, de facto control since 2017-05-01); the chain is represented by It's Hanbul, itself excluded below.` },
 
   // Rule 3 — diluted
   { companyId: "hugel", rule: "diluted", reason: "A botulinum-toxin and filler company; Wellage is a small in-house cosmetics line." },
   { companyId: "pharma-research", rule: "diluted", reason: "A PDRN/PN medical-aesthetics company; the Rejuran cosmetics line is a fraction of the P&L (universe)." },
   { companyId: "dongkook", rule: "diluted", reason: "A pharmaceutical company whose cosmetics arm is now its largest business line but ~30% of consolidated revenue (universe, 1Q26), so a move there is ~0.3x at the group line." },
-  { companyId: "cj-corp", rule: "diluted", reason: "A food, logistics and entertainment conglomerate whose beauty exposure is one unlisted retailer (CJ Olive Young, ~51%)." },
+  { companyId: "cj-corp", rule: "diluted", reason: `A food, logistics and entertainment conglomerate whose beauty exposure is one unlisted retailer (CJ Olive Young, ${OLIVE_YOUNG_STAKE} of its issued shares).` },
   { companyId: "shinsegae-intl", rule: "diluted", reason: "Fashion plus cosmetics: cosmetics is 43.2% of H1 2026 continuing sales, but mostly imported luxury fragrance and makeup (Diptyque, Byredo, Hermès perfume) beside own lines such as VIDIVICI; AMUSE, the one K-beauty brand the universe maps, was ~9% of that line, ~4% of the company." },
   { companyId: "aekyung", rule: "diluted", reason: "Household and personal care (2080, Kerasys) sits beside cosmetics, and control changed hands in 2025-26 (universe)." },
   { companyId: "wonik", rule: "diluted", reason: "An industrial group; Cell Fusion C reaches it through a subsidiary, CMS Lab (universe)." },
-  { companyId: "vitzrosys", rule: "diluted", reason: "A power-systems and IT company; its K-beauty link is an 18.90% equity-method stake in PFD plus APAC distribution rights." },
+  { companyId: "vitzrosys", rule: "diluted", reason: `A power-systems and IT company; its K-beauty link is an ${PFD_STAKE_OF_VITZROSYS} minority stake in PFD, carried at fair value rather than equity-accounted, plus APAC distribution rights.` },
 
   // Rule 4 — not established
-  { companyId: "outin-futures", rule: "unestablished", reason: "The link to Neogen Dermalogy rests on secondary sources only (universe confidence: uncertain)." },
+  // The brand link is filing-read since 2026-11-21 (universe confidence: verified), so the old reason
+  // ("secondary sources only") is gone. It stays out until the owner decides the basket rule: admitting it
+  // changes the index from its base date, and its exposure is not yet settled.
+  { companyId: "outin-futures", rule: "unestablished", reason: "Its H1 2026 report names NEOGEN DERMALOGY as an in-house brand, but it is also a cosmetics ODM, and how its revenue splits between its own brands and ODM work has not been read, so neither its exposure nor its sub-basket is settled. Revisit before admitting it." },
   { companyId: "seoulligare", rule: "unestablished", reason: "Consolidated beplain only from 2025-12-26 (85.94% look-through). Cosmetics was 85.6% of H1 2026 revenue, the rest toxin/filler distribution — but that is one half-year of post-deal results, and part of the cosmetics line is ODM (its Sihwa plant, running since 2025-04) rather than brand, so neither the exposure nor its sub-basket is settled. Revisit after FY2026 results." },
 
   // Rule 5 — no declared sub-basket

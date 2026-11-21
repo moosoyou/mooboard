@@ -203,3 +203,21 @@ describe("benchmarks", () => {
     expect(of("distributor")).toBe("^KQ11");
   });
 });
+
+describe("exclusion reasons read their stakes from the universe", () => {
+  const reason = (id: string) => BASKET_EXCLUSIONS.find((x) => x.companyId === id)!.reason;
+  const co = (id: string) => KBEAUTY_COMPANIES.find((c) => c.id === id)!;
+
+  it("NeoPharm, Vitzrosys and CJ Corp quote the row's figure, not a copy", () => {
+    expect(reason("neopharm")).toContain(`It's Hanbul (${co("neopharm").parent!.stakePct}% of the shares outside treasury`);
+    expect(reason("vitzrosys")).toContain(`${co("pfd").readThrough!.find((r) => r.companyId === "vitzrosys")!.stakePct}% minority stake in PFD, carried at fair value`);
+    expect(reason("cj-corp")).toContain(`(CJ Olive Young, ${co("cj-olive-young").parent!.stakePct}% of its issued shares)`);
+    expect(reason("vitzrosys")).not.toMatch(/equity-method/);
+  });
+
+  it("keeps Outin Futures out without the stale 'secondary sources' reason, now that its brand link is filing-read", () => {
+    expect(co("outin-futures").confidence).toBe("verified");
+    expect(BASKET_EXCLUSIONS.find((x) => x.companyId === "outin-futures")!.rule).toBe("unestablished");
+    expect(reason("outin-futures")).not.toMatch(/secondary|uncertain/);
+  });
+});

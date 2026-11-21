@@ -77,9 +77,11 @@ const run = (actions: ReferenceAction[], from: ReferenceState = INITIAL_REFERENC
 /* ── the map ─────────────────────────────────────────────────────────── */
 
 describe("the map the drawer searches", () => {
-  /** Pinned at the date of the October review; update with the map. */
-  it("is the whole universe: 68 companies and 136 current brands, 34 listed", () => {
-    expect(mapTotals(groups)).toEqual({ companies: 68, brands: 136, listed: 34, privateNamed: 33 });
+  /** Pinned at the November review (2026-11-21); update with the map. MEDITHERAPY and Dr.Melaxin moved out of
+   *  the unresolved bucket into two named private companies, so companies and private names grow by two while the
+   *  brand count stands. */
+  it("is the whole universe: 70 companies and 136 current brands, 34 listed", () => {
+    expect(mapTotals(groups)).toEqual({ companies: 70, brands: 136, listed: 34, privateNamed: 35 });
   });
 
   it("counts each filter chip with the same predicate that filters the list", () => {
@@ -97,8 +99,8 @@ describe("the map the drawer searches", () => {
   });
 
   it("returns every company on an empty search — scrolled, never cut", () => {
-    expect(searchMap(groups, "", "all")).toHaveLength(68);
-    expect(searchMap(groups, "   ", "all")).toHaveLength(68);
+    expect(searchMap(groups, "", "all")).toHaveLength(70);
+    expect(searchMap(groups, "   ", "all")).toHaveLength(70);
   });
 });
 
@@ -1615,7 +1617,7 @@ describe("the map's dates name every change", () => {
   it("lists each later change, oldest first, in the header's tooltip, its newest date on its face, and in the DART cadence", () => {
     // Each is dated by the day it reaches main, not by its branch commits: the 13 Oct cut and the 16 Oct rewording
     // reach the board in one merge, so they are one change.
-    expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-16", "2026-10-20", "2026-10-22"]);
+    expect(UNIVERSE_CHANGES.map((x) => x.on)).toEqual(["2026-10-07", "2026-10-16", "2026-10-20", "2026-10-22", "2026-11-21"]);
     // Each reads as an action, with its verb.
     for (const x of UNIVERSE_CHANGES) expect(x.what, x.on).toMatch(/^(added|cut|changed|reworded|removed|moved) /);
     const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
@@ -1999,14 +2001,33 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
   });
 
   it("dates the map change that added BIOHEAL BOH's Japanese name and reworded the notes that read a slot as demand, sales or revenue", () => {
-    expect(UNIVERSE_CHANGES.at(-1)).toEqual({
+    expect(UNIVERSE_CHANGES.find((x) => x.on === "2026-10-22")).toEqual({
       on: "2026-10-22",
       what: "added BIOHEAL BOH's Japanese name (バイオヒールボ), by which its Amazon.co.jp listing is titled (it names the brand in Latin only as 'BOH', three letters too common elsewhere to be a key), and reworded CJ Olive Young's note, which said the Amazon shelf cannot see it, and the notes of Amorepacific, Amorepacific Holdings, LG H&H, Hugel, Dongkook Pharmaceutical, PFD and six ODMs, so that no Amazon slot reads as demand, sales or revenue",
     });
     const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
     expect(filings.cadence).toContain("; on 2026-10-22, added BIOHEAL BOH's Japanese name (バイオヒールボ)");
     // The matcher's own rule (attribution.ts MIN_ALIAS_LENGTH is 3): 'BOH' is long enough to be a key; it is left out as too common.
-    expect(UNIVERSE_CHANGES.at(-1)!.what).not.toMatch(/too short/);
+    expect(UNIVERSE_CHANGES.find((x) => x.on === "2026-10-22")!.what).not.toMatch(/too short/);
+  });
+
+  it("dates the November review: one change for the whole re-read, with the rows it moved named", () => {
+    const nov = UNIVERSE_CHANGES.at(-1)!;
+    expect(nov.on).toBe("2026-11-21");
+    expect(UNIVERSE_CHANGES.filter((x) => x.on.startsWith("2026-11"))).toHaveLength(1);
+    expect(nov.what).toMatch(/^changed the rows that the Q3 2026 quarterly reports, audits and filings since the October pass move: /);
+    for (const fact of [
+      "It's Hanbul's NeoPharm stake to 43.16% of the shares outside treasury",
+      "Aphrodite 45.57% of issued",
+      "100% from 2026-11-10",
+      "the failed Marubeni tender for iFamily SC",
+      "Goodai Global's KOSPI preliminary listing review (filed 2026-11-13)",
+      "Wonik's CMS Lab stake (90.47%)",
+      "Vitzrosys's PFD stake (18.91%, carried at fair value, not equity-accounted)",
+      "moved MEDITHERAPY and Dr.Melaxin from 'parent not established' to the companies that sell them",
+    ]) expect(nov.what).toContain(fact);
+    const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
+    expect(filings.cadence).toContain(`; on 2026-11-21, ${nov.what}`);
   });
 });
 
