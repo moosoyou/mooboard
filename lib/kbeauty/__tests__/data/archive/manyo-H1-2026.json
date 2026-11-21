@@ -1,0 +1,185 @@
+{
+  "companyId": "manyo",
+  "name": "Manyo Factory",
+  "nameKo": "마녀공장",
+  "ticker": "439090.KQ",
+  "exchange": "KOSDAQ",
+  "kind": "brand",
+  "current": {
+    "label": "H1 2026",
+    "from": "2026-01",
+    "to": "2026-06"
+  },
+  "prior": {
+    "label": "H1 2025",
+    "from": "2025-01",
+    "to": "2025-06"
+  },
+  "basis": "Consolidated revenue by geographic market (note 15(3)), H1 2026 with H1 2025 in the same table on the same four lines; the H1 2025 report shows identical figures. Korea equals domestic sales and the three overseas lines sum to export sales in both periods, so it reads as sales destination (an inference; the basis is not stated). Nearly all sales are booked by the Korean parent.",
+  "total": {
+    "current": 52725,
+    "prior": 58562.7
+  },
+  "regionalSplit": "disclosed",
+  "lines": [
+    {
+      "id": "korea",
+      "label": "Korea (국내)",
+      "current": 17848.1,
+      "prior": 21404.1,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Domestic."
+    },
+    {
+      "id": "asia",
+      "label": "Asia (아시아)",
+      "current": 20861.6,
+      "prior": 20494.2,
+      "mapping": "composite",
+      "regions": [
+        "JP",
+        "CN",
+        "HK",
+        "TW",
+        "ASEAN",
+        "ME"
+      ],
+      "exportLinked": true,
+      "outside": "India and the rest of South Asia, in Rest of world",
+      "note": "The company's Asia includes the Middle East and India (2024 deck-to-filing ties). Stale context only: in 3Q24 year-to-date, Japan was ₩23.50bn of a ₩37.21bn Asia (63%), China 28% and other Asia & Middle East 9%. The unweighted export sum is China-heavy, so it is not the company's mix."
+    },
+    {
+      "id": "north_america",
+      "label": "North America (북미)",
+      "current": 9442.6,
+      "prior": 11128.9,
+      "mapping": "approximate",
+      "regions": [
+        "US"
+      ],
+      "exportLinked": true,
+      "outside": "Canada (and possibly Mexico), in Rest of world; the Canada share is unknown",
+      "note": "Manyo Factory US LLC, set up 2026-01-22, booked ₩0.73bn of H1 2026 revenue (entity level)."
+    },
+    {
+      "id": "other",
+      "label": "Other (기타)",
+      "current": 4572.7,
+      "prior": 5535.5,
+      "mapping": "composite",
+      "regions": [
+        "EU27",
+        "UK",
+        "RUCA"
+      ],
+      "exportLinked": true,
+      "outside": "Australia, a destination of its own; New Zealand and the rest of Oceania, Latin America, Türkiye and non-EU Europe, in Rest of world",
+      "note": "Europe including Russia, on the 2024 convention (an inference that it still holds)."
+    }
+  ],
+  "categories": {
+    "groups": [
+      {
+        "id": "all_lines",
+        "label": "Cleansing, ampoules and serums, skincare",
+        "buckets": [
+          "skincare",
+          "functional",
+          "other"
+        ],
+        "compared": true,
+        "note": "Cleansing oils are 3304.99 (Skincare, or Functional), surfactant foams 3401.30 (Other cosmetics); serums and skincare are Skincare, or Functional with a whitening or anti-wrinkle claim."
+      }
+    ],
+    "rationale": "Exports by product line are disclosed (cleansing 49%, ampoules and serums 31%, skincare 12%), but cleansing splits between Skincare and Other cosmetics in undisclosed proportions, so no defensible weights exist; the three categories are summed. Other cosmetics also holds hair, perfume and soap, which dilutes it."
+  },
+  "sources": [
+    {
+      "what": "Revenue by geographic market, H1 2026 and H1 2025 (₩k)",
+      "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002458&dcmNo=11533383&eleId=24&offset=329956&length=179034&dtd=dart4.xsd",
+      "where": "H1 2026 half-year report, note 15(3)"
+    },
+    {
+      "what": "Domestic / export sales and exports by product line",
+      "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002458&dcmNo=11533383&eleId=13&offset=126790&length=15252&dtd=dart4.xsd",
+      "where": "H1 2026 half-year report, II.4"
+    },
+    {
+      "what": "H1 2025 geographic market (same figures, not restated)",
+      "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250814003076&dcmNo=10770119&eleId=24&offset=266779&length=150736&dtd=dart4.xsd",
+      "where": "H1 2025 half-year report, note 15(3)"
+    },
+    {
+      "what": "H1 2025 domestic / export sales and exports by product line",
+      "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250814003076&dcmNo=10770119&eleId=13&offset=93186&length=15266&dtd=dart4.xsd",
+      "where": "H1 2025 half-year report, II.4"
+    },
+    {
+      "what": "STALE context: 3Q24 year-to-date overseas by country",
+      "url": "https://file.irgo.co.kr/data/BOARD/ATTACH_PDF/YAV55PJUUMPUUTNFFHB84XDH9JAKVACP20241125171937.pdf",
+      "where": "Yuanta Corporate Day deck (2024-11-25) pp.4, 6, 10, 11"
+    }
+  ],
+  "firstDisclosure": {
+    "date": "2026-08-12",
+    "kind": "preliminary",
+    "what": "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))",
+    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260812900626"
+  },
+  "customers": {
+    "basis": "consolidated",
+    "measure": "largest",
+    "current": {
+      "state": "value",
+      "period": "H1 2026",
+      "pct": 20.64,
+      "krwMn": 10884,
+      "how": "stated",
+      "derived": "Check: ₩10,883,986k ÷ revenue ₩52,725,030k = 20.64%"
+    },
+    "prior": {
+      "state": "value",
+      "period": "H1 2025",
+      "pct": 18.09,
+      "krwMn": 10596.5,
+      "how": "stated",
+      "derived": "Check: ₩10,596,484k ÷ revenue ₩58,562,694k = 18.09%"
+    },
+    "notes": [
+      "The largest customer, A 사, is at 10% or more in both halves (both percentages printed in II.4).",
+      "A second customer, B 사, was 14.22% of H1 2025 revenue (₩8,328,341k) and is listed '-' for H1 2026: not at 10% or more."
+    ],
+    "sources": [
+      {
+        "what": "A 사 ₩10,883,986k = 20.64% of H1 2026 revenue",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002458",
+        "where": "H1 2026 half-year report, II.4 (판매경로 및 매출처)"
+      },
+      {
+        "what": "A 사 ₩10,883,986k / ₩10,596,484k; B 사 '-' / ₩8,328,341k",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002458",
+        "where": "H1 2026 half-year report, consolidated note 15(6) (separate note 15(5) identical)"
+      },
+      {
+        "what": "A 사 18.09% and B 사 14.22% of H1 2025 revenue",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814003076",
+        "where": "H1 2025 half-year report, II.4"
+      },
+      {
+        "what": "A 사 ₩10,596,484k (H1 2024 ₩11,306,188k) and B 사 ₩8,328,341k (H1 2024 '-')",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814003076",
+        "where": "H1 2025 half-year report, consolidated note 15(6)"
+      }
+    ]
+  },
+  "confidence": "verified",
+  "caveats": [
+    "Japan cannot be isolated: it sits inside Asia with China, Hong Kong, Taiwan, ASEAN, the Middle East and India; the last country figure is from 2024.",
+    "A large channel shift: export online (own Amazon, Qoo10 and Rakuten stores, booked at retail price at sell-through) rose 32% while export offline fell 29%, so regional growth is partly a price-level and timing effect, not volume-comparable to customs.",
+    "The largest customer (unnamed, region not given) was 20.64% of H1 2026 revenue against 18.09%; a second, 14.22% of H1 2025 revenue, is not at 10% or more in H1 2026.",
+    "The quarter was weaker than the half: Q2 2026 revenue −18.6% YoY."
+  ],
+  "reviewed": "2026-10-01"
+}

@@ -29,7 +29,7 @@ import { CODE_SPLITS } from "../tradeCodes";
 import { monthLabel } from "../tradePeriods";
 import * as tradeView from "../tradeView";
 import { KBEAUTY_COMPANIES } from "../universe";
-import { fxAt, syntheticCells } from "./companyFixtures";
+import { boardBefore3Q26, fxAt, syntheticCells } from "./companyFixtures";
 import { GERMANY_UNREAD, companiesPayload, cube, shelfRead } from "./overviewFixtures";
 
 /**
@@ -393,6 +393,9 @@ describe("the Reference states every omission once, from the constants that deci
 describe("weak links leave the comparison, and the register holds a line its window touches — pinned before and after", () => {
   const CTX = marketContext(syntheticCells("2024-01", "2026-08", { region: { US: 1.3, EU27: 1.2, JP: 1.1, ROW: 1.25 } }));
   const REGISTERS = new Map(COMPANY_HISTORIES.map((r) => [r.companyId, r.events] as const));
+  /** The records as they stood when the change shipped (5–6 Oct 2026), before the 3Q26 re-transcription. */
+  const THEN = boardBefore3Q26(COMPANY_DRIVERS);
+  const recordThen = (id: string) => THEN.find((d) => d.companyId === id);
   const restore = (d: CompanyDriver, fix: Record<string, Partial<RevenueLine>>): CompanyDriver => ({
     ...d,
     lines: d.lines.map((l) => (fix[l.id] ? { ...l, ...fix[l.id], notComparedWhy: undefined } : l)),
@@ -410,13 +413,13 @@ describe("weak links leave the comparison, and the register holds a line its win
   };
 
   it("CLIO: EMEA (duty-free inside) leaves — 4 lines on 42.80% of prior revenue → 3 lines on 38.98%", () => {
-    const clio = driverById("clio")!;
+    const clio = recordThen("clio")!;
     expect(read(restore(clio, { emea: { mapping: "composite", regions: ["EU27", "UK", "ME", "RUCA"] } }))).toEqual({ lines: ["asia", "greater_china", "north_america", "emea"], coverage: 42.8, composite: 83.61, krw: 8.38 });
     expect(read(applyRegister(clio, REGISTERS.get("clio")))).toEqual({ lines: ["asia", "greater_china", "north_america"], coverage: 38.98, composite: 82, krw: 7.943 });
   });
 
   it("LG H&H: Japan, North America and then Europe leave (5 lines, 31.63% → 2, 15.17%), then LG Pra.L holds the rest (0)", () => {
-    const lg = driverById("lg-hnh")!;
+    const lg = recordThen("lg-hnh")!;
     expect(
       read(restore(lg, { japan: { mapping: "direct", regions: ["JP"] }, north_america: { mapping: "approximate", regions: ["US"] }, europe: { mapping: "composite", regions: ["EU27", "UK"] } })),
     ).toEqual({
@@ -441,13 +444,13 @@ describe("weak links leave the comparison, and the register holds a line its win
   });
 
   it("Amorepacific: the Goutal exit holds EMEA — 4 lines, 43.53%, KRW +16.238% → 3 lines, 38.74%, KRW +13.640%", () => {
-    const ap = driverById("amorepacific")!;
+    const ap = recordThen("amorepacific")!;
     expect(read(ap)).toEqual({ lines: ["americas", "emea", "greater_china", "japan_apac"], coverage: 43.53, composite: 67.68, krw: 16.238 });
     expect(read(applyRegister(ap, REGISTERS.get("amorepacific")))).toEqual({ lines: ["americas", "greater_china", "japan_apac"], coverage: 38.74, composite: 63.68, krw: 13.64 });
   });
 
   it("Silicon2: Indonesia stays compared (its own Korean exports); nothing in the register — 7 lines, 66.61%, unchanged", () => {
-    const s2 = driverById("silicon2")!;
+    const s2 = recordThen("silicon2")!;
     const before = read(s2);
     expect(before).toMatchObject({ coverage: 66.61 });
     expect(before.lines).toHaveLength(7);
@@ -464,14 +467,14 @@ describe("weak links leave the comparison, and the register holds a line its win
     expect(registerTouches({ ...prael, date: { from: "2026-06-30", to: "2026-06-30" } }, { from: "2025-01", to: "2026-06" })).toBe(true);
     expect(registerTouches({ ...prael, effect: "note" as never }, { from: "2025-01", to: "2026-06" })).toBe(false);
     // Moved to H2: LG H&H's China line is compared again.
-    const lg = driverById("lg-hnh")!;
+    const lg = recordThen("lg-hnh")!;
     const h2 = { ...lg, current: { ...lg.current, from: "2026-07", to: "2026-12", label: "H2 2026" }, prior: { ...lg.prior, from: "2025-07", to: "2025-12", label: "H2 2025" } };
     expect(applyRegister(h2, REGISTERS.get("lg-hnh")).lines.filter(isCompared).map((l) => l.id)).toEqual(["china", "other_asia"]);
   });
 
   it("ties every compared line of a company with a 10-year record to a series that record holds", () => {
     for (const r of COMPANY_HISTORIES) {
-      const d = driverById(r.companyId)!;
+      const d = recordThen(r.companyId)!;
       const ids = new Set(r.series.map((s) => s.id));
       for (const l of d.lines.filter(isCompared)) {
         expect(l.historySeries, `${d.companyId} ${l.id}`).toBeTruthy();
@@ -481,7 +484,7 @@ describe("weak links leave the comparison, and the register holds a line its win
   });
 
   it("says why LG H&H's Japan, North America and Europe are not compared in the 10-year record's own words", () => {
-    const lg = driverById("lg-hnh")!;
+    const lg = recordThen("lg-hnh")!;
     const rec = historyRecord("lg-hnh")!;
     const why = (series: string) => rec.series.find((s) => s.id === series)!.notCompared!;
     expect(lg.lines.find((l) => l.id === "japan")!.notComparedWhy).toBe(why("lghh.dart.japan"));

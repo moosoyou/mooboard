@@ -1,0 +1,239 @@
+{
+  "companyId": "silicon2",
+  "name": "Silicon2",
+  "nameKo": "실리콘투",
+  "ticker": "257720.KQ",
+  "exchange": "KOSDAQ",
+  "kind": "distributor",
+  "current": {
+    "label": "H1 2026",
+    "from": "2026-01",
+    "to": "2026-06"
+  },
+  "prior": {
+    "label": "H1 2025",
+    "from": "2025-01",
+    "to": "2025-06"
+  },
+  "basis": "Consolidated revenue by country (note 4(1)), H1 2026 with its own H1 2025 comparative on the SAME named-country list. The H1 2025 report as first filed named Mexico instead of Russia; the H1 2026 comparative re-cuts it, so it is the like-for-like source. Customer location is supported by the Canada line, where Silicon2 has no entity of any kind; the basis is not stated.",
+  "total": {
+    "current": 749153.2,
+    "prior": 510963.1
+  },
+  "regionalSplit": "disclosed",
+  "lines": [
+    {
+      "id": "eu",
+      "label": "EU (유럽연합)",
+      "current": 249319.5,
+      "prior": 147766.3,
+      "mapping": "direct",
+      "regions": [
+        "EU27"
+      ],
+      "exportLinked": true,
+      "note": "Exact bloc. Silicon2 ships to its own EU hubs (Netherlands, Poland) as exporter of record, so hub routing can put the customs destination in a different member state than the customer; the bloc total is unaffected only if hub stock is sold on inside the EU, which is not disclosed."
+    },
+    {
+      "id": "us",
+      "label": "United States (미국)",
+      "current": 135004.8,
+      "prior": 80534.3,
+      "mapping": "direct",
+      "regions": [
+        "US"
+      ],
+      "exportLinked": true,
+      "note": "Exact. US + Canada ties to the IR deck's North America."
+    },
+    {
+      "id": "uk",
+      "label": "United Kingdom (영국)",
+      "current": 68751.7,
+      "prior": 31025.2,
+      "mapping": "direct",
+      "regions": [
+        "UK"
+      ],
+      "exportLinked": true,
+      "note": "Exact. Boots UK was the largest named customer (4.08% of H1 2026 revenue)."
+    },
+    {
+      "id": "uae",
+      "label": "UAE (아랍에미리트)",
+      "current": 34523,
+      "prior": 38913.9,
+      "mapping": "partial",
+      "regions": [
+        "ME"
+      ],
+      "exportLinked": true,
+      "note": "One member of the Middle East region, and a re-export hub. The deck cites war effects (2Q26 Middle East −7.1%)."
+    },
+    {
+      "id": "russia",
+      "label": "Russia (러시아)",
+      "current": 23782.6,
+      "prior": 7691.3,
+      "mapping": "partial",
+      "regions": [
+        "RUCA"
+      ],
+      "exportLinked": true,
+      "note": "Russia only; Central Asia is in other countries. The Russia & Central Asia region is the better comparator because goods also route via Kazakhstan and Kyrgyzstan, and the Moscow subsidiary MOIDA LLC sells on."
+    },
+    {
+      "id": "indonesia",
+      "label": "Indonesia (인도네시아)",
+      "current": 17072.3,
+      "prior": 16334.2,
+      "mapping": "partial",
+      "regions": [
+        "ASEAN"
+      ],
+      "exportLinked": true,
+      "note": "One member of ASEAN-10. Sales to PT. Style Korean Indonesia, a 49% associate, were 97.8% of this line in H1 2026 and 90.0% in H1 2025; they are Silicon2's own Korean exports."
+    },
+    {
+      "id": "canada",
+      "label": "Canada (캐나다)",
+      "current": 16522.2,
+      "prior": 13635.5,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": true,
+      "note": "No comparison: Canada sits in Rest of world, a residual that does not represent it."
+    },
+    {
+      "id": "malaysia",
+      "label": "Malaysia (말레이시아)",
+      "current": 14635.8,
+      "prior": 18076.5,
+      "mapping": "partial",
+      "regions": [
+        "ASEAN"
+      ],
+      "exportLinked": true,
+      "note": "One member of ASEAN-10."
+    },
+    {
+      "id": "other",
+      "label": "Other countries (기타 국가)",
+      "current": 174898.5,
+      "prior": 136013.1,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": true,
+      "note": "Composition not disclosed, so no comparison. Derived from the IR deck (not disclosed as such), at least about a third is Latin America, Oceania and Africa, and the rest is spread across several regions; Japan sales go through an equity-accounted joint venture."
+    },
+    {
+      "id": "korea",
+      "label": "Korea (본사 소재지 국가)",
+      "current": 14642.9,
+      "prior": 20972.7,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Domestic. Close to, not equal to, the domestic wholesale figure in II.4."
+    }
+  ],
+  "categories": {
+    "groups": [
+      {
+        "id": "k_beauty",
+        "label": "Third-party K-beauty (skincare, sun care, masks, makeup)",
+        "buckets": [
+          "skincare",
+          "functional",
+          "sheet_masks",
+          "makeup"
+        ],
+        "compared": true,
+        "note": "Top brands are skincare, sun care and mask led (medicube, Beauty of Joseon, Dr.Althea, Biodance, Anua, COSRX). Biodance's hydrogel masks are 3304.99, not the sheet-mask line."
+      }
+    ],
+    "rationale": "A distributor with no product-category split disclosed; the comparator is HS 3304 plus sheet masks, unweighted. All cosmetics would be an equally defensible fallback (the difference is hair, soap and perfume)."
+  },
+  "sources": [
+    {
+      "what": "Revenue by country, H1 2026 and its H1 2025 comparative (₩)",
+      "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814003895&dcmNo=11538955&eleId=28&offset=527939&length=16838&dtd=dart4.xsd",
+      "where": "H1 2026 half-year report, note 4(1)"
+    },
+    {
+      "what": "H1 2025 revenue by country as first filed (Mexico named, Russia not)",
+      "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250814001307&dcmNo=10764511&eleId=24&offset=419123&length=399070&dtd=dart4.xsd",
+      "where": "H1 2025 half-year report, note 4(1)"
+    },
+    {
+      "what": "Business lines, domestic/export, subsidiaries, related-party sales",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003895",
+      "where": "H1 2026 half-year report, II.4, XII.1, related-party note"
+    },
+    {
+      "what": "Quarterly IR regions and top-10 brands",
+      "url": "https://www.siliconii.com/sub/sub05_02.php?boardid=data&mode=view&idx=40",
+      "where": "2Q26 results deck pp.5, 6, 8"
+    }
+  ],
+  "firstDisclosure": {
+    "date": "2026-08-12",
+    "kind": "preliminary",
+    "what": "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))",
+    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260812900140"
+  },
+  "customers": {
+    "basis": "consolidated",
+    "measure": "largest_named",
+    "current": {
+      "state": "value",
+      "period": "H1 2026",
+      "pct": 4.08,
+      "krwMn": 30563,
+      "how": "stated",
+      "named": [
+        "Boots UK"
+      ]
+    },
+    "prior": {
+      "state": "value",
+      "period": "H1 2025",
+      "pct": 5.52,
+      "krwMn": 28195,
+      "how": "stated",
+      "named": [
+        "Orien Trade Group"
+      ]
+    },
+    "notes": [
+      "The largest named customer in II.4's per-business-unit lists, and a different customer in each half. No customer reached 10% of revenue in either half (note 4(2)).",
+      "Whether any customer buys from more than one business unit is not disclosed, which bears on calling it the largest.",
+      "The H1 2025 report prints Orien Trade Group at 5.52% in one table and 5.53% in another."
+    ],
+    "sources": [
+      {
+        "what": "Boots UK ₩30,563mn, 4.08% of revenue",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003895",
+        "where": "H1 2026 half-year report, II.4 마. (주요 매출처)"
+      },
+      {
+        "what": "No external customer at 10% or more in H1 2026 or H1 2025",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003895",
+        "where": "H1 2026 half-year report, consolidated note 4(2); separate note 4(2)"
+      },
+      {
+        "what": "Orien Trade Group ₩28,195mn, 5.52% of revenue (the table's footnote says customers at 5% or more; it also lists smaller ones)",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814001307",
+        "where": "H1 2025 half-year report, II.4 마."
+      }
+    ]
+  },
+  "confidence": "verified",
+  "caveats": [
+    "Silicon2 is itself a large exporter of record, so its sales are partly INSIDE the Korea Customs series, especially for the EU, the US and the UK: company and market are not two independent signals.",
+    "A three-stage inventory (domestic, at sea, overseas subsidiaries) rose 33% QoQ at 2Q26 as a precautionary build, so shipments can lead revenue.",
+    "The UAE, Russia, Indonesia and Malaysia lines are single members of wider export regions.",
+    "The 2Q26 Fact Sheet's English row labels are swapped (North America/Asia, CIS/South America); the Korean labels are right."
+  ],
+  "reviewed": "2026-10-01"
+}

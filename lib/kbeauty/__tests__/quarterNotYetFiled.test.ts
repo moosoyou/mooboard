@@ -15,7 +15,7 @@ import type { FxAverage } from "../fx";
 import { formatPct } from "../tradeFormat";
 import { regionsOn, type Region } from "../tradeRegions";
 import type { TradeCell } from "../tradeTypes";
-import { fxAt, syntheticCells } from "./companyFixtures";
+import { boardBefore3Q26, fxAt, syntheticCells } from "./companyFixtures";
 import LIVE from "./data/customs-jul-aug-2026.json";
 
 /**
@@ -32,7 +32,9 @@ import LIVE from "./data/customs-jul-aug-2026.json";
  */
 
 const REGISTERS = new Map(COMPANY_HISTORIES.map((r) => [r.companyId, r.events] as const));
-const SPANS = [...new Map(COMPANY_DRIVERS.flatMap((d) => [d.current, d.prior]).map((s) => [spanKey(s), s])).values()];
+/** The records on the board on 6 Oct 2026 (before the 3Q26 re-transcription): the pinned reads are that day's. */
+const BOARD = boardBefore3Q26(COMPANY_DRIVERS);
+const SPANS = [...new Map(BOARD.flatMap((d) => [d.current, d.prior]).map((s) => [spanKey(s), s])).values()];
 const FX = new Map<string, FxAverage>(SPANS.map((s) => [spanKey(s), fxAt(1400, s)]));
 
 function liveCells(): TradeCell[] {
@@ -47,7 +49,7 @@ function liveCells(): TradeCell[] {
   return out;
 }
 
-function payloadOn(cells: TradeCell[] | null, drivers: CompanyDriver[] = COMPANY_DRIVERS, regions?: Region[]): CompaniesPayload {
+function payloadOn(cells: TradeCell[] | null, drivers: CompanyDriver[] = BOARD, regions?: Region[]): CompaniesPayload {
   const fx = new Map(FX);
   for (const d of drivers) for (const sp of [d.current, d.prior]) if (!fx.has(spanKey(sp))) fx.set(spanKey(sp), fxAt(1400, sp));
   return buildCompaniesPayload({
@@ -67,7 +69,7 @@ const LIVE_PAYLOAD = payloadOn(liveCells());
 const THEN = regionsOn(QUARTER_METHOD_FROM);
 const THEN_PAYLOAD = payloadOn(
   liveCells(),
-  COMPANY_DRIVERS.map((d) => recordOnRegions(d, THEN)),
+  BOARD.map((d) => recordOnRegions(d, THEN)),
   THEN,
 );
 const SYNTH_PAYLOAD = payloadOn(
@@ -303,8 +305,12 @@ describe("which lines and weights", () => {
     expect(by(LIVE_PAYLOAD, "ifamily-sc").nowcast!.state).toBe("not_disclosed");
   });
 
-  it("follows the record: every record today ends in June, so every cell is 3Q26", () => {
-    expect(new Set(COMPANY_DRIVERS.map((d) => quarterAfter(d.current.to)))).toEqual(new Set(["2026-Q3"]));
+  it("follows the record: a record ending in June reads 3Q26, one on 3Q26 reads 4Q26", () => {
+    // On 6 Oct 2026 every record ended in June. Since the 3Q26 re-transcription (21 Nov) CLIO, Manyo and Silicon2 end in September.
+    expect(new Set(BOARD.map((d) => quarterAfter(d.current.to)))).toEqual(new Set(["2026-Q3"]));
+    const next = (q: string) => COMPANY_DRIVERS.filter((d) => quarterAfter(d.current.to) === q).map((d) => d.companyId);
+    expect(next("2026-Q4")).toEqual(["clio", "manyo", "silicon2"]);
+    expect(next("2026-Q3").length + next("2026-Q4").length).toBe(COMPANY_DRIVERS.length);
   });
 });
 
@@ -317,12 +323,14 @@ describe("the capture: each record's first disclosure, and the archive", () => {
       expect(/rcpNo=(\d{8})/.exec(f.url)?.[1], d.companyId).toBe(f.date.replace(/-/g, ""));
       expect(["preliminary", "deck", "report"]).toContain(f.kind);
       expect(f.what, d.companyId).not.toMatch(/예고|기업설명회|IR\)?개최/);
-      // A preliminary filing, where there is one, is the earlier of the two: never after the half-year report.
-      const report = d.sources.concat(d.customers.sources).map((s) => /rcpNo=(2026\d{4})/.exec(s.url)?.[1]).filter((x): x is string => !!x && x >= "20260801");
+      // A preliminary filing, where there is one, is the earlier of the two: never after the period's own report.
+      // Only filings after the period ended carry its figures (a 3Q26 record also cites the H1 2026 report it subtracts).
+      const ended = `${d.current.to.replace("-", "")}31`;
+      const report = d.sources.concat(d.customers.sources).map((s) => /rcpNo=(2026\d{4})/.exec(s.url)?.[1]).filter((x): x is string => !!x && x > ended);
       if (report.length) expect(f.date.replace(/-/g, "") <= report.sort()[0], d.companyId).toBe(true);
     }
-    // The three with no preliminary results filed: the half-year report is the first disclosure.
-    expect(COMPANY_DRIVERS.filter((d) => d.firstDisclosure.kind === "report").map((d) => d.companyId)).toEqual(["vt", "ifamily-sc", "genic"]);
+    // No preliminary results filed: the half-year report (VT, iFamily SC, Genic) or the 3Q26 quarterly report (Manyo) is the first disclosure.
+    expect(COMPANY_DRIVERS.filter((d) => d.firstDisclosure.kind === "report").map((d) => d.companyId)).toEqual(["vt", "ifamily-sc", "manyo", "genic"]);
     expect(driverById("apr")!.firstDisclosure.date).toBe("2026-08-05");
   });
 
@@ -340,7 +348,13 @@ describe("the capture: each record's first disclosure, and the archive", () => {
       const xs = COMPANY_DRIVERS_ARCHIVE.filter((a) => a.record.companyId === id);
       expect(xs.map((a) => a.until), id).toEqual([...xs.map((a) => a.until)].sort());
     }
-    // Empty until the first re-transcription: every past day reads today's records.
+    // The first re-transcription (3Q26, 21 Nov 2026) archived CLIO's 2Q26 and Manyo's and Silicon2's H1 2026 records:
+    // a day before it reads them; a company not re-transcribed reads its live record on any day.
+    expect(COMPANY_DRIVERS_ARCHIVE.map((a) => `${a.record.companyId} ${a.record.current.label}`)).toEqual(["clio 2Q26", "manyo H1 2026", "silicon2 H1 2026"]);
+    for (const id of ["clio", "manyo", "silicon2"]) {
+      expect(recordOnBoard(id, "2026-10-06")!.current.to, id).toBe("2026-06");
+      expect(recordOnBoard(id, "2026-11-22"), id).toBe(driverById(id));
+    }
     expect(recordOnBoard("apr", "2026-10-06")).toBe(driverById("apr"));
   });
 
@@ -428,7 +442,7 @@ describe("words", () => {
     const r = companiesRead(SYNTH_PAYLOAD);
     const all = [...r.faster, ...r.slower, ...r.level];
     expect(all.length).toBeGreaterThan(0);
-    for (const c of all) expect(c.filed, c.companyId).toBe(driverById(c.companyId)!.current.label);
+    for (const c of all) expect(c.filed, c.companyId).toBe(BOARD.find((d) => d.companyId === c.companyId)!.current.label);
     expect(all.find((c) => c.companyId === "apr")!.filed).toBe("2Q26");
   });
 });

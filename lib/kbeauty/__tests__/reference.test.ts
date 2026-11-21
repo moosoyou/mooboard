@@ -35,7 +35,7 @@ import { COMPANY_HISTORIES } from "../companyHistory";
 import { QUARTER_LIMIT, QUARTER_METHOD_NOTE, SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
 import { COMPANIES_METHOD } from "../companyFold";
 import { FX_HISTORY_FROM } from "../fx";
-import { COMPANY_DRIVERS } from "../companyDrivers";
+import { COMPANY_DRIVERS, driverById } from "../companyDrivers";
 import { FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "../fx";
 import { CUSTOMS_BANK_FROM, EARLIEST_HELD_NOTE, EXPORT_GUARDRAILS, RELEASE_CADENCE, REVISION_LEGEND, REVISION_RULE, REVISION_SCOPE } from "../trade";
 import { CYCLE_REREAD_MONTHS } from "../tradeCycle";
@@ -1290,12 +1290,21 @@ describe("About the data", () => {
     expect(rev.measures).toContain("each of the 14 core listed names");
     const byPeriod: Record<string, string[]> = {};
     for (const d of COMPANY_DRIVERS) (byPeriod[`${d.current.label} against ${d.prior.label}`] ??= []).push(d.companyId);
-    expect(Object.keys(byPeriod).sort()).toEqual(["2Q26 against 2Q25", "H1 2026 against H1 2025"]);
-    expect(byPeriod["2Q26 against 2Q25"]).toEqual(["apr", "clio"]);
-    expect(rev.measures).toContain("H1 2026 against H1 2025, except APR and CLIO, which disclose regions by quarter (2Q26 against 2Q25)");
-    expect(rev.cadence).toContain("quarterly for APR and CLIO");
-    expect(new Set(COMPANY_DRIVERS.map((d) => d.reviewed))).toEqual(new Set(["2026-10-01"]));
+    expect(Object.keys(byPeriod).sort()).toEqual(["2Q26 against 2Q25", "3Q26 against 3Q25", "H1 2026 against H1 2025"]);
+    expect(byPeriod["2Q26 against 2Q25"]).toEqual(["apr"]);
+    expect(byPeriod["3Q26 against 3Q25"]).toEqual(["clio", "manyo", "silicon2"]);
+    expect(rev.measures).toContain("3Q26 against 3Q25 for CLIO, Manyo and Silicon2; 2Q26 against 2Q25 for APR, which discloses regions by quarter; H1 2026 against H1 2025 for the rest");
+    // The reviewed dates the cadence names: the second pass, and the 3Q26 re-derivation for exactly the 3Q26 records.
+    const reviewed = (day: string) => COMPANY_DRIVERS.filter((d) => d.reviewed === day).map((d) => d.companyId);
+    expect(new Set(COMPANY_DRIVERS.map((d) => d.reviewed))).toEqual(new Set(["2026-10-01", "2026-11-21"]));
+    expect(reviewed("2026-11-21")).toEqual(byPeriod["3Q26 against 3Q25"]);
     expect(rev.cadence).toContain("re-derived independently from the same filings in a second pass on 2026-10-01");
+    expect(rev.cadence).toContain("the 3Q26 records (CLIO, Manyo, Silicon2) were tied to each income statement and re-derived on 2026-11-21");
+    // Every record held off 3Q26 for a reason is named with it; the rest are said to wait for their 3Q26 filing to be transcribed.
+    const notMoved = rev.leavesOut.find((x) => x.startsWith("Periods not moved to 3Q26"))!;
+    expect(notMoved).toContain("Every other company on H1 2026 stays there until its 3Q26 filing is transcribed.");
+    for (const name of ["APR", "VT", "d'Alba", "Cosmecca"]) expect(notMoved, name).toContain(name);
+    for (const id of ["apr", "vt", "dalba-global", "cosmecca"]) expect(driverById(id)!.current.label, id).not.toBe("3Q26");
     // The quarter not yet filed: what it is, the dated method note — the Companies Method list's own sentence — and
     // what a past day is rebuilt from (the vintaged bank, the archive, the first disclosure, the register's dates).
     expect(rev.cadence).toContain("the quarter not yet filed — the oldest quarter not yet on a company's card — is a market reading for its months published through the board month");
@@ -1332,7 +1341,14 @@ describe("About the data", () => {
       .sort();
     expect(filed.length).toBeGreaterThanOrEqual(10);
     expect([filed[0], filed[filed.length - 1]]).toEqual(["20260811", "20260814"]);
-    expect(rev.cadence).toContain("filed on DART on 11–14 August 2026, about six weeks after the half ended");
+    expect(rev.cadence).toContain("The H1 2026 half-year reports were filed on DART on 11–14 August 2026");
+    // The 3Q26 quarterly reports the 3Q26 records cite: 13–16 November 2026.
+    const q3 = COMPANY_DRIVERS.flatMap((d) => d.sources)
+      .filter((x) => /3Q26 quarterly report/.test(x.where ?? "") && x.url.includes("dart.fss.or.kr"))
+      .map((x) => /rcpNo=(\d{8})/.exec(x.url)![1])
+      .sort();
+    expect([q3[0], q3[q3.length - 1]]).toEqual(["20261113", "20261116"]);
+    expect(rev.cadence).toContain("the 3Q26 quarterly reports on 13–16 November 2026, about six weeks after each period ended");
     expect(COMPANY_DRIVERS.filter((d) => d.confidence === "likely").map((d) => d.companyId)).toEqual(["vt"]);
     expect(rev.limits.join(" ")).toContain("from rounded shares for VT");
     // Three figures each rounded to 0.1 can be off by at most 0.15, so by 0.1 as printed (Silicon2: +53.4% = +56.3% − 3.0pp).

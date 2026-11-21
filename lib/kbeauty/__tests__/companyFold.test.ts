@@ -428,7 +428,8 @@ describe("the templated sentence", () => {
 
 describe("every declared company folds", () => {
   it("on complete data: each disclosed company gets a mix and a sentence", () => {
-    const ctx = ctxOf({ region: { US: 1.3, JP: 1.1, CN: 0.9, EU27: 1.4, UK: 1.6, ME: 1.2, RUCA: 1.1, ASEAN: 1.2, HK: 1.0, TW: 1.1, ROW: 1.3 } });
+    // Read through Sep 2026: the 3Q26 records (CLIO, Manyo, Silicon2) need the quarter's three months.
+    const ctx = ctxOf({ region: { US: 1.3, JP: 1.1, CN: 0.9, EU27: 1.4, UK: 1.6, ME: 1.2, RUCA: 1.1, ASEAN: 1.2, HK: 1.0, TW: 1.1, ROW: 1.3 } }, undefined, "2026-09");
     for (const id of ["apr", "dalba-global", "vt", "clio", "manyo", "silicon2", "amorepacific", "lg-hnh", "cosmax", "kolmar-korea", "cosmecca", "cnc-intl", "genic"]) {
       const d = driverById(id)!;
       const f = foldCompany({ driver: d, market: ctx, fx: { current: fxAt(1480, d.current), prior: fxAt(1420, d.prior) } });

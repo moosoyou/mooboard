@@ -1,4 +1,4 @@
-import { COMPANY_DRIVERS } from "../companyDrivers";
+import { COMPANY_DRIVERS as LIVE_DRIVERS } from "../companyDrivers";
 import { buildCompaniesPayload, marketContext, spanKey, type CompaniesPayload } from "../companyFold";
 import type { FxAverage } from "../fx";
 import { calendarDates, type BackdropDay, type ContinuityBreak, type MarketCalendar, type OwnerHistory, type ShelfHistory } from "../history";
@@ -6,7 +6,10 @@ import type { ShelfMarketRead } from "../overview";
 import type { BasisCube, CellSeries, DestinationInfo } from "../trade";
 import { periodRange, periodYear, type Period } from "../tradePeriods";
 import { REGIONS, type SeriesKey } from "../tradeRegions";
-import { fxAt, syntheticCells } from "./companyFixtures";
+import { boardBefore3Q26, fxAt, syntheticCells } from "./companyFixtures";
+
+/** Customs read through Aug 2026: the board as it stood then (before the 3Q26 re-transcription). */
+const COMPANY_DRIVERS = boardBefore3Q26(LIVE_DRIVERS);
 
 /**
  * Hand-built inputs for the Overview: an export cube whose every number is
