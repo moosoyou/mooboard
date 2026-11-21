@@ -42,10 +42,12 @@ export interface ArchivedDriver {
  * day they were on the board; those entries are now fixed for good. Its second
  * part archived d'Alba's and Cosmecca's H1 2026 records (held until a filed
  * comparison could carry the letter of the customs entry its months hold,
- * companyEntries.ts), Amorepacific's, LG H&H's and Cosmax's H1 2026 records,
- * and Kolmar Korea's, C&C International's, iFamily SC's and Genic's. Their `until` is the day before that part ships: set
- * to 2026-11-20 for a ship on 2026-11-21, and moved to the day before the
- * real ship day, in the same change, if it ships later.
+ * companyEntries.ts) and Amorepacific's, LG H&H's and Cosmax's H1 2026
+ * records; that part shipped on 2026-11-21, so their `until` is 2026-11-20.
+ * Its last part archived Kolmar Korea's, C&C International's, iFamily SC's and
+ * Genic's records, shipped on 2026-11-22, so their `until` is 2026-11-21.
+ * Each `until` is the last day the record was on the board; set it to the
+ * day before the real ship day, in the same change.
  */
 export const COMPANY_DRIVERS_ARCHIVE: readonly ArchivedDriver[] = [
   // clio 2Q26: replaced by its 3Q26 record (transcribed 2026-11-21).
@@ -1820,7 +1822,7 @@ export const COMPANY_DRIVERS_ARCHIVE: readonly ArchivedDriver[] = [
   },
   // kolmar-korea H1 2026: replaced by its 3Q26 record (transcribed 2026-11-21).
   {
-    until: "2026-11-20",
+    until: "2026-11-21",
     record: {
       "companyId": "kolmar-korea",
       "name": "Kolmar Korea",
@@ -2017,7 +2019,7 @@ export const COMPANY_DRIVERS_ARCHIVE: readonly ArchivedDriver[] = [
   },
   // cnc-intl H1 2026: replaced by its 3Q26 record (transcribed 2026-11-21).
   {
-    until: "2026-11-20",
+    until: "2026-11-21",
     record: {
       "companyId": "cnc-intl",
       "name": "C&C International",
@@ -2176,7 +2178,7 @@ export const COMPANY_DRIVERS_ARCHIVE: readonly ArchivedDriver[] = [
   },
   // ifamily-sc H1 2026: replaced by its 3Q26 record (transcribed 2026-11-21).
   {
-    until: "2026-11-20",
+    until: "2026-11-21",
     record: {
       "companyId": "ifamily-sc",
       "name": "iFamily SC",
@@ -2320,7 +2322,7 @@ export const COMPANY_DRIVERS_ARCHIVE: readonly ArchivedDriver[] = [
   },
   // genic H1 2026: replaced by its 3Q26 record (transcribed 2026-11-21).
   {
-    until: "2026-11-20",
+    until: "2026-11-21",
     record: {
       "companyId": "genic",
       "name": "Genic",
