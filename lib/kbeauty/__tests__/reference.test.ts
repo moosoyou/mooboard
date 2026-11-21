@@ -1295,8 +1295,9 @@ describe("About the data", () => {
     expect(reviewed("2026-11-21")).toEqual(byPeriod["3Q26 against 3Q25"]);
     expect(rev.cadence).toContain("re-derived independently from the same filings in a second pass on 2026-10-01");
     expect(rev.cadence).toContain("the 3Q26 records (CLIO, Manyo, Silicon2) were tied to each income statement and re-derived on 2026-11-21");
-    // Every record not on 3Q26 is named, with its reason, in what the board leaves out.
+    // Every record held off 3Q26 for a reason is named with it; the rest are said to wait for their 3Q26 filing to be transcribed.
     const notMoved = rev.leavesOut.find((x) => x.startsWith("Periods not moved to 3Q26"))!;
+    expect(notMoved).toContain("Every other company on H1 2026 stays there until its 3Q26 filing is transcribed.");
     for (const name of ["APR", "VT", "d'Alba", "Cosmecca"]) expect(notMoved, name).toContain(name);
     for (const id of ["apr", "vt", "dalba-global", "cosmecca"]) expect(driverById(id)!.current.label, id).not.toBe("3Q26");
     // The quarter not yet filed: what it is, the dated method note — the Companies Method list's own sentence — and
@@ -1336,7 +1337,7 @@ describe("About the data", () => {
     expect(filed.length).toBeGreaterThanOrEqual(10);
     expect([filed[0], filed[filed.length - 1]]).toEqual(["20260811", "20260814"]);
     expect(rev.cadence).toContain("The H1 2026 half-year reports were filed on DART on 11–14 August 2026");
-    // The 3Q26 quarterly reports the 3Q26 records cite: 11–16 November 2026.
+    // The 3Q26 quarterly reports the 3Q26 records cite: 13–16 November 2026.
     const q3 = COMPANY_DRIVERS.flatMap((d) => d.sources)
       .filter((x) => /3Q26 quarterly report/.test(x.where ?? "") && x.url.includes("dart.fss.or.kr"))
       .map((x) => /rcpNo=(\d{8})/.exec(x.url)![1])
