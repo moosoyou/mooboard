@@ -3590,8 +3590,10 @@ export const KBEAUTY_COMPANIES: Company[] = [
     revenueNote:
       "Founded 2017-01-11; CEO 유경화, who holds 35.18%, others 64.82% (FY2025 audit, 회계법인마일스톤, DART " +
       "20260414001700). FY2025 revenue ₩233.7bn (FY2024 ₩80.0bn), OP ₩14.2bn (₩2.9bn) — standalone K-GAAP; " +
-      "it holds 100% of BRAND501 US, BRAND501 TW and BRAND 501 EU. The brand link rests on company-operated " +
-      "sites, not a filing: brand501.com's history names Dr.Melaxin (닥터멜락신, launched 2021) as its own " +
+      "it holds 100% of seven overseas subsidiaries: BRAND501 TW, BRAND501 US, BRAND 501 EU, BRAND 501 UK, " +
+      "BRAND501 SG, BRAND501 HK and BRAND 501 JP. The brand link rests on company-operated " +
+      "sites, not a filing: brand501.com, at the head-office address the audit gives, names Dr.Melaxin " +
+      "(닥터멜락신, launched 2021) as its own " +
       "brand, and the drmelaxin.jp seller notice names 株式会社BRAND501JP with the same CEO.",
     reviewBy: "2027-06-30",
     channelMateriality: "unassessed",
