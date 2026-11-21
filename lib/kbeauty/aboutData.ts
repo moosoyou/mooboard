@@ -881,7 +881,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Each compared line is set against Korea Customs exports (all cosmetics, FOB USD) to the regions it maps to, over the same three months a year apart — or, in the trailing measure, the four quarters to a quarter against the four before; the company's USD growth less the market's is the difference, in pp. " +
       "Each line has a link class — shipment, market, proxy or none — which says what its revenue is next to the customs figure (below).",
     cadence:
-      "Curated, not fetched: transcribed from the quarterly, half-year and annual reports and checked against the same filings by an independent second pass, whose corrections win; figures last re-derived on 2026-10-03 (Cosmax's on 2026-10-02). Each new quarter is added after its filing. " +
+      "Curated, not fetched: transcribed from the quarterly, half-year and annual reports and checked against the same filings by an independent second pass, whose corrections win; figures last re-derived on 2026-10-03 (Cosmax's on 2026-10-02); Amorepacific's and LG H&H's 3Q26 quarters added on 2026-11-21, from their 3Q26 reports (and Amorepacific's 3Q26 deck). Each new quarter is added after its filing. " +
       "The market side moves with each new month of Korea Customs figures; a comparison needs both its windows among the months the board stores, so the first quarter compared is now 4Q17 (Kolmar Korea's, 3Q18). " +
       `The comparison reads Korea Customs figures from ${monthLabel(CUSTOMS_BANK_FROM)} only, the span it was reviewed for, even where the board stores earlier months.`,
     limits: [
@@ -903,6 +903,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "A quarter whose USD/KRW average is missing has no USD rate (KRW stays).",
       "The stat boxes and the default readout read the newest COMPARED quarter, however old; a line with none has no boxes, and a basis with no charted line is not offered.",
       "Which lines are not compared, and why, is each company's Long-run disclosure; so are the notes about what the card does not show.",
+      "Cosmax's and Kolmar Korea's 3Q26 quarters are not added yet: their lines are set against exports to the World, whose August 2026 holds a lettered customs entry, and the 10-year view letters only its quarter so far, not a filed quarter. They stay through 2Q26 until it does.",
     ],
   },
 ];

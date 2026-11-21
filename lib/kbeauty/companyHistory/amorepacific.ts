@@ -95,6 +95,7 @@ const PARENT_KOREA: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 545_725, how: "derived", source: "FY2025 report [cur] minus Q3 2025 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260318001026", derivation: "2025-12M 2,111,135 − 2025-9M 1,565,410" },
   { q: "2026-Q1", krwMn: 587_959, how: "printed", source: "Q1 2026 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260515001318" },
   { q: "2026-Q2", krwMn: 565_148, how: "printed", source: "H1 2026 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260814001885" },
+  { q: "2026-Q3", krwMn: 570_782, how: "printed", source: "3Q26 report [cur, three months], separate note 4 (revenue by region) — https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001414" },
 ];
 const PARENT_KOREA_ANCHORS: HistoryAnchor[] = [
   { label: "FY2014", krwMn: 3_016_416, sumOf: ["2014-Q1", "2014-Q2", "2014-Q3", "2014-Q4"], source: "FY2014 report (amended) [cur], separate note 4 — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20150527000426" },
@@ -157,6 +158,7 @@ const PARENT_ASIA: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 40_913, how: "derived", source: "FY2025 report [cur] minus Q3 2025 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260318001026", derivation: "2025-12M 258,382 − 2025-9M 217,469" },
   { q: "2026-Q1", krwMn: 47_864, how: "printed", source: "Q1 2026 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260515001318" },
   { q: "2026-Q2", krwMn: 60_312, how: "printed", source: "H1 2026 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260814001885" },
+  { q: "2026-Q3", krwMn: 70_000, how: "printed", source: "3Q26 report [cur, three months], separate note 4 (revenue by region) — https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001414" },
 ];
 const PARENT_ASIA_ANCHORS: HistoryAnchor[] = [
   { label: "FY2016 (restated onto the 2017 taxonomy)", krwMn: 343_822, sumOf: ["2016-Q1", "2016-Q2", "2016-Q3", "2016-Q4"], source: "FY2017 report [prior], separate note 4 — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20180402000953" },
@@ -224,6 +226,7 @@ const PARENT_NORTH_AMERICA: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 56_069, how: "derived", source: "FY2025 report [cur] minus Q3 2025 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260318001026", derivation: "2025-12M 201,070 − 2025-9M 145,001" },
   { q: "2026-Q1", krwMn: 34_179, how: "printed", source: "Q1 2026 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260515001318" },
   { q: "2026-Q2", krwMn: 36_933, how: "printed", source: "H1 2026 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260814001885" },
+  { q: "2026-Q3", krwMn: 32_965, how: "printed", source: "3Q26 report [cur, three months], separate note 4 (revenue by region) — https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001414" },
 ];
 const PARENT_NORTH_AMERICA_ANCHORS: HistoryAnchor[] = [
   { label: "FY2014", krwMn: 16_197, sumOf: ["2014-Q1", "2014-Q2", "2014-Q3", "2014-Q4"], source: "FY2014 report (amended) [cur], separate note 4 — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20150527000426" },
@@ -287,6 +290,7 @@ const PARENT_OTHER: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 29_793, how: "derived", source: "FY2025 report [cur] minus Q3 2025 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260318001026", derivation: "2025-12M 83,139 − 2025-9M 53,346" },
   { q: "2026-Q1", krwMn: 20_666, how: "printed", source: "Q1 2026 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260515001318" },
   { q: "2026-Q2", krwMn: 19_691, how: "printed", source: "H1 2026 report [cur], separate note 4 (revenue by region) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260814001885" },
+  { q: "2026-Q3", krwMn: 20_865, how: "printed", source: "3Q26 report [cur, three months], separate note 4 (revenue by region) — https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001414" },
 ];
 const PARENT_OTHER_ANCHORS: HistoryAnchor[] = [
   { label: "FY2016 (restated onto the 2017 taxonomy)", krwMn: 57_200, sumOf: ["2016-Q1", "2016-Q2", "2016-Q3", "2016-Q4"], source: "FY2017 report [prior], separate note 4 — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20180402000953" },
@@ -352,6 +356,7 @@ const PARENT_TOTAL: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 672_500, how: "derived", source: "Total row of the same table (= separate income statement revenue) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260318001026", derivation: "2025-12M 2,653,726 − 2025-9M 1,981,226" },
   { q: "2026-Q1", krwMn: 690_668, how: "printed", source: "Total row of the same table (= separate income statement revenue) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260515001318" },
   { q: "2026-Q2", krwMn: 682_084, how: "printed", source: "Total row of the same table (= separate income statement revenue) — https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260814001885" },
+  { q: "2026-Q3", krwMn: 694_612, how: "printed", source: "Total row of the same table (= separate income statement revenue) — https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001414" },
 ];
 
 const DART_KOREA: HistoryPoint[] = [
@@ -404,6 +409,7 @@ const DART_KOREA: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 592_921, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318000785 note4 [cur] minus rcpNo 20251114001075 [cur]", derivation: "derived FY−9M" },
   { q: "2026-Q1", krwMn: 607_662, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001182 note4 [cur]" },
   { q: "2026-Q2", krwMn: 589_340, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002449 note4 [current 3M]" },
+  { q: "2026-Q3", krwMn: 594_762, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001414 note4 [current 3M]" },
 ];
 const DART_KOREA_ANCHORS: HistoryAnchor[] = [
   { label: "FY2016 (restated)", krwMn: 3_845_392, sumOf: ["2016-H1", "2016-Q3", "2016-Q4"], source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20180814001068 note 4 [prior, restated 2016]" },
@@ -462,6 +468,7 @@ const DART_ASIA: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 301_377, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318000785 note4 [cur] minus rcpNo 20251114001075 [cur]", derivation: "derived FY−9M" },
   { q: "2026-Q1", krwMn: 268_730, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001182 note4 [cur]" },
   { q: "2026-Q2", krwMn: 283_301, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002449 note4 [current 3M]" },
+  { q: "2026-Q3", krwMn: 266_657, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001414 note4 [current 3M]" },
 ];
 const DART_ASIA_ANCHORS: HistoryAnchor[] = [
   { label: "FY2016 (restated)", krwMn: 1_636_165, sumOf: ["2016-H1", "2016-Q3", "2016-Q4"], source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20180814001068 note 4 [prior, restated 2016]" },
@@ -520,6 +527,7 @@ const DART_NORTH_AMERICA: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 186_115, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318000785 note4 [cur] minus rcpNo 20251114001075 [cur]", derivation: "derived FY−9M" },
   { q: "2026-Q1", krwMn: 179_958, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001182 note4 [cur]" },
   { q: "2026-Q2", krwMn: 214_937, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002449 note4 [current 3M]" },
+  { q: "2026-Q3", krwMn: 186_840, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001414 note4 [current 3M]" },
 ];
 const DART_NORTH_AMERICA_ANCHORS: HistoryAnchor[] = [
   { label: "FY2016 (restated)", krwMn: 53_838, sumOf: ["2016-H1", "2016-Q3", "2016-Q4"], source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20180814001068 note 4 [prior, restated 2016]" },
@@ -581,6 +589,7 @@ const DART_OTHER: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 82_968, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260318000785 note4 [cur] minus rcpNo 20251114001075 [cur]", derivation: "derived FY−9M" },
   { q: "2026-Q1", krwMn: 79_406, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001182 note4 [cur]" },
   { q: "2026-Q2", krwMn: 88_321, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002449 note4 [current 3M]" },
+  { q: "2026-Q3", krwMn: 81_234, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001414 note4 [current 3M]" },
 ];
 const DART_OTHER_ANCHORS: HistoryAnchor[] = [
   { label: "FY2016 (restated)", krwMn: 110_045, sumOf: ["2016-H1", "2016-Q3", "2016-Q4"], source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20180814001068 note 4 [prior, restated 2016]" },
@@ -636,6 +645,7 @@ const DART_TOTAL: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 1_163_381, how: "derived", source: "Sum of the four regional lines of the same note (= consolidated revenue)" },
   { q: "2026-Q1", krwMn: 1_135_756, how: "derived", source: "Sum of the four regional lines of the same note (= consolidated revenue)" },
   { q: "2026-Q2", krwMn: 1_175_899, how: "derived", source: "Sum of the four regional lines of the same note (= consolidated revenue)" },
+  { q: "2026-Q3", krwMn: 1_129_493, how: "derived", source: "Sum of the four regional lines of the same note (= consolidated revenue)" },
 ];
 
 const IR_GREATER_CHINA: HistoryPoint[] = [
@@ -653,6 +663,7 @@ const IR_GREATER_CHINA: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 141_000, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/02/06/AP_4Q25_EN_vff.pdf p.9" },
   { q: "2026-Q1", krwMn: 114_900, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/05/28/AP_1Q26_EN_vf.pdf p.5" },
   { q: "2026-Q2", krwMn: 124_500, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/07/29/AP_2Q26_EN.pdf p.5 (definition: p.4 footnote 3)", note: "printed; labelled North Asia, same definition" },
+  { q: "2026-Q3", krwMn: 104_400, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/10/28/AP_3Q26_EN.pdf p.5 (definition: footnote 2)", note: "printed; labelled North Asia, same definition" },
 ];
 
 const IR_OTHER_ASIA: HistoryPoint[] = [
@@ -674,6 +685,7 @@ const IR_OTHER_ASIA: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 153_700, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/02/06/AP_4Q25_EN_vff.pdf p.9", note: "printed; revised Japan basis" },
   { q: "2026-Q1", krwMn: 143_100, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/05/28/AP_1Q26_EN_vf.pdf p.5", note: "printed; revised Japan basis" },
   { q: "2026-Q2", krwMn: 144_700, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/07/29/AP_2Q26_EN.pdf p.5", note: "printed; revised Japan basis; labelled Japan & APAC" },
+  { q: "2026-Q3", krwMn: 149_900, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/10/28/AP_3Q26_EN.pdf p.5", note: "printed; revised Japan basis; labelled Japan & APAC" },
 ];
 
 const IR_AMERICAS: HistoryPoint[] = [
@@ -691,6 +703,7 @@ const IR_AMERICAS: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 182_600, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/02/06/AP_4Q25_EN_vff.pdf p.9" },
   { q: "2026-Q1", krwMn: 174_700, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/05/28/AP_1Q26_EN_vf.pdf p.5" },
   { q: "2026-Q2", krwMn: 210_400, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/07/29/AP_2Q26_EN.pdf p.5" },
+  { q: "2026-Q3", krwMn: 183_200, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/10/28/AP_3Q26_EN.pdf p.5" },
 ];
 
 const IR_EMEA: HistoryPoint[] = [
@@ -708,6 +721,7 @@ const IR_EMEA: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 88_900, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/02/06/AP_4Q25_EN_vff.pdf p.9" },
   { q: "2026-Q1", krwMn: 64_400, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/05/28/AP_1Q26_EN_vf.pdf p.5" },
   { q: "2026-Q2", krwMn: 72_000, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/07/29/AP_2Q26_EN.pdf p.5" },
+  { q: "2026-Q3", krwMn: 57_900, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/10/28/AP_3Q26_EN.pdf p.5" },
 ];
 
 const IR_KOREA: HistoryPoint[] = [
@@ -725,6 +739,7 @@ const IR_KOREA: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 587_600, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/02/06/AP_4Q25_EN_vff.pdf p.9" },
   { q: "2026-Q1", krwMn: 626_400, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/05/28/AP_1Q26_EN_vf.pdf p.5" },
   { q: "2026-Q2", krwMn: 610_800, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/07/29/AP_2Q26_EN.pdf p.5", note: "printed; labelled Korea Business" },
+  { q: "2026-Q3", krwMn: 620_500, how: "printed", source: "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/10/28/AP_3Q26_EN.pdf p.5", note: "printed; labelled Korea Business" },
 ];
 
 
@@ -736,7 +751,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
   companyId: "amorepacific",
   name: "Amorepacific Corp",
   ticker: "090430.KS",
-  throughQuarter: "2026-Q2",
+  throughQuarter: "2026-Q3",
   defaultBasis: "parent_separate",
   header:
     "Three disclosures of the same company, one per view and never spliced: the parent company's own revenue by region (the default), the consolidated DART note, and the IR deck's regions from 2023. None of the filings states whether regions follow customer location or shipment destination.",
@@ -818,7 +833,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       compared: true,
       // Release 3 data audit (2026-10-02): "revenue from customers in Asia" claimed a basis the filing never states.
       note: "Revenue the parent's note books in Asia (basis not stated), including its sales to its own Asian subsidiaries (Shanghai, Hong Kong, Taiwan, Japan, ASEAN). Five export regions summed in undisclosed proportions.",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: PARENT_ASIA,
       anchors: PARENT_ASIA_ANCHORS,
     },
@@ -833,7 +848,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       compared: true,
       // OVERRIDE (ap_parent skeptic, retry 2026-10-03): the intra-group share is disclosed (separate related-party note).
       note: "Revenue the parent's note books in North America (basis not stated), mostly its sales to its US and Canadian subsidiaries: ₩169,189mn in FY2025, equal to 84% of the line, and ₩60,916mn in H1 2026 (86%), per the separate related-party note.",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: PARENT_NORTH_AMERICA,
       anchors: PARENT_NORTH_AMERICA_ANCHORS,
     },
@@ -852,7 +867,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       buckets: ALL,
       compared: true,
       note: "Everything outside Korea, Asia and North America.",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: PARENT_OTHER,
       anchors: PARENT_OTHER_ANCHORS,
     },
@@ -868,7 +883,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       // OVERRIDE (ap_parent skeptic): caption Korea as including duty-free, not domestic demand.
       notCompared: "No destination: Korea includes duty-free sales (most of the parent's travel-retail revenue, by the arithmetic of FY2016), so it is not domestic demand.",
       note: "Labelled 본사 소재지 국가 (country of domicile) in the FY2023–3Q24 XBRL tables.",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: PARENT_KOREA,
       anchors: PARENT_KOREA_ANCHORS,
     },
@@ -882,7 +897,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       buckets: ALL,
       compared: false,
       note: "The table's total, equal to the separate income statement's revenue (every quarter ties within ₩1mn).",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: PARENT_TOTAL,
     },
     // ── DART consolidated basis ──
@@ -901,7 +916,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       buckets: ALL,
       compared: true,
       note: "Includes the Shanghai plant's local output, which is never a Korean export, and from May 2024 COSRX.",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: DART_ASIA,
       anchors: DART_ASIA_ANCHORS,
     },
@@ -915,7 +930,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       buckets: ALL,
       compared: true,
       note: "Includes Tata Harper (made in the US) from 4Q22 and COSRX from May 2024.",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: DART_NORTH_AMERICA,
       anchors: DART_NORTH_AMERICA_ANCHORS,
     },
@@ -934,7 +949,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       buckets: ALL,
       compared: true,
       note: "Europe (with the Goutal fragrance business, France), the Middle East, Russia and the rest of the world.",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: DART_OTHER,
       anchors: DART_OTHER_ANCHORS,
     },
@@ -949,7 +964,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       compared: false,
       notCompared: "No destination: it holds travel retail, cross-border sales and, from May 2024, COSRX.",
       note: "DART Korea runs below IR Korea Business (H1 2026: ₩1,197.0bn against ₩1,237.2bn); the two allocate the same revenue differently.",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: DART_KOREA,
       anchors: DART_KOREA_ANCHORS,
     },
@@ -963,7 +978,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       buckets: ALL,
       compared: false,
       note: "The four lines summed: consolidated revenue (2Q26 ₩1,175,899mn, as the 2Q26 deck prints).",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: DART_TOTAL,
     },
     // ── IR basis ──
@@ -977,7 +992,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       buckets: ALL,
       compared: true,
       note: "Defined as Mainland China + Hong Kong SAR + Taiwan, so the three export regions match the definition exactly. China and Hainan travel retail sit in IR Domestic, and the Shanghai plant's output is never a Korean export.",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: IR_GREATER_CHINA,
     },
     {
@@ -990,7 +1005,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       buckets: ALL,
       compared: true,
       note: "Japan is not split from APAC. 2024–2Q25 are the company's restatement for a Japan revenue-recognition change; 2023 was never restated.",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: IR_OTHER_ASIA,
     },
     {
@@ -1003,7 +1018,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       buckets: ALL,
       compared: true,
       note: "Holds Tata Harper (made in the US) and, from May 2024, COSRX.",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: IR_AMERICAS,
     },
     {
@@ -1020,7 +1035,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       // (Ramadan sets in the EMEA text) and the FY2023 DART narrative — not on the 4Q23 deck's p.14 footnote, which
       // concerns domestic operating profit.
       note: "Europe and the Middle East; Ramadan sets are booked here (1Q25 deck).",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: IR_EMEA,
     },
     {
@@ -1034,7 +1049,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
       compared: false,
       notCompared: "No destination: it holds travel retail (including overseas and Hainan counters), cross-border sales into overseas markets and part of COSRX.",
       note: "Labelled Korea Business from 2Q26.",
-      throughQuarter: "2026-Q2",
+      throughQuarter: "2026-Q3",
       points: IR_KOREA,
     },
   ],
@@ -1330,12 +1345,15 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
     "Korea is never set against exports: it has no destination.",
     "The IR 2015–2022 regions and the 2023-geography IR Asia (another allocation of the same years), and the 2014–2016 DART taxonomy with China on its own (it predates the customs bank).",
   ],
-  // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d).
+  // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d);
+  // the 3Q26 points added 2026-11-21 (`reviewed` stays the date of the full re-derivation): both notes print the quarter (three-month columns, their 3Q25 columns equal to
+  // the points already here), and the 3Q26 deck's p.5 (₩bn, one decimal).
   reviewed: "2026-10-03",
   sources: [
     { what: "Parent-only revenue by region, every Q1/H1/9M/FY report 2014–2026 (KIND copies)", url: "https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20260814001885", where: "separate note 4, revenue by region (H1 2026 shown)" },
+    { what: "3Q26 revenue by region, parent-only and consolidated (three-month columns)", url: DART("20261116001414"), where: "3Q26 quarterly report: separate note 4, consolidated note 4" },
     { what: "Consolidated geographic note, 2016–2026", url: DART("20260814002449"), where: "consolidated note 4 (H1 2026 shown)" },
-    { what: "IR regional tables 1Q23–2Q26", url: `${IR}/2026/07/29/AP_2Q26_EN.pdf`, where: "2Q26 deck p.5 (and each quarter's deck)" },
+    { what: "IR regional tables 1Q23–3Q26", url: `${IR}/2026/10/28/AP_3Q26_EN.pdf`, where: "3Q26 deck p.5 (and each quarter's deck)" },
     { what: "COSRX business combination", url: "https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20240814001221", where: "H1 2024 report note 25" },
     { what: "Tata Harper acquisition", url: "https://kind.krx.co.kr/common/disclsviewer.do?method=search&acptno=20230309001368", where: "FY2022 report I, note 38" },
     { what: "Goutal exit costs", url: `${IR}/2026/02/06/AP_4Q25_EN_vff.pdf`, where: "4Q25 deck p.3, p.8" },

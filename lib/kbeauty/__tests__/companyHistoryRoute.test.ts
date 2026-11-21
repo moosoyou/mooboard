@@ -70,6 +70,10 @@ afterEach(() => {
 
 describe("company-history route", () => {
   it("answers a company complete, reading its partners from CUSTOMS_BANK_FROM and every other partner for the board month and the entry's year only, cached six hours", async () => {
+    // LG H&H's register runs through 3Q26, so the bank here reaches Sep 2026 (as it did before the 3Q26 reports were
+    // filed): every filed quarter is read in full.
+    const through3Q = syntheticCells("2016-09", "2026-09");
+    store.readTradeCellsPooled.mockImplementation((q: { since: string; until?: string; partners?: string[] }) => readCells(q, through3Q));
     const res = await get("?company=lg-hnh");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(COMPANY_HISTORY_CACHE_CONTROL);
@@ -101,9 +105,10 @@ describe("company-history route", () => {
     expect(yahoo.fetchDailyHistory).toHaveBeenCalledTimes(1);
     expect(yahoo.fetchDailyHistory.mock.calls[0].slice(0, 2)).toEqual(["KRW=X", FX_HISTORY_FROM]);
     const china = body.history.views[0].lines.find((l: { id: string }) => l.id === "china");
-    expect(china.counts.quarter.k).toBe(11);
+    // 3Q22–1Q25, and 3Q26: its window (Jul 2025 – Sep 2026) is clear of LG Pra.L (June 2025).
+    expect(china.counts.quarter.k).toBe(12);
     expect(body.fx.withheld).toBe(0);
-    expect(body.exports.latestBanked).toBe("2026-08");
+    expect(body.exports.latestBanked).toBe("2026-09");
   });
 
   it("carries the Aug 2026 entry while the stored month does, and letters the quarter so far on a line reading World — the figure unchanged", async () => {
@@ -205,7 +210,7 @@ describe("company-history route", () => {
     type L = { id: string; compared: boolean; comparator: { link: string }; counts: { quarter: { since: string | null } }; quarters: { q: string; state: string }[] };
     for (const v of body.history.views as { basis: string; header: string; lines: L[] }[]) {
       if (v.basis === "ir") continue;
-      expect(v.header, v.basis).toBe("filings through 2Q26");
+      expect(v.header, v.basis).toBe("filings through 3Q26");
       for (const l of v.lines) {
         // A line with no export comparison (Korea) counts its own span; a compared one starts inside the bank.
         if (l.compared && l.comparator.link !== "none" && l.counts.quarter.since) expect(l.counts.quarter.since >= "2017-Q4", `${v.basis} ${l.id}`).toBe(true);

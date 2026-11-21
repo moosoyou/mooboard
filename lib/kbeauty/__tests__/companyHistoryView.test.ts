@@ -150,19 +150,22 @@ describe("the x-axis", () => {
       expect(d[0], `${f.companyId} ${basis}`).toBe(first);
       // The card's one "since": the header names the quarter the axis starts at.
       expect(v.header, `${f.companyId} ${basis}`).toMatch(new RegExp(` · since ${qLabel(first)}$`));
-      // Exports through Aug 2026: 3Q26 is the running quarter, one slot past the last filing.
+      // Exports through Aug 2026: the axis ends at 3Q26 — the running quarter one slot past Cosmax's and Kolmar Korea's
+      // last filing (2Q26), and Amorepacific's and LG H&H's last filing itself.
       expect(d[d.length - 1], `${f.companyId} ${basis}`).toBe("2026-Q3");
     }
     // LG H&H's first comparison is 1Q22, but its span runs from 4Q17: the years before show as gaps, as
     // interior gaps do, and the header and every line's summary share "since 4Q17".
     const lg = view(LG, "dart_consolidated");
     expect(chartDomain(lg, "quarter")[0]).toBe("2017-Q4");
-    expect(lg.header).toBe("filings through 2Q26 · exports through Aug 2026 · since 4Q17");
+    expect(lg.header).toBe("filings through 3Q26 · exports through Aug 2026 · since 4Q17");
     for (const l of drawnLines(lg)) if (l.counts.quarter.firstCompared) expect(l.text.summary, l.id).toMatch(/ since 4Q17[ .]/);
     expect(chartDomain(view(KM, "parent_separate"), "quarter")[0]).toBe("2018-Q3");
     // The trailing measure ends at the last filed quarter (no running point there).
     const t = chartDomain(view(AP, "parent_separate"), "trailing");
-    expect(t[t.length - 1]).toBe("2026-Q2");
+    expect(t[t.length - 1]).toBe("2026-Q3");
+    const tc = chartDomain(view(CX, "parent_separate"), "trailing");
+    expect(tc[tc.length - 1]).toBe("2026-Q2");
   });
 
   it("is one frame per view, whichever line is shown", () => {
@@ -265,12 +268,14 @@ describe("what the chart marks", () => {
   });
 
   it("shows the market's quarter so far in single-quarter mode only, labelled n of 3", () => {
-    const l = line(AP, "parent_separate", "asia");
-    const q = chartModel(l, "quarter", chartDomain(view(AP, "parent_separate"), "quarter"));
+    // Cosmax files through 2Q26 (Amorepacific and LG H&H through 3Q26: no quarter so far on this bank).
+    const l = line(CX, "parent_separate", "revenue");
+    const q = chartModel(l, "quarter", chartDomain(view(CX, "parent_separate"), "quarter"));
     expect(q.running).toMatchObject({ label: "3Q26", months: 2, of: 3 });
     expect(q.running!.growth).not.toBeNull();
     expect(runningText(q.running!).text).toMatch(/^Jul–Aug 2026 \(2 of 3 months of 3Q26\): exports [+−]\d+\.\d% against Jul–Aug 2025; the company has not filed the quarter$/);
-    expect(chartModel(l, "trailing", chartDomain(view(AP, "parent_separate"), "trailing")).running).toBeNull();
+    expect(chartModel(l, "trailing", chartDomain(view(CX, "parent_separate"), "trailing")).running).toBeNull();
+    expect(chartModel(line(AP, "parent_separate", "asia"), "quarter", chartDomain(view(AP, "parent_separate"), "quarter")).running).toBeNull();
   });
 
   it("gives each event on a drawn line a letter of its own — one letter, one event, on a chart and in Reference", () => {
@@ -552,12 +557,12 @@ describe("words", () => {
     expect(qLabel("2023-H1")).toBe("H1 2023");
     const ranges = lflRanges(line(AP, "dart_consolidated", "north_america").quarters);
     expect(ranges[0]).toBe("4Q17–2Q21");
-    expect(ranges.join(", ")).toMatch(/3Q25–2Q26$/);
+    expect(ranges.join(", ")).toMatch(/3Q25–3Q26$/);
   });
 
   it("count the like-for-like quarters as ranges in Reference — the small-base bar is stated once, in the leaves-out list", () => {
     const other = line(AP, "parent_separate", "other");
-    expect(disclosureCount(other)).toBe(`like-for-like 17 of 35 quarters since 4Q17: ${lflRanges(other.quarters).join(", ")}`);
+    expect(disclosureCount(other)).toBe(`like-for-like 18 of 36 quarters since 4Q17: ${lflRanges(other.quarters).join(", ")}`);
     // Every quarter in the span is like-for-like, a small base, or one of the breaks — the remainder is the breaks alone.
     const c = other.counts.quarter;
     const breaks = other.quarters.filter((p) => p.state === "withheld" && !smallBaseOnly(p)).length;

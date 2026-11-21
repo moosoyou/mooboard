@@ -207,7 +207,10 @@ describe("the 10-year view's quarter so far is lettered by the same rule", () =>
       }
     }
     expect(lettered).toBeGreaterThan(1);
-    expect(bare).toBeGreaterThan(1);
+    // Every register with a quarter so far on this bank reads World (Cosmax, Kolmar Korea, through 2Q26);
+    // Amorepacific's and LG H&H's run through 3Q26, so they have none.
+    expect(bare).toBe(0);
+    for (const id of ["amorepacific", "lg-hnh"]) expect(running(fold(id, entries)), id).toEqual([]);
   });
 
   it("Cosmax and Kolmar Korea (World) carry c in the readout and the chart model; Amorepacific's named regions do not", () => {
