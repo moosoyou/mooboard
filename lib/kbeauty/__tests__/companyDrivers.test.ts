@@ -55,10 +55,13 @@ describe("the declared company set", () => {
     });
   });
 
-  it("uses the stated periods: 2Q26 vs 2Q25 for APR and CLIO, H1 2026 vs H1 2025 for the rest", () => {
+  it("uses the stated periods: 2Q26 vs 2Q25 for APR; 3Q26 vs 3Q25 for CLIO, Manyo and Silicon2; H1 2026 vs H1 2025 for the rest", () => {
+    // 3Q26 re-transcription (2026-11-21): APR's 3Q26 deck prints region shares only (held on 2Q26); VT has no 3Q split;
+    // d'Alba's and Cosmecca's 3Q26 records are held off the board (companyEntries.test: a filed comparison is not lettered yet).
+    const Q3 = new Set(["clio", "manyo", "silicon2"]);
     all((d) => {
-      const quarterly = d.companyId === "apr" || d.companyId === "clio";
-      expect([d.current.label, d.prior.label], d.companyId).toEqual(quarterly ? ["2Q26", "2Q25"] : ["H1 2026", "H1 2025"]);
+      const expected = d.companyId === "apr" ? ["2Q26", "2Q25"] : Q3.has(d.companyId) ? ["3Q26", "3Q25"] : ["H1 2026", "H1 2025"];
+      expect([d.current.label, d.prior.label], d.companyId).toEqual(expected);
     });
   });
 });
@@ -334,7 +337,9 @@ describe("verification corrections", () => {
 
   it("flags Silicon2's single-country lines as partial members of their regions", () => {
     const s = driverById("silicon2")!;
-    for (const id of ["uae", "russia", "indonesia", "malaysia"]) expect(s.lines.find((l) => l.id === id)!.mapping, id).toBe("partial");
+    for (const id of ["uae", "russia", "indonesia"]) expect(s.lines.find((l) => l.id === id)!.mapping, id).toBe("partial");
+    // Malaysia was named at H1 2026 but not at 9M 2026: on 3Q26 it is inside other countries, never a line of its own.
+    expect(s.lines.find((l) => l.id === "malaysia")).toBeUndefined();
   });
 
   it("does not compare LG H&H's Japan and North America (weakly linked: mostly local businesses), nor CLIO's EMEA", () => {
@@ -498,10 +503,19 @@ describe("what the derivation notes say", () => {
     expect(apr.periodNote).not.toMatch(/better|worse|correct|misleading|understate|overstate|strong|weak/i);
   });
 
-  it("CLIO: the why-2Q caveat names the currency of its 1H growth rates, as APR's note does", () => {
-    // The same kind of note on a USD-first card: deck growth rates are KRW.
-    const why = driverById("clio")!.caveats.find((c) => c.startsWith("Quarterly on purpose"))!;
-    expect(why).toMatch(/1H reads, in KRW, North America \+43\.4%, Asia −21\.0%/);
+  it("CLIO: the 3Q26 lines are the deck's p.6 table, both quarters, tied to DART three-month revenue", () => {
+    // 3Q26 IR deck p.6 (₩mn): 3Q26 / 3Q25. DART 3Q26 report: revenue ₩80,235,265,471 / ₩83,815,552,800 (three months).
+    const deck: Record<string, [number, number]> = {
+      domestic: [45_405, 47_682], asia: [12_018, 14_599], greater_china: [7_880, 7_610], north_america: [8_589, 7_547], emea: [2_374, 3_490], other: [3_968, 2_889],
+    };
+    const c = driverById("clio")!;
+    expect(c.lines.map((l) => l.id)).toEqual(Object.keys(deck));
+    for (const l of c.lines) expect([l.current, l.prior], l.id).toEqual(deck[l.id]);
+    expect(c.total).toEqual({ current: 80_235, prior: 83_816 });
+    expect(Math.round(80_235_265_471 / 1e6)).toBe(c.total.current);
+    expect(Math.round(83_815_552_800 / 1e6)).toBe(c.total.prior);
+    // The playbook's one firm 3Q25 figure: domestic ₩47,682mn.
+    expect(c.lines[0].prior).toBe(47_682);
   });
 
   it("VT: Russia/CIS names the deck's African countries it may hold outside the region", () => {
@@ -646,5 +660,70 @@ describe("customer concentration, as filed (Release 2)", () => {
     expect(manyo).toMatch(/20\.64% of H1 2026 revenue against 18\.09%/);
     expect(manyo).not.toMatch(/fell below the 10% disclosure threshold/);
     expect(driverById("cnc-intl")!.lines.find((l) => l.id === "parent")!.note).toMatch(/about 24\.5% of revenue \(H1 2025: about 28\.0%\)/);
+  });
+});
+
+describe("the 3Q26 re-transcription (2026-11-21): every line from the filings, re-derived", () => {
+  const mn = (won: number) => Math.round(won / 1e5) / 10;
+
+  it("Manyo: note 15(3)'s printed three-month lines, each equal to nine months less the half-year", () => {
+    // 3Q26 report note 15(3) (₩k): [3Q26 3-month, 9M 2026, 3Q25 3-month, 9M 2025]; H1 2026 report note 15(3) (₩k): [H1 2026, H1 2025].
+    const q: Record<string, [number, number, number, number, number, number]> = {
+      korea: [8_120_251, 25_968_332, 13_055_886, 34_459_996, 17_848_080, 21_404_110],
+      asia: [10_197_976, 31_059_613, 9_703_715, 30_197_866, 20_861_640, 20_494_150],
+      north_america: [5_689_920, 15_132_556, 2_468_094, 13_597_018, 9_442_635, 11_128_925],
+      other: [635_482, 5_208_158, 3_474_570, 9_010_079, 4_572_675, 5_535_509],
+    };
+    const m = driverById("manyo")!;
+    for (const l of m.lines) {
+      const [c3, c9, p3, p9, h26, h25] = q[l.id];
+      expect([l.current, l.prior], l.id).toEqual([Math.round(c3 / 100) / 10, Math.round(p3 / 100) / 10]);
+      // Each table rounds to ₩1k on its own, so nine months less the half-year lands within a few ₩k of the printed
+      // quarter (Asia 3Q26: ₩3k); the record carries the printed quarter.
+      expect(Math.abs(c9 - h26 - c3), l.id).toBeLessThanOrEqual(5);
+      expect(Math.abs(p9 - h25 - p3), l.id).toBeLessThanOrEqual(5);
+    }
+    // Income statement, three months (₩): 24,643,628,716 and 28,702,264,604.
+    expect(m.total).toEqual({ current: mn(24_643_628_716), prior: mn(28_702_264_604) });
+  });
+
+  it("Silicon2: nine months less the half-year on the lines named in both reports; Malaysia and Mexico in other countries", () => {
+    // Note 4(1), ₩: [9M 2026, H1 2026, 9M 2025 (3Q26 report's comparative), H1 2025 (H1 2026 report's comparative)].
+    const n: Record<string, [number, number, number, number]> = {
+      eu: [366_067_455_005, 249_319_496_255, 226_823_956_915, 147_766_347_779],
+      us: [235_014_495_819, 135_004_798_010, 145_033_825_790, 80_534_306_838],
+      uk: [103_443_788_479, 68_751_666_247, 49_681_197_540, 31_025_248_561],
+      uae: [52_537_282_406, 34_522_994_301, 59_474_415_362, 38_913_871_298],
+      russia: [37_183_244_789, 23_782_647_125, 16_484_816_772, 7_691_329_084],
+      indonesia: [27_476_968_908, 17_072_319_199, 31_476_560_451, 16_334_211_849],
+      canada: [25_012_103_616, 16_522_155_399, 21_747_491_202, 13_635_512_598],
+      // 9M: Mexico + other countries; H1: Malaysia + other countries.
+      other: [24_646_298_257 + 277_180_991_402, 14_635_821_445 + 174_898_484_963, 19_961_136_266 + 209_176_349_220, 18_076_481_861 + 136_013_084_795],
+      korea: [24_953_326_576, 14_642_860_085, 30_478_463_921, 20_972_674_554],
+    };
+    const s2 = driverById("silicon2")!;
+    expect(s2.lines.map((l) => l.id)).toEqual(Object.keys(n));
+    for (const l of s2.lines) {
+      const [c9, c6, p9, p6] = n[l.id];
+      expect([l.current, l.prior], l.id).toEqual([mn(c9 - c6), mn(p9 - p6)]);
+    }
+    // The lines tie to the income statement's three months (₩424,362,712,228 / ₩299,375,144,222) and to its 9M and H1.
+    const sum = (i: number) => Object.values(n).reduce((a, r) => a + r[i], 0);
+    expect([sum(0), sum(1), sum(2), sum(3)]).toEqual([1_173_515_955_257, 749_153_243_029, 810_338_213_439, 510_963_069_217]);
+    expect(sum(0) - sum(1)).toBe(424_362_712_228);
+    expect(sum(2) - sum(3)).toBe(299_375_144_222);
+    expect(s2.total).toEqual({ current: mn(424_362_712_228), prior: mn(299_375_144_222) });
+    // The deck's cross-check (p.5, ₩bn): North America = US + Canada.
+    const na = (k: "current" | "prior") => s2.lines.filter((l) => l.id === "us" || l.id === "canada").reduce((a, l) => a + l[k], 0);
+    expect(Math.round(na("current") / 100) / 10).toBe(108.5);
+    expect(Math.round(na("prior") / 100) / 10).toBe(72.6);
+  });
+
+  it("dates each 3Q26 record by its first disclosure, and archives the record it replaced", () => {
+    expect(["clio", "manyo", "silicon2"].map((id) => [id, driverById(id)!.firstDisclosure.date, driverById(id)!.firstDisclosure.kind])).toEqual([
+      ["clio", "2026-11-12", "preliminary"],
+      ["manyo", "2026-11-16", "report"],
+      ["silicon2", "2026-11-11", "preliminary"],
+    ]);
   });
 });

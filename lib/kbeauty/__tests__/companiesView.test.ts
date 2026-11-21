@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ABOUT_THE_DATA } from "../aboutData";
-import { COMPANY_DRIVERS } from "../companyDrivers";
+import { COMPANY_DRIVERS as LIVE_DRIVERS } from "../companyDrivers";
 import { buildCompaniesPayload, marketContext, spanKey, type CompaniesParts, type CompaniesPayload, type CompanyEntry, type MarketRead } from "../companyFold";
 import {
   COMPANIES_IDENTITY,
@@ -37,7 +37,7 @@ import { PERIOD_IDS, type EquityIndexResult } from "../equityIndex";
 import type { FxAverage } from "../fx";
 import { KBEAUTY_COMPANIES } from "../universe";
 import { filingLine } from "../overviewText";
-import { fxAt, line, syntheticCells, testDriver } from "./companyFixtures";
+import { boardBefore3Q26, fxAt, line, syntheticCells, testDriver } from "./companyFixtures";
 
 /**
  * The Companies tab's render rules, pinned on REAL folds: the 14 declared
@@ -46,6 +46,9 @@ import { fxAt, line, syntheticCells, testDriver } from "./companyFixtures";
  */
 
 const NOW = new Date("2026-10-02T12:00:00Z");
+/** Pinned on 2 Oct 2026 with customs read through Aug 2026: the board as it stood then (before the 3Q26 re-transcription). */
+const COMPANY_DRIVERS = boardBefore3Q26(LIVE_DRIVERS);
+const driverById = (id: string) => COMPANY_DRIVERS.find((d) => d.companyId === id);
 const GROWTH = { region: { US: 1.3, EU27: 1.2, JP: 1.1, ROW: 1.25 } } as const;
 const SPANS = [...new Map(COMPANY_DRIVERS.flatMap((d) => [d.current, d.prior]).map((s) => [spanKey(s), s])).values()];
 const fxMap = (rate: (label: string) => number | null = () => 1400) =>
@@ -574,7 +577,6 @@ import { concentrationRows, customerLine, historyLinkText, regionLine } from "..
 import { CONCENTRATION_LIMIT } from "../signalsText";
 import { historyRecord } from "../companyHistory";
 
-import { driverById } from "../companyDrivers";
 import { companiesPayload } from "./overviewFixtures";
 
 describe("the 10-year link beside a driver card", () => {

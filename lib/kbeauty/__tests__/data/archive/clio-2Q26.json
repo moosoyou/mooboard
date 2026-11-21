@@ -1,0 +1,239 @@
+{
+  "companyId": "clio",
+  "name": "CLIO Cosmetics",
+  "nameKo": "클리오",
+  "ticker": "237880.KQ",
+  "exchange": "KOSDAQ",
+  "kind": "brand",
+  "current": {
+    "label": "2Q26",
+    "from": "2026-04",
+    "to": "2026-06"
+  },
+  "prior": {
+    "label": "2Q25",
+    "from": "2025-04",
+    "to": "2025-06"
+  },
+  "basis": "IR deck 'overseas and regional sales' (해외 및 지역별 매출), consolidated, preliminary; 2Q25 restated by the company onto the 2Q26 taxonomy in the same table. Korean duty-free counts as OVERSEAS in the IR and sits somewhere inside Greater China + EMEA + Other (not disclosed where). Totals tie to DART three-month revenue.",
+  "total": {
+    "current": 86805,
+    "prior": 82130
+  },
+  "regionalSplit": "disclosed",
+  "lines": [
+    {
+      "id": "domestic",
+      "label": "Domestic, excluding Korean duty-free (국내)",
+      "current": 45718,
+      "prior": 41575,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "DART's Korea vs foreign split (basis not stated; duty-free evidently in Korea) was ₩45.8bn → ₩49.1bn, +7.1%."
+    },
+    {
+      "id": "asia",
+      "label": "Asia: Japan, Southeast Asia (아시아)",
+      "current": 14857,
+      "prior": 18294,
+      "mapping": "composite",
+      "regions": [
+        "JP",
+        "ASEAN"
+      ],
+      "exportLinked": true,
+      "note": "No split for 2Q26. 2Q25 on the old taxonomy: Japan ₩10.98bn + Southeast Asia ₩7.31bn. The latest Japan-only figure is 1Q26: ₩6.31bn, −36% YoY. The deck cites a restructuring of Japan distribution. Japan revenue is booked through subsidiaries CLIO Japan and KIWAMI (transfer pricing)."
+    },
+    {
+      "id": "greater_china",
+      "label": "Greater China: China, Taiwan, Hong Kong (중화권)",
+      "current": 10614,
+      "prior": 7960,
+      "mapping": "composite",
+      "regions": [
+        "CN",
+        "HK",
+        "TW"
+      ],
+      "exportLinked": true,
+      "note": "May contain up to ₩1.35bn of 2Q25 Korean duty-free (derived bound). Deck drivers: goodal on Douyin, POYA in Taiwan, Don Quijote in Hong Kong."
+    },
+    {
+      "id": "north_america",
+      "label": "North America: US, Canada (북미)",
+      "current": 9088,
+      "prior": 5762,
+      "mapping": "approximate",
+      "regions": [
+        "US"
+      ],
+      "exportLinked": true,
+      "outside": "Canada, in Rest of world",
+      "note": "No US/Canada split; no duty-free inside (the restated 2Q25 equals the old North America). Deck drivers: CLIO mascara on Amazon, Healing Bird at Ulta."
+    },
+    {
+      "id": "emea",
+      "label": "EMEA",
+      "current": 3541,
+      "prior": 3138,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": true,
+      "notComparedWhy": "Not compared: the IR deck counts Korean duty-free (domestic sales to travellers) as overseas and books it somewhere in Greater China, EMEA and Other. EMEA and Other together held at least ₩3.03bn of 2Q25 duty-free (derived) against EMEA's whole 2Q25 base of ₩3.14bn, so the filing cannot rule out that almost all of EMEA is domestic duty-free rather than exports; no location is given for 2Q26.",
+      "note": "No country split, and the deck does not define EMEA."
+    },
+    {
+      "id": "other",
+      "label": "Other countries (기타 국가)",
+      "current": 2988,
+      "prior": 5402,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Undefined, and holds part of Korean duty-free (domestic sales to travellers), so it gets no export comparison."
+    }
+  ],
+  "categories": {
+    "groups": [
+      {
+        "id": "eye_lip",
+        "label": "Eye and lip makeup",
+        "buckets": [
+          "makeup"
+        ],
+        "compared": true,
+        "weight": {
+          "prior": 47.04,
+          "current": 49.75
+        }
+      },
+      {
+        "id": "base",
+        "label": "Base makeup",
+        "buckets": [
+          "makeup",
+          "functional"
+        ],
+        "compared": true,
+        "weight": {
+          "prior": 24.99,
+          "current": 23.16
+        },
+        "note": "Powders and non-SPF bases are Makeup; SPF cushions, BB and CC are Functional & sun care under the customs rulings. The split is not disclosed, so both lines are summed."
+      },
+      {
+        "id": "skincare",
+        "label": "Skincare (goodal, Dermatory)",
+        "buckets": [
+          "skincare",
+          "functional"
+        ],
+        "compared": true,
+        "weight": {
+          "prior": 25.3,
+          "current": 24.74
+        },
+        "note": "Functional SKUs (dark-spot serum, sun line) go to Functional & sun care; claim status not checked."
+      },
+      {
+        "id": "other",
+        "label": "Other (Healing Bird hair, TYPE NUMBER body)",
+        "buckets": [
+          "other"
+        ],
+        "compared": false,
+        "weight": {
+          "prior": 2.66,
+          "current": 2.35
+        },
+        "note": "Immaterial."
+      }
+    ],
+    "weightsBasis": "DART II-2 category mix (% of revenue): FY2025 stands in for the 2Q25 base, which is not disclosed by quarter; H1 2026 for the current period.",
+    "rationale": "Weighted, because summing makeup, skincare and functional exports unweighted would make the comparator mostly skincare (Korea's national mix) for a company whose revenue is about half eye and lip makeup."
+  },
+  "sources": [
+    {
+      "what": "Region table 2Q25 vs 2Q26 with shares and YoY",
+      "url": "https://www.cliocosmetic.com/uploads/%5B%ED%81%B4%EB%A6%AC%EC%98%A4%5D%202026%EB%85%84%202%EB%B6%84%EA%B8%B0%20%EC%8B%A4%EC%A0%81%EB%B0%9C%ED%91%9C%20%EC%9E%90%EB%A3%8C.pdf",
+      "where": "2Q26 IR deck p.6"
+    },
+    {
+      "what": "Region definitions and drivers by region",
+      "url": "https://www.cliocosmetic.com/uploads/%5B%ED%81%B4%EB%A6%AC%EC%98%A4%5D%202026%EB%85%84%202%EB%B6%84%EA%B8%B0%20%EC%8B%A4%EC%A0%81%EB%B0%9C%ED%91%9C%20%EC%9E%90%EB%A3%8C.pdf",
+      "where": "2Q26 IR deck p.8"
+    },
+    {
+      "what": "2Q25 on the old taxonomy, with duty-free inside overseas",
+      "url": "https://www.cliocosmetic.com/uploads/%5B%ED%81%B4%EB%A6%AC%EC%98%A4%5D%202025%EB%85%84%202%EB%B6%84%EA%B8%B0%20%EC%8B%A4%EC%A0%81%EB%B0%9C%ED%91%9C%20IR%20%EC%9E%90%EB%A3%8C_250813.pdf",
+      "where": "2Q25 IR deck p.7"
+    },
+    {
+      "what": "1Q26 on the old taxonomy: Japan, Southeast Asia, duty-free",
+      "url": "https://www.cliocosmetic.com/uploads/%5B%ED%81%B4%EB%A6%AC%EC%98%A4%5D%202026%EB%85%84%201%EB%B6%84%EA%B8%B0%20%EC%8B%A4%EC%A0%81%EB%B0%9C%ED%91%9C%20IR%20%EC%9E%90%EB%A3%8C.pdf",
+      "where": "1Q26 IR deck p.6"
+    },
+    {
+      "what": "Three-month Korea/foreign split; category mix FY2024, FY2025, H1 2026",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814004258",
+      "where": "[기재정정] H1 2026 half-year report, consolidated note 4; II-2"
+    }
+  ],
+  "firstDisclosure": {
+    "date": "2026-08-13",
+    "kind": "preliminary",
+    "what": "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))",
+    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813900811"
+  },
+  "customers": {
+    "basis": "consolidated",
+    "measure": "largest",
+    "current": {
+      "state": "value",
+      "period": "H1 2026",
+      "pct": 35.74,
+      "krwMn": 59030.8,
+      "how": "derived",
+      "derived": "₩59,030,832k ÷ consolidated revenue ₩165,153,041,056 = 35.74%"
+    },
+    "prior": {
+      "state": "value",
+      "period": "H1 2025",
+      "pct": 31.58,
+      "krwMn": 51936.8,
+      "how": "derived",
+      "derived": "₩51,936,843k ÷ consolidated revenue ₩164,465,536,031 = 31.58%"
+    },
+    "notes": [
+      "The H1 2026 note prints one '주요 고객' row without a count; that it is one customer rests on the H1 2025 report (one customer, ₩51,937mn) and the Q1 2026 report (one customer in each quarter).",
+      "On the card's quarterly basis (derived: half-year less Q1): 2Q26 ₩29,507,879k, 33.99% of 2Q26 revenue; 2Q25 ₩23,877,717k, 29.07%.",
+      "Parent basis: 37.50% against 32.36% of parent revenue (derived)."
+    ],
+    "sources": [
+      {
+        "what": "Major customer ₩59,030,832k (H1 2026) and ₩51,936,843k (H1 2025); consolidated revenue (the amendment changed notes 12 and 35 only)",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814004258",
+        "where": "H1 2026 half-year report [기재정정]: consolidated note 4 (영업부문); separate note 4; consolidated income statement"
+      },
+      {
+        "what": "One customer at 10% or more, ₩51,937mn (H1 2024: one, ₩56,177mn)",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814001809",
+        "where": "H1 2025 half-year report, consolidated note 4.3"
+      },
+      {
+        "what": "One customer in Q1 2026 (₩29,522,953k) and Q1 2025 (₩28,059,126k)",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260513000622",
+        "where": "Q1 2026 quarterly report, consolidated note 4.3"
+      }
+    ]
+  },
+  "confidence": "verified",
+  "caveats": [
+    "Quarterly on purpose: Japan stopped being a separate line in 2Q26, and 2Q is the only period printed for both years on the new taxonomy. On a coarser common split (1Q26 + 2Q26 decks), 1H reads, in KRW, North America +43.4%, Asia −21.0%, and Greater China + EMEA + Other + duty-free +5.9%.",
+    "Duty-free sits inside IR overseas, so IR overseas growth (+1.3%) differs from DART foreign growth (+3.9%).",
+    "No own factories: made in Korea by ODMs (Cosmax, C&C International, Kolmar Korea, Intercos Korea, Coco), so exports leave Korea.",
+    "A customer at 35.7% of H1 2026 revenue is unnamed."
+  ],
+  "reviewed": "2026-10-01"
+}

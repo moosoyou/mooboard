@@ -10,7 +10,7 @@ import { NAMED_PARTNERS, WORLD } from "../tradeRegions";
 import type { TradeVintage } from "../tradeTypes";
 import type { DailyHistory } from "../yahooDaily";
 import { EXCHANGE_HOLIDAYS } from "@/lib/marketHolidays.generated";
-import { syntheticCells } from "./companyFixtures";
+import { boardBefore3Q26, syntheticCells } from "./companyFixtures";
 
 /**
  * /api/kbeauty/companies — the store and the provider are mocked; the folds
@@ -22,6 +22,14 @@ const yahoo = vi.hoisted(() => ({ fetchDailyHistory: vi.fn() }));
 vi.mock("@/lib/kbeauty/yahooDaily", () => yahoo);
 const store = vi.hoisted(() => ({ readTradeCellsPooled: vi.fn(), readTradeRuns: vi.fn(), readTradeVintages: vi.fn() }));
 vi.mock("@/lib/kbeauty/tradeStore.supabase", () => store);
+// The route reads the records on the board; these tests are pinned to 2 Oct 2026 with customs read
+// through Aug 2026, so they read the board as it stood then (before the 3Q26 re-transcription).
+vi.mock("@/lib/kbeauty/companyDrivers", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/kbeauty/companyDrivers")>();
+  const { boardBefore3Q26 } = await import("./companyFixtures");
+  const board = boardBefore3Q26(real.COMPANY_DRIVERS);
+  return { ...real, COMPANY_DRIVERS: board, driverById: (id: string) => board.find((d) => d.companyId === id) };
+});
 const boom = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/kbeauty/companyFold", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/kbeauty/companyFold")>();
@@ -173,7 +181,12 @@ describe("companies route", () => {
       expect(calls[1]).toEqual({ since: "2025-09", until: "2025-12", partners: [WORLD, ...NAMED_PARTNERS] });
       expect((await res.json()).entries.map((e: { letter: string }) => e.letter)).toEqual(["c"]);
     } finally {
-      vi.doUnmock("@/lib/kbeauty/companyDrivers");
+      // Back to the board as it stood on NOW (the file-level mock), not the live records.
+      vi.doMock("@/lib/kbeauty/companyDrivers", async (orig) => {
+        const real = await orig<typeof import("@/lib/kbeauty/companyDrivers")>();
+        const board = boardBefore3Q26(real.COMPANY_DRIVERS);
+        return { ...real, COMPANY_DRIVERS: board, driverById: (id: string) => board.find((d) => d.companyId === id) };
+      });
       vi.setSystemTime(NOW);
     }
   });

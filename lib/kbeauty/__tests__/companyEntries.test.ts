@@ -4,7 +4,7 @@ import { nowcastCell, nowcastCellOf } from "../companiesView";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { COMPANY_HISTORIES } from "../companyHistory";
 import type { PointKey } from "../companyHistory/types";
-import { buildCompaniesPayload, marketContext, quarterMonths, recordOnRegions, spanKey, type CompaniesPayload } from "../companyFold";
+import { buildCompaniesPayload, isCompared, marketContext, quarterMonths, recordOnRegions, spanKey, type CompaniesPayload } from "../companyFold";
 import { QUARTER_METHOD_FROM } from "../companyRules";
 import { addQuarters, foldCompanyHistory, historyFxKeys, isQuarterKey, type CompanyHistoryFold } from "../companyHistoryFold";
 import { chartDomain, chartModel, runningText } from "../companyHistoryView";
@@ -15,7 +15,7 @@ import { makePeriod, periodRange } from "../tradePeriods";
 import { NAMED_PARTNERS, WORLD, regionsOn, type Region } from "../tradeRegions";
 import type { FxAverage } from "../fx";
 import type { TradeCell } from "../tradeTypes";
-import { fxAt, syntheticCells } from "./companyFixtures";
+import { boardBefore3Q26, fxAt, syntheticCells } from "./companyFixtures";
 
 /**
  * Companies' market readings that hold the Aug 2026 entry inside Rest of world
@@ -35,12 +35,15 @@ function cellsWith(extra: number, kg: number): TradeCell[] {
   );
 }
 
+/** 6 Oct 2026, customs read through Aug 2026: the board as it stood then (before the 3Q26 re-transcription). */
+const BOARD_THEN = boardBefore3Q26(COMPANY_DRIVERS);
+
 function payloadOn(cells: TradeCell[], entryCells?: TradeCell[], regions?: Region[]): CompaniesPayload {
   const fx = new Map<string, FxAverage>();
-  for (const d of COMPANY_DRIVERS) for (const sp of [d.current, d.prior]) fx.set(spanKey(sp), fxAt(1400, sp));
+  for (const d of BOARD_THEN) for (const sp of [d.current, d.prior]) fx.set(spanKey(sp), fxAt(1400, sp));
   return buildCompaniesPayload({
     now: new Date("2026-10-06T12:00:00Z"),
-    drivers: regions ? COMPANY_DRIVERS.map((d) => recordOnRegions(d, regions)) : COMPANY_DRIVERS,
+    drivers: regions ? BOARD_THEN.map((d) => recordOnRegions(d, regions)) : BOARD_THEN,
     exports: { ctx: marketContext(cells, { regions }), source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false },
     entryCells,
     fx,
@@ -231,16 +234,27 @@ describe("the 10-year view's quarter so far is lettered by the same rule", () =>
 });
 
 describe("no filed comparison holds the entry yet", () => {
-  // Today only the quarter not yet filed reaches Aug 2026. A record moved to 3Q26 (or a later period whose base
-  // holds Aug 2026) brings the entry into the filed comparison — its market growth, outgrowth, lines and the
-  // Overview's filed lines — which must then be lettered by companyEntries.readingLetters before it ships.
+  // A record on 3Q26 (or a later period whose base holds Aug 2026) brings the entry into the filed comparison —
+  // its market growth, outgrowth, lines and the Overview's filed lines — wherever a compared line reads World or
+  // Rest of world in a category holding the entry's lines (companyEntries.readingLetters). That comparison must be
+  // lettered before such a record ships. Since 21 Nov 2026 CLIO, Manyo and Silicon2 are on 3Q26 and hold Aug 2026
+  // with no such line; d'Alba (Others: Rest of world) and Cosmecca (parent: World) would, so their 3Q26 records
+  // are held off the board until the filed comparison is lettered.
   it("on every record's filed and base period", () => {
+    const MARKS: EntryMark[] = RESIDUAL_ENTRIES.map((e) => ({ ...e, lines: [...e.lines], text: "", source: e.source }));
+    const holding: string[] = [];
     for (const d of COMPANY_DRIVERS) {
       for (const span of [d.current, d.prior]) {
         const months = periodRange(span.from, span.to);
-        for (const e of RESIDUAL_ENTRIES) expect(months.includes(e.period), `${d.companyId} ${span.label} holds ${e.letter} (${e.period}): letter the filed comparison`).toBe(false);
+        for (const l of d.lines.filter(isCompared)) {
+          const letters = readingLetters(MARKS, l.regions, d.categories, months);
+          expect(letters, `${d.companyId} ${span.label} ${l.id} holds ${letters.join(", ")}: letter the filed comparison`).toEqual([]);
+        }
+        if (RESIDUAL_ENTRIES.some((e) => months.includes(e.period))) holding.push(`${d.companyId} ${span.label}`);
       }
     }
+    // The records whose filed period reaches the entry's month, on lines that do not hold it.
+    expect(holding.sort()).toEqual(["clio 3Q26", "manyo 3Q26", "silicon2 3Q26"]);
   });
 
   // The 10-year view letters only its quarter so far. A 3Q26 point transcribed into companyHistory/*.ts on a line

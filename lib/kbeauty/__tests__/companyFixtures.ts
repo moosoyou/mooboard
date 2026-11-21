@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { CategoryBasis, CompanyDriver, LineMapping, MonthSpan, RevenueLine } from "../companyDrivers";
 import type { FxAverage } from "../fx";
 import { ALL_TRADE_CODES, BASES, lineExists, type BucketKey } from "../tradeCodes";
@@ -12,6 +14,25 @@ import type { TradeCell } from "../tradeTypes";
  * the month's own factor when one is given — so a window shifted by a month
  * gives a different rate than the right one, and a test can tell them apart.
  */
+
+/**
+ * The board as it stood before the 3Q26 re-transcription (to 21 Nov 2026):
+ * APR and CLIO on 2Q26, the rest on H1 2026. Read from the archive's committed
+ * JSON (data/archive), the records exactly as they were on the board, so a
+ * test pinned to a day of that period (customs read through Aug 2026, NOW in
+ * October) keeps reading the records that day read. `current` is the live
+ * list; a company without an archived H1/2Q record (never re-transcribed) keeps
+ * its live one.
+ */
+export function boardBefore3Q26(current: readonly CompanyDriver[]): CompanyDriver[] {
+  const dir = path.join(__dirname, "data/archive");
+  const old = new Map<string, CompanyDriver>();
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".json"))) {
+    const r = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) as CompanyDriver;
+    if (r.current.to === "2026-06") old.set(r.companyId, r);
+  }
+  return current.map((d) => old.get(d.companyId) ?? d);
+}
 
 export const BASE = 1_000_000;
 /** Rest of world per line per month (World = every named partner + this). */
