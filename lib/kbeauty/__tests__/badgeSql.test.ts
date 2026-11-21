@@ -366,6 +366,10 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
   let db: Db;
   beforeAll(async () => {
     ({ db } = await load());
+    // The switch is stamped by the database clock: set it before switching on, so the stamp falls before
+    // the scenario's November events whatever today's date is (on a real clock it was today, and once
+    // today passed those events, a halt read as already reviewed).
+    await clock(db, "2026-10-30 00:00:00+00");
     await switchOn(db);
     await tick();
   }, 60_000);
@@ -451,6 +455,10 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
   it("v3.2: a stop in one market refuses the other market's next attempt, and a run already in progress, until the switch row changes — and its week stays stopped (v3.3)", async () => {
     // A fresh database: week 1, both markets on Wed 4 Nov. Every time is the database's clock (v3.3), so the test sets it.
     const { db: d2 } = await load();
+    // The switch is stamped by the database clock: set it before switching on, so the stamp falls before
+    // the scenario's November events whatever today's date is (on a real clock it was today, and once
+    // today passed those events, a halt read as already reviewed).
+    await clock(d2, "2026-10-30 00:00:00+00");
     await switchOn(d2);
     const ins = (table: string, row: Record<string, unknown>) => insert(d2, table, row);
     const usKey = key("US", "2026-11-04");
@@ -518,6 +526,10 @@ describe("B10 — the real run loop writing into the owner SQL", () => {
 
   it("v3.3 and v3.4: a request with no recorded answer, or a slot that never finished, halts once older than 6 minutes, and stops its week for good — a run still going does not", async () => {
     const { db: d3 } = await load();
+    // The switch is stamped by the database clock: set it before switching on, so the stamp falls before
+    // the scenario's November events whatever today's date is (on a real clock it was today, and once
+    // today passed those events, a halt read as already reviewed).
+    await clock(d3, "2026-10-30 00:00:00+00");
     await switchOn(d3);
     const ins = (table: string, row: Record<string, unknown>) => insert(d3, table, row);
     const a = (k: SlotKey, seq: number) => ({ ...attemptRow(k, seq, `B0WEEK${k.market}${String(seq).padStart(2, "0")}`) });
