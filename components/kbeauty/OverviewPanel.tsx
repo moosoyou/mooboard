@@ -240,8 +240,10 @@ export function OverviewPanel({
             <Unavailable slot={slot.companies} />
           ) : companies && companiesRa ? (
             <>
-              <CompanyGroups r={companies} />
+              <CompanyGroups r={companies} entries={compData?.entries ?? []} />
               <ReadsAsBlock r={companiesRa} />
+              {/* The entries the names' outgrowth letters (companyEntries.filedMarks), listed once. */}
+              <EntryList entries={groupEntries(companies, compData?.entries ?? [])} className="mt-1" />
             </>
           ) : null}
           {/* Numbers unchanged; a way into the long run for the four names that have one. */}
@@ -987,7 +989,13 @@ function StocksFigures({ s }: { s: StocksRead }) {
 
 /* ── companies ──────────────────────────────────────────────────────── */
 
-function CompanyGroups({ r }: { r: CompaniesRead }) {
+/** The entries a tile's names letter, in the payload's order, each once. */
+function groupEntries(r: CompaniesRead, entries: readonly EntryMark[]): EntryMark[] {
+  const used = new Set([...r.faster, ...r.slower, ...r.level].flatMap((c) => c.marks ?? []));
+  return entries.filter((e) => used.has(e.letter));
+}
+
+function CompanyGroups({ r, entries }: { r: CompaniesRead; entries: readonly EntryMark[] }) {
   const withPp = (xs: CompanyGroupEntry[]) =>
     xs.map((c, i) => (
       <span key={c.companyId}>
@@ -998,6 +1006,7 @@ function CompanyGroups({ r }: { r: CompaniesRead }) {
         {/* Each name carries its filed period, so 2Q26 and H1 2026 are never pooled silently. */}
         <span className="text-label text-text-faint">{c.filed}</span>{" "}
         <span className={`num ${moveText(c.pp == null ? null : c.pp / 100)}`}>{formatPp(c.pp)}</span>
+        <Mark letters={c.marks} entries={entries} />
       </span>
     ));
   return (

@@ -1,4 +1,5 @@
 import { mixCell, regionsPhrase, shortLineLabel } from "./companiesView";
+import { filedMarks } from "./companyEntries";
 import type { CompaniesPayload } from "./companyFold";
 import { QUARTER_METHOD_FROM } from "./companyRules";
 import type { EquityIndexResult } from "./equityIndex";
@@ -914,6 +915,8 @@ export interface CompanyGroupEntry {
    * the tile's limit must name rather than call every ODM World-only.
    */
   offWorld: { line: string; regions: string }[];
+  /** The lettered customs entries the outgrowth holds (companyEntries.filedMarks); none when it holds none, or is not compared. */
+  marks?: string[];
 }
 
 export interface CompaniesRead {
@@ -955,7 +958,7 @@ export function companiesRead(p: CompaniesPayload): CompaniesRead {
     if (c.state === "ok") {
       const pp = c.outgrowthPp!;
       const printed = Number(pp.toFixed(1));
-      (printed > 0 ? out.faster : printed < 0 ? out.slower : out.level).push({ ...base, pp });
+      (printed > 0 ? out.faster : printed < 0 ? out.slower : out.level).push({ ...base, pp, ...(filedMarks(e)?.value.length ? { marks: filedMarks(e)!.value } : {}) });
     } else {
       out.notCompared.push(base);
     }

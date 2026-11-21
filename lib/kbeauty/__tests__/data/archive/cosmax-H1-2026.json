@@ -1,0 +1,159 @@
+{
+  "companyId": "cosmax",
+  "name": "Cosmax",
+  "nameKo": "코스맥스",
+  "ticker": "192820.KS",
+  "exchange": "KOSPI",
+  "kind": "odm",
+  "current": {
+    "label": "H1 2026",
+    "from": "2026-01",
+    "to": "2026-06"
+  },
+  "prior": {
+    "label": "H1 2025",
+    "from": "2025-01",
+    "to": "2025-06"
+  },
+  "basis": "Entity location. The Korea parent's separate revenue, plus the consolidated regional note (note 34, gross entity-location sums, reconciled to the won with each subsidiary's own revenue in note 1(3)) and its single inter-segment elimination. Lines sum to consolidated revenue.",
+  "total": {
+    "current": 1476914.5,
+    "prior": 1212134.8
+  },
+  "regionalSplit": "disclosed",
+  "lines": [
+    {
+      "id": "parent",
+      "label": "Korea parent, Cosmax Inc. (코스맥스㈜, separate)",
+      "current": 941655.4,
+      "prior": 783233.6,
+      "mapping": "proxy",
+      "regions": [
+        "WORLD"
+      ],
+      "exportLinked": true,
+      "historySeries": "cosmax.parent.revenue",
+      "note": "Sells mostly to Korean brand owners (medicube, Anua, Jung Saem Mool and Biodance named in the Q2'26 deck), plus direct exports; the domestic/export split and destinations are not disclosed. Includes ₩56.7bn (H1 2025 ₩37.4bn) of sales to overseas subsidiaries, which are Korean exports, and ₩5.5bn (₩7.5bn) to Korean subsidiaries; excluding all intra-group sales it grew +19.1% against +20.2%. Mix: skincare 61.0%, makeup 32.5%."
+    },
+    {
+      "id": "korea_other",
+      "label": "Other Korea-located entities (국내 less the parent; derived)",
+      "current": 77236.9,
+      "prior": 85560.1,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "derived": "Note 34 domestic row less the parent",
+      "note": "Not like-for-like: excluding two entities gone in 2026 and holding company 코스맥스이스트 (₩14.5bn in H1 2025, ₩0.16bn in H1 2026), ₩77.1bn vs ₩68.2bn (+13.0%). Mostly containers, from Cosmax Neo (코스맥스네오), and raw materials, not finished cosmetics."
+    },
+    {
+      "id": "asia",
+      "label": "Asia, overseas entities (아시아)",
+      "current": 548181.6,
+      "prior": 479507.9,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Local-market line: mostly made and sold abroad, though the parent sold ₩34.2bn (H1 2025 ₩28.7bn) to its Asian subsidiaries (separate note 32) — Korean exports inside a local line. By entity (note 1(3), gross): China mainland ₩403.1bn vs ₩339.4bn (+18.8%); Hong Kong-registered entities ₩26.4bn vs ₩24.8bn, of which ₩24.8bn in each half is China business booked through COS HONGKONG BUSINESS, the Shanghai subsidiary's entity renamed from COSMAX HONGKONG in Q1 2025 (the IR deck's Shanghai revenue equals the two combined) — not the Customs Hong Kong market — and ₩1.5bn in H1 2026 is COSGZ(HK), a sales subsidiary of Cosmax Guangzhou set up in 2025, customer location not disclosed; ASEAN ₩114.0bn vs ₩108.8bn, Japan ₩4.7bn vs ₩6.5bn."
+    },
+    {
+      "id": "us",
+      "label": "United States entities (미국)",
+      "current": 119118.7,
+      "prior": 79317.5,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Local-market line: the gross sum of Cosmax USA (New Jersey plant) and Cosmax California (distribution). The parent sold ₩22.6bn (H1 2025 ₩8.7bn) to these entities — Korean exports inside a local line."
+    },
+    {
+      "id": "elimination",
+      "label": "Inter-segment elimination (부문간 제거)",
+      "current": -209278,
+      "prior": -215484.3,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "One column in note 34, not allocated to regions."
+    }
+  ],
+  "categories": {
+    "groups": [
+      {
+        "id": "all",
+        "label": "All cosmetics",
+        "buckets": [
+          "skincare",
+          "functional",
+          "makeup",
+          "sheet_masks",
+          "other"
+        ],
+        "compared": true
+      }
+    ],
+    "rationale": "The ODM rule, the board's default: the Korea entity is compared with Korea's total cosmetics exports to the World, because most of its sales go to brand owners whose onward export destinations are not disclosed. Its own direct exports, where disclosed, are named in the line note. Cosmax makes skincare, makeup, sun care and gel masks for many brand owners; no customer reaches 10%."
+  },
+  "sources": [
+    {
+      "what": "Parent separate revenue; consolidated regional note; subsidiaries' revenue; parent intra-group sales",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813001436",
+      "where": "H1 2026 half-year report: separate income statement (4-2), note 34, note 1(3), separate note 32"
+    },
+    {
+      "what": "COSMAX HONGKONG Limited renamed COS HONGKONG BUSINESS Limited",
+      "url": "https://kind.krx.co.kr/external/2025/05/14/001166/20250514002540/11013.htm",
+      "where": "Q1 2025 quarterly report (KIND copy), note 1, footnote (*3)"
+    },
+    {
+      "what": "Earnings by region (Korea, East, West, Indonesia, Thailand), Q2'25 vs Q2'26",
+      "url": "https://a.storyblok.com/f/288782/x/b44f620427/cosmax-q2-2026-earnings-en-f.pdf",
+      "where": "Q2 2026 deck PDF pp.5, 8, 12"
+    },
+    {
+      "what": "Earnings by region, Q1'25 vs Q1'26",
+      "url": "https://a.storyblok.com/f/288782/x/e5f6e1b072/cosmax-q1-2026-earnings-en-f.pdf",
+      "where": "Q1 2026 deck PDF p.5"
+    }
+  ],
+  "firstDisclosure": {
+    "date": "2026-08-11",
+    "kind": "preliminary",
+    "what": "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))",
+    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260811800420"
+  },
+  "customers": {
+    "basis": "consolidated",
+    "measure": "each_at_10pct",
+    "current": {
+      "state": "below_threshold",
+      "period": "H1 2026"
+    },
+    "prior": {
+      "state": "below_threshold",
+      "period": "H1 2025"
+    },
+    "notes": [
+      "No parent-basis statement is made."
+    ],
+    "sources": [
+      {
+        "what": "No external customer at 10% or more of consolidated revenue in H1 2026 or H1 2025",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813001436",
+        "where": "H1 2026 half-year report, consolidated note 34 (영업부문)"
+      },
+      {
+        "what": "The same for H1 2025 and H1 2024",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814000437",
+        "where": "H1 2025 half-year report, consolidated note 37"
+      }
+    ]
+  },
+  "confidence": "verified",
+  "caveats": [
+    "Only the parent line has an export comparison, and an indirect one: its customers' destinations are not disclosed.",
+    "Korean exports to China, ASEAN or the US are not the driver of the overseas lines, which make product locally — except the parent's sales to its overseas subsidiaries (₩56.7bn vs ₩37.4bn: ₩22.6bn to the US entities, ₩34.2bn to the Asian ones).",
+    "The group's 'exports' figure in II.4 includes overseas subsidiaries' cross-border sales, so it is not exports from Korea."
+  ],
+  "reviewed": "2026-10-01"
+}

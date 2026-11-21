@@ -48,9 +48,9 @@ import { CompanyHistoryView } from "./CompanyHistoryView";
 import { Fold } from "./SignalBits";
 import type { LinkProps } from "./links";
 import { COMPANIES_UNAVAILABLE } from "@/lib/kbeauty/unavailable";
-import { companiesEntries, nowcastMarks } from "@/lib/kbeauty/companyEntries";
+import { companiesEntries, filedMarks, nowcastMarks } from "@/lib/kbeauty/companyEntries";
 import type { EntryMark } from "@/lib/kbeauty/tradeNotes";
-import { EntryList, Mark } from "./EntryMarks";
+import { EntryList, Mark, Marked } from "./EntryMarks";
 
 /**
  * Companies — each of the 14 core listed names read two ways, side by side:
@@ -423,10 +423,10 @@ function TableRows(p: RowProps) {
           <GrowthCell g={g} />
         </td>
         <td className="w-[9rem] py-2 pr-3 text-right">
-          <MixValue row={row} />
+          <MixValue row={row} e={e} />
         </td>
         <td className="w-[6.5rem] py-2 pr-3 text-right">
-          <OutgrowthValue row={row} />
+          <OutgrowthValue row={row} e={e} />
         </td>
         <td className="w-[12rem] py-2">
           <NowcastValue row={row} e={e} />
@@ -462,21 +462,27 @@ function GrowthCell({ g }: { g: RowModel["companyGrowth"] }) {
 }
 
 /** "+39.1% · at 2Q25 mix" — only when every term is complete. */
-function MixValue({ row }: { row: RowModel }) {
+function MixValue({ row, e }: { row: RowModel; e: CompanyEntry }) {
   const m = row.mix;
   if (m.state !== "ok" || m.marketGrowth == null) return null;
   return (
     <div title={m.title || undefined}>
       <span className="num text-data font-semibold text-text">{pct(m.marketGrowth)}</span>
+      <FiledMark e={e} />
       {m.weights && <span className="block text-micro text-text-faint">{m.weights}</span>}
     </div>
   );
 }
 
-function OutgrowthValue({ row }: { row: RowModel }) {
+function OutgrowthValue({ row, e }: { row: RowModel; e: CompanyEntry }) {
   const m = row.mix;
   if (m.state !== "ok" || m.outgrowthPp == null) return null;
-  return <PpText v={m.outgrowthPp} className="text-data font-semibold" />;
+  return (
+    <>
+      <PpText v={m.outgrowthPp} className="text-data font-semibold" />
+      <FiledMark e={e} />
+    </>
+  );
 }
 
 /** The payload's lettered entries (companyEntries.ts), for the quarter's marks wherever a row, card or driver card prints it. */
@@ -487,6 +493,18 @@ function NowcastMark({ e, line }: { e: CompanyEntry; line?: string }) {
   const entries = useContext(EntriesContext);
   const m = nowcastMarks(e, entries);
   return <Mark letters={line ? m?.lines[line] : m?.value} entries={entries} />;
+}
+
+/**
+ * The filed comparison's letters (companyEntries.filedMarks) — after the market
+ * at its mix and the outgrowth, or one line's market, outgrowth and
+ * contribution (`line`), or the context comparison's figures (`secondary`);
+ * nothing when it holds none.
+ */
+function FiledMark({ e, line, secondary }: { e: CompanyEntry; line?: string; secondary?: boolean }) {
+  const entries = useContext(EntriesContext);
+  const m = filedMarks(e);
+  return <Mark letters={secondary ? m?.secondary : line ? m?.lines[line] : m?.value} entries={entries} />;
 }
 
 /** The quarter not yet filed, for the months published: its period, the figure (lettered where it holds an entry), its weights — or a blank cell. */
@@ -620,11 +638,11 @@ function CompanyCard(p: RowProps) {
           <>
             <div>
               <span className="block text-micro text-text-faint">{row.mix.oneLine ? "Market" : "Market at its mix"}</span>
-              <MixValue row={row} />
+              <MixValue row={row} e={e} />
             </div>
             <div>
               <span className="block text-micro text-text-faint">Outgrowth</span>
-              <OutgrowthValue row={row} />
+              <OutgrowthValue row={row} e={e} />
             </div>
           </>
         )}
@@ -730,6 +748,7 @@ function DriverCard({
   const f = e.fold;
   const r = e.record;
   const ra = readsAs(e);
+  const entries = useContext(EntriesContext);
   const totals = contributionTotals(f);
   const odm = r.kind === "odm";
   const fxLines = [fxText(f.fx.current, f.current.label), fxText(f.fx.prior, f.prior.label)].filter((t): t is { text: string } => t != null);
@@ -744,7 +763,9 @@ function DriverCard({
       {/* The sentence: deterministic, numbers and their limit — complete clauses only. */}
       {ra && (
         <div>
-          <p className="max-w-[110ch] text-data leading-snug text-text">{ra.text}</p>
+          <p className="max-w-[110ch] text-data leading-snug text-text">
+            <Marked text={ra.text} entries={entries} />
+          </p>
           {ra.limit && <p className="mt-1 max-w-[110ch] text-label leading-snug text-text-faint">{ra.limit}</p>}
           {f.mix?.currentWeights.note && <p className="mt-1 max-w-[110ch] text-label leading-snug text-text-dim">{f.mix.currentWeights.note}</p>}
         </div>
@@ -787,8 +808,9 @@ function DriverCard({
           {f.secondary && secondaryShown && (
             <div className="mt-2 rounded border border-border p-2">
               <p className="text-label text-text">
-                Context, not the default: {f.secondary.label} · market <span className="num">{pct(f.secondary.mix!.marketGrowth)}</span>, difference{" "}
-                <PpText v={f.secondary.mix!.outgrowthPp} />
+                Context, not the default: {f.secondary.label} · market <span className="num">{pct(f.secondary.mix!.marketGrowth)}</span>
+                <FiledMark e={e} secondary />, difference <PpText v={f.secondary.mix!.outgrowthPp} />
+                <FiledMark e={e} secondary />
               </p>
               <p className="mt-0.5 text-micro leading-snug text-text-faint">{f.secondary.note}</p>
             </div>
@@ -890,11 +912,13 @@ function Identity({ e }: { e: CompanyEntry }) {
             {/* One compared line has no mix to name: the table's own words, its comparator (oneLineMarket). */}
             <span className="text-text-faint">{cell.oneLine ? `${cell.weights} ` : `market growth at its ${f.prior.label} mix `}</span>
             <span className="num font-semibold text-text">{pct(m!.marketGrowth)}</span>
+            <FiledMark e={e} />
           </span>
           <span className="text-text-faint">+</span>
           <span>
             <span className="text-text-faint">outgrowth </span>
             <PpText v={m!.outgrowthPp} className="font-semibold" />
+            <FiledMark e={e} />
           </span>
         </p>
       )}
@@ -950,7 +974,7 @@ function LinesTable({ e, totals }: { e: CompanyEntry; totals: ReturnType<typeof 
         </thead>
         <tbody>
           {f.lines.map((l) => (
-            <LineRows key={l.id} l={l} f={f} />
+            <LineRows key={l.id} l={l} f={f} e={e} />
           ))}
           {totals && (
             <tr className="border-t-2 border-border-strong align-top font-semibold">
@@ -959,12 +983,18 @@ function LinesTable({ e, totals }: { e: CompanyEntry; totals: ReturnType<typeof 
                 {oneLine ? "The compared line" : <>Compared lines together <span className="font-normal text-text-faint">({f.prior.label} weights)</span></>}
               </td>
               <td className="num py-1 pr-2 text-right text-text">{pct(totals.companyPp! / 100)}</td>
-              <td className="num py-1 pr-2 text-right">{pct(totals.marketPp! / 100)}</td>
+              <td className="num py-1 pr-2 text-right">
+                {pct(totals.marketPp! / 100)}
+                <FiledMark e={e} />
+              </td>
               <td className="py-1 pr-2 text-right">
                 <PpText v={totals.outgrowthPp} />
+                <FiledMark e={e} />
               </td>
               <td className="num whitespace-nowrap py-1 text-right text-text-dim">
-                {ppNum(totals.companyPp)} · {ppNum(totals.marketPp)} · <PpText v={totals.outgrowthPp} bare />
+                {ppNum(totals.companyPp)} · {ppNum(totals.marketPp)}
+                <FiledMark e={e} /> · <PpText v={totals.outgrowthPp} bare />
+                <FiledMark e={e} />
               </td>
             </tr>
           )}
@@ -974,13 +1004,15 @@ function LinesTable({ e, totals }: { e: CompanyEntry; totals: ReturnType<typeof 
       {/* Phones: one block per line. */}
       <ul className="space-y-2 md:hidden">
         {f.lines.map((l) => (
-          <LineBlock key={l.id} l={l} f={f} />
+          <LineBlock key={l.id} l={l} f={f} e={e} />
         ))}
         {totals && (
           <li className="rounded border border-border-strong p-2 text-label">
             <p className="font-semibold text-text">{oneLine ? "The compared line" : "Compared lines together"}</p>
             <p className="num mt-0.5 text-text-dim">
-              company {pct(totals.companyPp! / 100)} · market {pct(totals.marketPp! / 100)} · outgrowth <PpText v={totals.outgrowthPp} />
+              company {pct(totals.companyPp! / 100)} · market {pct(totals.marketPp! / 100)}
+              <FiledMark e={e} /> · outgrowth <PpText v={totals.outgrowthPp} />
+              <FiledMark e={e} />
             </p>
           </li>
         )}
@@ -1016,7 +1048,7 @@ function LineNotes({ l }: { l: LineFold }) {
   );
 }
 
-function LineRows({ l, f }: { l: LineFold; f: CompanyEntry["fold"] }) {
+function LineRows({ l, f, e }: { l: LineFold; f: CompanyEntry["fold"]; e: CompanyEntry }) {
   const c = marketCell(l);
   const k = l.contribution;
   const kComplete = !!k && k.companyPp != null && k.marketPp != null && k.outgrowthPp != null;
@@ -1038,12 +1070,22 @@ function LineRows({ l, f }: { l: LineFold; f: CompanyEntry["fold"] }) {
         </td>
         <td className="pt-1.5 pr-2 text-right">
           <MarketText c={c} />
+          {c.value != null && <FiledMark e={e} line={l.id} />}
         </td>
-        <td className="pt-1.5 pr-2 text-right">{l.outgrowthPp != null && <PpText v={l.outgrowthPp} />}</td>
+        <td className="pt-1.5 pr-2 text-right">
+          {l.outgrowthPp != null && (
+            <>
+              <PpText v={l.outgrowthPp} />
+              <FiledMark e={e} line={l.id} />
+            </>
+          )}
+        </td>
         <td className="num whitespace-nowrap pt-1.5 text-right text-text-dim">
           {kComplete && (
             <>
-              {ppNum(k!.companyPp)} · {ppNum(k!.marketPp)} · <PpText v={k!.outgrowthPp} bare />
+              {ppNum(k!.companyPp)} · {ppNum(k!.marketPp)}
+              <FiledMark e={e} line={l.id} /> · <PpText v={k!.outgrowthPp} bare />
+              <FiledMark e={e} line={l.id} />
             </>
           )}
         </td>
@@ -1058,7 +1100,7 @@ function LineRows({ l, f }: { l: LineFold; f: CompanyEntry["fold"] }) {
   );
 }
 
-function LineBlock({ l, f }: { l: LineFold; f: CompanyEntry["fold"] }) {
+function LineBlock({ l, f, e }: { l: LineFold; f: CompanyEntry["fold"]; e: CompanyEntry }) {
   const c = marketCell(l);
   return (
     <li className="rounded border border-border p-2 text-label">
@@ -1084,6 +1126,7 @@ function LineBlock({ l, f }: { l: LineFold; f: CompanyEntry["fold"] }) {
             <dt className="text-text-faint">Market</dt>
             <dd className="text-right">
               <MarketText c={c} />
+              <FiledMark e={e} line={l.id} />
             </dd>
           </>
         )}
@@ -1092,6 +1135,7 @@ function LineBlock({ l, f }: { l: LineFold; f: CompanyEntry["fold"] }) {
             <dt className="text-text-faint">Outgrowth</dt>
             <dd className="text-right">
               <PpText v={l.outgrowthPp} />
+              <FiledMark e={e} line={l.id} />
             </dd>
           </>
         )}

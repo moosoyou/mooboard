@@ -1,0 +1,217 @@
+{
+  "companyId": "lg-hnh",
+  "name": "LG H&H",
+  "nameKo": "LG생활건강",
+  "ticker": "051900.KS",
+  "exchange": "KOSPI",
+  "kind": "conglomerate",
+  "current": {
+    "label": "H1 2026",
+    "from": "2026-01",
+    "to": "2026-06"
+  },
+  "prior": {
+    "label": "H1 2025",
+    "from": "2025-01",
+    "to": "2025-06"
+  },
+  "basis": "K-IFRS geographic disclosure by CUSTOMER LOCATION (consolidated note 4; the basis sentence is printed in the FY2025 annual report). WHOLE COMPANY — Beauty, Home Care & Daily Beauty and Refreshment; no Beauty-only regional split exists. The prior column equals the H1 2025 report as filed. The IR split diverges materially; never mix the two.",
+  "total": {
+    "current": 3234011,
+    "prior": 3302750
+  },
+  "regionalSplit": "disclosed",
+  "lines": [
+    {
+      "id": "korea",
+      "label": "Korea (한국)",
+      "current": 2130750,
+      "prior": 2243418,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Mostly household goods and beverages (non-Beauty is about 68% of gross Korea revenue). Includes duty-free sales to Korea-located customers, with no destination split."
+    },
+    {
+      "id": "china",
+      "label": "China (중국)",
+      "current": 323653,
+      "prior": 341587,
+      "mapping": "approximate",
+      "regions": [
+        "CN"
+      ],
+      "exportLinked": true,
+      "historySeries": "lghh.dart.china",
+      "outside": "Hong Kong, if Hong Kong customers are booked here (not disclosed; Hong Kong is in neither comparator)",
+      "note": "Provisional match: an LG H&H HK LIMITED sits under the Shanghai trading subsidiary, and the table has no Hong Kong line. Some China revenue is made locally (Avon Guangzhou plant). IR 'China' is larger in both years."
+    },
+    {
+      "id": "japan",
+      "label": "Japan (일본)",
+      "current": 203277,
+      "prior": 219706,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": true,
+      "historySeries": "lghh.dart.japan",
+      "notComparedWhy": "Not compared: the Ginza Stefany and Everlife groups had entity revenue equal to 94.5% of FY2025 Japan revenue (an entity-to-region ratio, not a composition), so a comparison would read the Japanese subsidiaries' sales as a share of Korea's exports to Japan.",
+      "note": "Close to the IR figure. Local brands and a Saitama plant; the Korean-made share is not disclosed."
+    },
+    {
+      "id": "other_asia",
+      "label": "Other Asia (기타 아시아)",
+      "current": 145536,
+      "prior": 159448,
+      "mapping": "composite",
+      "regions": [
+        "TW",
+        "ASEAN"
+      ],
+      "exportLinked": true,
+      "historySeries": "lghh.dart.other_asia",
+      "outside": "Hong Kong, India and Oceania, if booked here (placement not disclosed). Hong Kong and Australia are destinations of their own; India and the rest of Oceania are in Rest of world",
+      "note": "Taiwan, Vietnam and Thailand subsidiaries; the Vietnam plant (about 22% of FY2025 Other Asia by entity revenue) makes product locally."
+    },
+    {
+      "id": "north_america",
+      "label": "North America (북미)",
+      "current": 395584,
+      "prior": 297549,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": true,
+      "historySeries": "lghh.dart.north_america",
+      "notComparedWhy": "Not compared: The Avon Company, Avon Canada, The Creme Shop and the Boinca group had entity revenue equal to 63.2% of FY2025 North America (Avon US alone 42.1%) — an entity-to-region ratio.",
+      "note": "Slide 6 says overseas growth was led by North America and that Dr.Groot grew at a triple-digit rate (geography not stated); slide 7 places Dr.Groot's push in North America (Sephora, Costco). Boinca Distribution Canada was newly set up in FY2025, not acquired."
+    },
+    {
+      "id": "latin_america",
+      "label": "Latin America (중남미)",
+      "current": 1203,
+      "prior": 7577,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Immaterial (0.04% of revenue); it falls inside Rest of world, which is far wider, so no comparison."
+    },
+    {
+      "id": "europe",
+      "label": "Europe (유럽)",
+      "current": 27797,
+      "prior": 26336,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": true,
+      "historySeries": "lghh.dart.europe",
+      "notComparedWhy": "Not compared: under 1% of revenue and UK-weighted; it holds REACH/Euthymol oral care (outside the cosmetics basket) from Nov 2020, and the 1H25 Europe/Other re-allocation leaves no like-for-like quarter after 4Q24.",
+      "note": "EU and UK not split; LG H&H UK LTD's FY2025 revenue was about 52% of FY2025 Europe (an entity-to-region ratio), so the line is UK-weighted. Small: 0.9% of revenue."
+    },
+    {
+      "id": "other",
+      "label": "Other countries (기타 국가)",
+      "current": 6211,
+      "prior": 7129,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Undefined residual; immaterial (0.2%), so no comparison."
+    }
+  ],
+  "categories": {
+    "groups": [
+      {
+        "id": "all",
+        "label": "Beauty plus HDB personal care (no category split disclosed)",
+        "buckets": [
+          "skincare",
+          "functional",
+          "makeup",
+          "sheet_masks",
+          "other"
+        ],
+        "compared": true,
+        "note": "Overseas revenue is mostly Beauty (gross H1 2026: Beauty ₩1.11tn, HDB ₩0.29tn, Refreshment ₩0.01tn). Toothpaste and detergent fall outside the basket; Pra.L devices are not sized, so the device line is not used."
+      }
+    ],
+    "rationale": "The whole cosmetics basket: no skincare/makeup split is disclosed, and the regional table covers the whole company."
+  },
+  "sources": [
+    {
+      "what": "Geographic table, H1 2026 and H1 2025; segments",
+      "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002412&dcmNo=11533203&eleId=29&offset=574447&length=76262&dtd=dart4.xsd",
+      "where": "H1 2026 half-year report, consolidated note 4"
+    },
+    {
+      "what": "H1 2025 geographic table as filed (identical prior figures)",
+      "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250814002650&dcmNo=10768659&eleId=29&offset=550241&length=76327&dtd=dart4.xsd",
+      "where": "H1 2025 half-year report, consolidated note 4"
+    },
+    {
+      "what": "Customer-location basis sentence",
+      "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260316000985&dcmNo=11126592&eleId=32&offset=760550&length=88978&dtd=dart4.xsd",
+      "where": "FY2025 annual report, consolidated note 7"
+    },
+    {
+      "what": "Subsidiary revenues (Avon, Ginza Stefany, Everlife, The Creme Shop, LG H&H UK, LG Vina)",
+      "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260316000985&dcmNo=11126592&eleId=30&offset=679717&length=55635&dtd=dart4.xsd",
+      "where": "FY2025 annual report, note 5.2"
+    },
+    {
+      "what": "Brands, plants, overseas revenue by segment",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412",
+      "where": "H1 2026 half-year report, II.2-II.4"
+    },
+    {
+      "what": "Avon US disposal closed 2026-09-01; Avon Canada to be transferred for USD 1",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260901800452",
+      "where": "[기재정정] 타법인주식및출자증권처분결정"
+    },
+    {
+      "what": "IR regional split (cross-check only)",
+      "url": "https://www.lghnh.com/ir/download.jsp?seq=1521&kind=ir",
+      "where": "2Q26 deck PDF p.7 (slide 5)"
+    }
+  ],
+  "firstDisclosure": {
+    "date": "2026-07-29",
+    "kind": "preliminary",
+    "what": "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))",
+    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260729800683"
+  },
+  "customers": {
+    "basis": "consolidated",
+    "measure": "each_at_10pct",
+    "current": {
+      "state": "below_threshold",
+      "period": "H1 2026"
+    },
+    "prior": {
+      "state": "below_threshold",
+      "period": "H1 2025"
+    },
+    "notes": [
+      "The whole company, Beauty, Home Care & Daily Beauty and Refreshment together. No parent-basis statement is made."
+    ],
+    "sources": [
+      {
+        "what": "No customer at 10% or more of consolidated revenue in H1 2026 or H1 2025",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412",
+        "where": "H1 2026 half-year report, consolidated note 4 (영업부문)"
+      },
+      {
+        "what": "The same for H1 2025 and H1 2024",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814002650",
+        "where": "H1 2025 half-year report, consolidated note 4"
+      }
+    ]
+  },
+  "confidence": "verified",
+  "caveats": [
+    "Whole company: the 66-68% Korea weight is driven by household goods and beverages; Beauty fell 4.7% YoY on the restated basis.",
+    "The IR split diverges from this one (IR North America +41.5% vs +32.9% here; the four smaller regions together move in opposite directions on the two bases).",
+    "Overseas plants (Vietnam, Avon Guangzhou, Saitama, the Dominican Republic) mean some overseas revenue is never a Korean export.",
+    "Watch whether Q3 or FY2026 re-presents Avon as a discontinued operation, which would restate the prior North America base."
+  ],
+  "reviewed": "2026-10-01"
+}

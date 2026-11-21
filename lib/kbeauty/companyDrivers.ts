@@ -332,7 +332,7 @@ const Q3_26: MonthSpan = { label: "3Q26", from: "2026-07", to: "2026-09" };
 const Q3_25: MonthSpan = { label: "3Q25", from: "2025-07", to: "2025-09" };
 
 const REVIEWED = "2026-10-01";
-/** The 3Q26 re-transcription (Phase B): CLIO, Manyo and Silicon2, each tied to its income statement and re-derived. */
+/** The 3Q26 re-transcription (Phase B): CLIO, Manyo, Silicon2, d'Alba, Cosmecca, Amorepacific, LG H&H and Cosmax, each tied to its income statement and re-derived. */
 const REVIEWED_3Q26 = "2026-11-21";
 
 const APR_DECK_2Q26 = "https://apr-in.aprd.io/ir/APR_%EA%B2%BD%EC%98%81%EC%8B%A4%EC%A0%81_2Q26_KOR_vF.pdf";
@@ -686,7 +686,8 @@ const CUSTOMERS: Record<string, CustomerConcentration> = {
 
 /**
  * FIRST DISCLOSURE of each record's current period (2Q26 for APR; 3Q26 for
- * CLIO, Manyo and Silicon2; H1 2026 for the rest). The
+ * CLIO, Manyo, Silicon2, d'Alba, Cosmecca, Amorepacific, LG H&H and Cosmax;
+ * H1 2026 for the rest). The
  * H1 2026 and 2Q26 disclosures were read 2026-10-06 from the public DART filing list
  * (dart.fss.or.kr, 15 Jul – 6 Oct 2026, every results-bearing filing kept).
  * The earliest filing carrying the period's figures, by receipt date. A
@@ -696,8 +697,8 @@ const CUSTOMERS: Record<string, CustomerConcentration> = {
  * none came first. VT, iFamily SC and Genic filed no preliminary results: the
  * half-year report is their first disclosure.
  *
- * The three 3Q26 records (CLIO, Manyo, Silicon2) were read the same way on
- * 2026-11-21 (DART list 1 Oct – 21 Nov 2026). Silicon2's IR
+ * The 3Q26 records were read the same way on 2026-11-21 (DART list 1 Oct –
+ * 21 Nov 2026). Silicon2's IR
  * notice of 10 Nov carries no figure; its deck and preliminary filing are both
  * dated 11 Nov. Manyo filed no 3Q26 preliminary results, so its quarterly
  * report (16 Nov) is the first disclosure.
@@ -707,7 +708,7 @@ const HALF_REPORT = "H1 2026 half-year report (반기보고서)";
 const Q3_REPORT = "3Q26 quarterly report (분기보고서)";
 const FIRST_DISCLOSURES: Record<string, FirstDisclosure> = {
   apr: { date: "2026-08-05", kind: "preliminary", what: PRELIM, url: dart("20260805800100") },
-  "dalba-global": { date: "2026-08-13", kind: "preliminary", what: PRELIM, url: dart("20260813800135") },
+  "dalba-global": { date: "2026-11-12", kind: "preliminary", what: PRELIM, url: dart("20261112800251") },
   vt: { date: "2026-08-13", kind: "report", what: HALF_REPORT, url: dart("20260813001156") },
   // 3Q26 (2026-11-21). The deck is dated 13 Nov, the day after the preliminary filing.
   clio: { date: "2026-11-12", kind: "preliminary", what: PRELIM, url: dart("20261112900880") },
@@ -715,12 +716,12 @@ const FIRST_DISCLOSURES: Record<string, FirstDisclosure> = {
   manyo: { date: "2026-11-16", kind: "report", what: Q3_REPORT, url: dart("20261116001172") },
   // The 3Q26 results deck is dated the same day (2026-11-11); the DART receipt is cited.
   silicon2: { date: "2026-11-11", kind: "preliminary", what: PRELIM, url: dart("20261111900551") },
-  amorepacific: { date: "2026-07-30", kind: "preliminary", what: PRELIM, url: dart("20260730800354") },
-  "lg-hnh": { date: "2026-07-29", kind: "preliminary", what: PRELIM, url: dart("20260729800683") },
-  cosmax: { date: "2026-08-11", kind: "preliminary", what: PRELIM, url: dart("20260811800420") },
+  amorepacific: { date: "2026-10-29", kind: "preliminary", what: PRELIM, url: dart("20261029800690") },
+  "lg-hnh": { date: "2026-11-03", kind: "preliminary", what: PRELIM, url: dart("20261103800407") },
+  cosmax: { date: "2026-11-11", kind: "preliminary", what: PRELIM, url: dart("20261111800375") },
   // The consolidated and the separate preliminary results were filed the same day; the consolidated one is cited.
   "kolmar-korea": { date: "2026-08-12", kind: "preliminary", what: PRELIM, url: dart("20260812800082") },
-  cosmecca: { date: "2026-08-10", kind: "preliminary", what: PRELIM, url: dart("20260810900426") },
+  cosmecca: { date: "2026-11-06", kind: "preliminary", what: PRELIM, url: dart("20261106900602") },
   "cnc-intl": { date: "2026-08-10", kind: "preliminary", what: PRELIM, url: dart("20260810900119") },
   genic: { date: "2026-08-13", kind: "report", what: HALF_REPORT, url: dart("20260813001174") },
 };
@@ -872,119 +873,129 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     ticker: "483650.KS",
     exchange: "KOSPI",
     kind: "brand",
-    current: H1_26,
-    prior: H1_25,
+    // 3Q26 against 3Q25 (re-transcribed 2026-11-21; the H1 2026 record is in
+    // companyDriversArchive.ts). The country table is cumulative only, so every
+    // DART line is 9M less H1, each year from the same filing family: 9M26 and
+    // its 9M25 comparative (3Q26 report note 26(3)) less H1 2026 and its H1 2025
+    // comparative (H1 2026 report note 26). The derived totals equal the printed
+    // three-month revenue (₩155,591,233k and ₩114,165,749k).
+    current: Q3_26,
+    prior: Q3_25,
     basis:
-      "DART reviewed consolidated geography by customer location (H1 2026 note 26, with H1 2025 in the same table; the same H1 2025 figures in the H1 2025 report, note 25(3)). DART's 'other countries' is split, the same way in both years, into the company factsheet's unrounded regions (quarterly ₩mn, 1Q + 2Q), whose overseas total ties to DART foreign revenue within ₩3mn.",
-    total: { current: 358_102.9, prior: 242_132.6 },
+      "DART consolidated geography by customer location, nine months less the half-year (3Q26 quarterly report note 26(3), 9M 2026 with 9M 2025 in the same table, less H1 2026 report note 26); the derived quarters equal the printed three-month revenue. 3Q25 is on the AMENDED basis: the 3Q25 report was amended on 2026-02-19 to net sales incentives out of Russia (9M 2025 Russia ₩44,048,936k → ₩40,874,271k), and the 3Q26 report's 9M 2025 comparative is the amended figure. DART's 'other countries' is split, the same way in both years, into the company factsheet's 3Q regions (₩mn, management accounting).",
+    total: { current: 155_591.2, prior: 114_165.7 },
     regionalSplit: "disclosed",
     lines: [
       {
         id: "korea",
         label: "Korea (본사 소재지 국가)",
-        current: 98_902.4,
-        prior: 97_321.3,
+        current: 39_037.1,
+        prior: 40_701.5,
         mapping: "none",
         regions: [],
         exportLinked: false,
+        derived: "9M less H1, DART note 26 (equals the printed three-month domestic revenue)",
         note: "Domestic.",
       },
       {
         id: "japan",
         label: "Japan (일본)",
-        current: 72_809.6,
-        prior: 47_880.8,
+        current: 22_963.8,
+        prior: 18_442.0,
         mapping: "direct",
         regions: ["JP"],
         exportLinked: true,
-        note: "Mostly booked by the Korean parent (Dalba Japan's own H1 2026 revenue was ₩1.06bn), so transfer pricing is a small factor. Sold both online (Qoo10, Rakuten and Amazon: up an average 4% in 2Q) and offline (+88% in 2Q, which the company attributes to expansion at Matsumoto Kiyoshi and AEON Mall), per the company's 2Q26 call notes; how customs attributes small-parcel exports by country is not verified (see caveats).",
+        derived: "9M less H1, DART note 26",
+        note: "Mostly booked by the Korean parent in H1 2026 (Dalba Japan's own H1 revenue was ₩1.06bn), so transfer pricing is a small factor. The factsheet's 3Q26 Japan (₩24,703mn) is ₩1.74bn above this DART figure; the difference sits in DART's other countries (see the reconciliation line). How customs attributes small-parcel exports by country is not verified (see caveats).",
       },
       {
         id: "us",
         label: "United States (미국)",
-        current: 50_298.0,
-        prior: 18_692.8,
+        current: 19_221.4,
+        prior: 15_644.8,
         mapping: "direct",
         regions: ["US"],
         exportLinked: true,
-        note: "US only (Canada is the separate line below). Mostly parent-booked: DALBA USA's own H1 2026 revenue was ₩2.31bn.",
+        derived: "9M less H1, DART note 26",
+        note: "US only (Canada is the separate line below). Mostly parent-booked in H1 2026 (DALBA USA's own H1 revenue was ₩2.31bn).",
       },
       {
         id: "russia",
         label: "Russia (러시아)",
-        current: 22_978.5,
-        prior: 29_304.5,
+        current: 15_005.1,
+        prior: 11_569.8,
         mapping: "partial",
         regions: ["RUCA"],
         exportLinked: true,
-        note: "The export region also holds the five Central Asian states, while d'Alba books other CIS sales in Others. DALBA RUS (₩15.5bn own revenue) resells, so customs records shipments to it at transfer price. The company's call notes say about ₩3.0bn of a ₩7.0bn Gold Apple shipment slipped from late June into July.",
+        derived: "9M less H1, DART note 26; 3Q25 on the amended 9M 2025",
+        note: "3Q25 is net of sales incentives (the amended 3Q25 report; ₩14.74bn as first filed). The export region also holds the five Central Asian states, while d'Alba books other CIS sales in Others. DALBA RUS resells, so customs records shipments to it at transfer price. The company's 2Q26 call notes said about ₩3.0bn of a Gold Apple shipment slipped from late June into July, which falls in 3Q26.",
       },
       {
         id: "asean",
         label: "ASEAN (in 기타 국가; company factsheet)",
-        current: 40_382,
-        prior: 23_892,
+        current: 22_406,
+        prior: 14_428,
         mapping: "direct",
         regions: ["ASEAN"],
         exportLinked: true,
-        derived: "Factsheet 1Q + 2Q, management accounting",
+        derived: "Factsheet 3Q column, management accounting",
         note: "Singapore, Vietnam, Indonesia, Malaysia, the Philippines and others (factsheet note 3).",
       },
       {
         id: "europe",
         label: "Europe (in 기타 국가; company factsheet)",
-        current: 34_327,
-        prior: 10_400,
+        current: 16_444,
+        prior: 6_241,
         mapping: "composite",
         regions: ["EU27", "UK"],
         exportLinked: true,
-        derived: "Factsheet 1Q + 2Q, management accounting",
+        derived: "Factsheet 3Q column, management accounting",
         outside: "non-EU Europe other than the UK, in Rest of world",
         note: "Italy, the UK, Spain, Germany and others (factsheet note 2).",
       },
       {
         id: "pan_china",
         label: "Pan-China (in 기타 국가; company factsheet)",
-        current: 19_547,
-        prior: 10_105,
+        current: 7_940,
+        prior: 3_398,
         mapping: "composite",
         regions: ["CN", "HK", "TW"],
         exportLinked: true,
-        derived: "Factsheet 1Q + 2Q, management accounting",
-        note: "Country list not given. DALBA (Shanghai), set up 2026-06-04, is not yet in the accounts; expect transfer-price effects from 2H26.",
+        derived: "Factsheet 3Q column, management accounting",
+        note: "Country list not given. DALBA (Shanghai) was set up 2026-06-04; shipments to it would be recorded by customs at transfer price.",
       },
       {
         id: "canada",
         label: "Canada (derived)",
-        current: 8_788.0,
-        prior: 2_304.2,
+        current: 3_996.6,
+        prior: 1_986.2,
         mapping: "none",
         regions: [],
         exportLinked: true,
-        derived: "Factsheet North America (USA + Canada) less DART United States",
+        derived: "Factsheet 3Q North America (USA + Canada: ₩23,218mn / ₩17,631mn) less DART United States",
         note: "No comparison: Canada sits in Rest of world, a residual (Latin America, India, Africa, Oceania other than Australia, Türkiye) that does not represent it.",
       },
       {
         id: "others",
         label: "Others (in 기타 국가; company factsheet)",
-        current: 10_175,
-        prior: 2_233,
+        current: 6_839,
+        prior: 1_756,
         mapping: "composite",
         regions: ["AU", "ME", "RUCA", "ROW"],
         exportLinked: true,
-        derived: "Factsheet 1Q + 2Q, management accounting",
+        derived: "Factsheet 3Q column, management accounting",
         note: "Australia, India, CIS, the Middle East and Latin America, per the company's call notes.",
       },
       {
         id: "reconciliation",
         label: "Factsheet-to-DART difference (derived)",
-        current: -104.6,
-        prior: -1.0,
+        current: 1_738.2,
+        prior: -1.5,
         mapping: "none",
         regions: [],
         exportLinked: false,
-        derived: "DART other countries less the factsheet lines",
-        note: "Rounding and basis: mostly factsheet Japan (₩72,703mn) against DART Japan (₩72,810mn).",
+        derived: "DART other countries (₩59,363.8mn / ₩27,807.7mn) less the factsheet lines",
+        note: "Basis: the factsheet books ₩1.74bn more in Japan in 3Q26 (₩24,703mn) than DART's customer-location Japan (₩22,963.8mn); DART has it in other countries. In 3Q25 the two agree within rounding.",
       },
     ],
     categories: {
@@ -994,7 +1005,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
           label: "Mist serums, creams and sun care",
           buckets: ["skincare", "functional"],
           compared: true,
-          weight: { prior: 108_285, current: 192_496 },
+          weight: { prior: 54_452, current: 83_050 },
           note: "Mist serum and cream go to Skincare, or Functional & sun care with an MFDS functional claim (not checked per SKU); all SPF is functional in Korea.",
         },
         {
@@ -1002,7 +1013,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
           label: "Masks",
           buckets: ["sheet_masks"],
           compared: true,
-          weight: { prior: 10_857, current: 13_070 },
+          weight: { prior: 6_162, current: 8_826 },
           note: "Sheet masks only if nonwoven; hydrogel or wash-off masks fall under 3304.99 in the customs rulings. The type is not disclosed.",
         },
         {
@@ -1010,7 +1021,7 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
           label: "Other cosmetics (undefined by the company)",
           buckets: ["other"],
           compared: true,
-          weight: { prior: 24_757, current: 51_770 },
+          weight: { prior: 12_164, current: 23_983 },
           note: "The company does not define the line; Other cosmetics (hair, body, cleansers) is a best fit.",
         },
         {
@@ -1018,36 +1029,37 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
           label: "Devices",
           buckets: [],
           compared: false,
-          weight: { prior: 678, current: 1_454 },
+          weight: { prior: 512, current: 395 },
           note: "Immaterial (under 1% of overseas revenue).",
         },
       ],
-      weightsBasis: "Company factsheet: overseas revenue by product, 1H25 and 1H26 (1Q + 2Q, ₩mn).",
+      weightsBasis: "Company factsheet: overseas revenue by product, 3Q25 and 3Q26 (₩mn): mists + sunscreens + creams; masks; others; devices.",
       rationale:
         "Weighted by d'Alba's own overseas product mix. No product split by region is disclosed, so every region uses the same category weights.",
     },
     sources: [
-      { what: "Geography by customer location, H1 2026 and H1 2025 (₩k)", url: dart("20260814001262"), where: "H1 2026 half-year report, consolidated note 26" },
-      { what: "H1 2025 geography as first reported, with the customer-location basis", url: dart("20250814002391"), where: "H1 2025 half-year report, consolidated note 25(3)" },
-      { what: "Export revenue by product line; subsidiaries' own revenue", url: dart("20260814001262"), where: "II-2, II-4; consolidated note 1" },
+      { what: "Geography by customer location, 9M 2026 and 9M 2025 (₩k); three-month domestic/overseas revenue", url: dart("20261116000110"), where: "3Q26 quarterly report, consolidated note 26(1) and 26(3)" },
+      { what: "Geography by customer location, H1 2026 and H1 2025 (₩k), subtracted from 9M", url: dart("20260814001262"), where: "H1 2026 half-year report, consolidated note 26" },
+      { what: "9M 2025 geography as amended (Russia ₩40,874,271k), against the original ₩44,048,936k", url: dart("20260219001288"), where: "[기재정정] 3Q25 quarterly report, consolidated note on geography; original: dart 20251114001988" },
+      { what: "Subsidiaries' own H1 2026 revenue (Japan, US, Russia)", url: dart("20260814001262"), where: "H1 2026 half-year report, consolidated note 1" },
       {
-        what: "Company factsheet (linked from its IR item 'Factsheet 2026.2Q'): quarterly regions in ₩mn with definitions; overseas revenue by product",
+        what: "Company factsheet (linked from its IR item): quarterly regions in ₩mn with definitions; overseas revenue by product",
         url: DALBA_FACTSHEET,
-        where: "Tab 'Quarterly Sales Breakdown by Region (Consolidated Basis)' (gid=235075117), 1Q and 2Q columns",
+        where: "Tab 'Quarterly Sales Breakdown by Region (Consolidated Basis)' (gid=235075117), 2025.3Q and 2026.3Q columns, read 2026-11-21",
       },
       { what: "Company 2Q26 call notes: 'Other' regions; the Gold Apple shipment timing", url: DALBA_FACTSHEET, where: "Call-notes tab (gid=784797876)" },
-      { what: "IR Book (ENG) regions, rounded ₩bn", url: "https://www.dalbaglobal.com/_upload_files/20260818150934_0x.pdf", where: "2Q26 IR Book p.17" },
     ],
     firstDisclosure: FIRST_DISCLOSURES["dalba-global"],
     customers: CUSTOMERS["dalba-global"],
     confidence: "verified",
     caveats: [
-      "Korea, Japan, US, Russia and the other-countries total are reviewed DART figures; ASEAN, Europe, Pan-China and Others are the company's unaudited management figures inside that total.",
-      "Cross-border online exports (47.8% of H1 2026 revenue) may ship as small parcels under simplified export declarations, which could affect how customs attributes them by country; not verified.",
-      "Transfer-price distortion matters mainly for Russia; Japan and US revenue is mostly booked by the parent.",
-      "A customer at 10.1% of H1 2026 revenue (nil in H1 2025) is unnamed.",
+      "Korea, Japan, US, Russia and the other-countries total are DART figures (nine months less the half-year); ASEAN, Europe, Pan-China and Others are the company's unaudited management figures inside that total.",
+      "3Q25 Russia is net of sales incentives (amended report); H1 2025 Russia was not restated, so a 9M or half-year comparison would mix gross and net. A single quarter does not.",
+      "Cross-border online exports may ship as small parcels under simplified export declarations, which could affect how customs attributes them by country; not verified.",
+      "Transfer-price distortion matters mainly for Russia; Japan and US revenue was mostly booked by the parent in H1 2026.",
+      "The customer line is H1 2026 (a customer at 10.1%); the 3Q26 report says no customer reached 10% of 9M revenue.",
     ],
-    reviewed: REVIEWED,
+    reviewed: REVIEWED_3Q26,
   },
 
   // ── VT ─────────────────────────────────────────────────────────────────
@@ -1731,28 +1743,33 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     ticker: "090430.KS",
     exchange: "KOSPI",
     kind: "brand",
-    current: H1_26,
-    prior: H1_25,
+    // 3Q26 against 3Q25 (re-transcribed 2026-11-21; the H1 2026 record is in
+    // companyDriversArchive.ts). Printed, not derived: the 3Q26 deck's p.5
+    // table gives three months for both quarters, in ₩bn to one decimal. Its
+    // revenue (₩1,129.5bn / ₩1,016.9bn) equals the income statement's
+    // three-month revenue (₩1,129,492,646,397 and ₩1,016,903,549,806).
+    current: Q3_26,
+    prior: Q3_25,
     basis:
-      "Company IR regional split, consolidated operating company, unaudited: each half is the sum of two quarterly deck tables (1Q26 deck with 1Q25 comparatives, 2Q26 deck with 2Q25 comparatives). Same definitions in both years: the 2Q26 relabels (Greater China → North Asia, Other Asia → Japan & APAC) keep the comparatives, and the prior Other Asia figures are the company's own restatement for a Japan revenue-recognition change. Chosen over the DART split because it isolates Greater China and EMEA; never mix the two series.",
-    total: { current: 2_311_700, prior: 2_072_500 },
+      "Company IR regional split, consolidated operating company, unaudited: the 3Q26 deck's regional table, three months, 3Q26 with 3Q25 in the same table on the same definitions (₩bn to one decimal). Its 3Q25 Japan & APAC (₩125.4bn) is the company's restated Other Asia for the Japan revenue-recognition change, as listed in the 4Q25 deck; North Asia is Mainland China, Hong Kong SAR and Taiwan, the former Greater China. Chosen over the DART split because it isolates North Asia and EMEA; never mix the two series.",
+    total: { current: 1_129_500, prior: 1_016_900 },
     regionalSplit: "disclosed",
     lines: [
       {
         id: "korea",
-        label: "Korea Business (Domestic Business in 1Q26)",
-        current: 1_237_200,
-        prior: 1_130_900,
+        label: "Korea Business",
+        current: 620_500,
+        prior: 556_600,
         mapping: "none",
         regions: [],
         exportLinked: false,
-        note: "Not purely domestic: Travel Retail & Cross-Border is 22-24% of the line, and travel retail includes global counters outside Korea (Western region, Japan). Cross-border shipments are in customs exports but without a destination split, so no comparison is drawn.",
+        note: "Not purely domestic: Travel Retail & Cross-Border was 25% of the line in 3Q26 (23% in 3Q25), and travel retail includes global counters outside Korea (Western markets). Cross-border shipments are in customs exports but without a destination split, so no comparison is drawn.",
       },
       {
         id: "americas",
         label: "Americas",
-        current: 385_100,
-        prior: 291_600,
+        current: 183_200,
+        prior: 156_800,
         mapping: "approximate",
         regions: ["US"],
         exportLinked: true,
@@ -1763,8 +1780,8 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       {
         id: "emea",
         label: "EMEA",
-        current: 136_400,
-        prior: 99_400,
+        current: 57_900,
+        prior: 52_700,
         mapping: "composite",
         regions: ["EU27", "UK", "ME"],
         exportLinked: true,
@@ -1775,36 +1792,36 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       {
         id: "greater_china",
         label: "Greater China / North Asia",
-        current: 239_400,
-        prior: 265_500,
+        current: 104_400,
+        prior: 106_000,
         mapping: "composite",
         regions: ["CN", "HK", "TW"],
         exportLinked: true,
         historySeries: "amorepacific.ir.greater_china",
-        note: "Defined as Mainland China + Hong Kong SAR + Taiwan, so the three export regions match the definition exactly. Some revenue is made at the Shanghai plant and is never a Korean export.",
+        note: "Defined as Mainland China + Hong Kong SAR + Taiwan (3Q26 deck p.5 footnote 2), so the three export regions match the definition exactly. Some revenue is made at the Shanghai plant and is never a Korean export.",
       },
       {
         id: "japan_apac",
         label: "Other Asia / Japan & APAC",
-        current: 287_800,
-        prior: 245_700,
+        current: 149_900,
+        prior: 125_400,
         mapping: "composite",
         regions: ["JP", "ASEAN", "AU"],
         exportLinked: true,
         historySeries: "amorepacific.ir.other_asia",
         outside: "India, in Rest of world",
-        note: "Prior restated by the company (Japan revenue-recognition change from Q3 2025). Japan is not split from APAC; named countries are Japan, India, Indonesia, Vietnam, Thailand and Australia.",
+        note: "3Q25 is the company's restated figure (Japan revenue-recognition change from Q3 2025; the 4Q25 deck lists 3Q25 Other Asia as ₩125.4bn, the 3Q26 deck's comparative). Japan is not split from APAC; named countries are Japan, India, Indonesia, Vietnam, Thailand and Australia.",
       },
       {
         id: "residual",
         label: "Other subsidiaries and intercompany eliminations (derived)",
-        current: 25_800,
-        prior: 39_400,
+        current: 13_600,
+        prior: 19_400,
         mapping: "none",
         regions: [],
         exportLinked: false,
         derived: "Total less Korea and the four overseas lines",
-        note: "Nets eliminations and absorbs rounding, so its growth rate means nothing.",
+        note: "Nets eliminations and absorbs rounding (the deck's overseas subtotal, ₩495.5bn in 3Q26, is ₩0.1bn above its four lines), so its growth rate means nothing.",
       },
     ],
     categories: {
@@ -1820,14 +1837,18 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       rationale: "The whole cosmetics basket: no split between skincare, makeup, sun care or masks is disclosed, so no single category is defensible.",
     },
     sources: [
-      { what: "2Q26 regional table with 2Q25 comparatives; North Asia definition", url: `${AP_IR}/2026/07/29/AP_2Q26_EN.pdf`, where: "2Q26 deck PDF p.5, p.4 footnote 3, p.6" },
-      { what: "1Q26 regional table with 1Q25 comparatives", url: `${AP_IR}/2026/05/28/AP_1Q26_EN_vf.pdf`, where: "1Q26 deck PDF p.5, p.6" },
-      { what: "Restatement of Other Asia for the Japan change; Goutal exit", url: `${AP_IR}/2026/02/06/AP_4Q25_EN_vff.pdf`, where: "4Q25 deck PDF p.4 footnote 3, p.3" },
+      { what: "3Q26 regional table with 3Q25 comparatives; North Asia definition; Korea channel mix", url: `${AP_IR}/2026/10/28/AP_3Q26_EN.pdf`, where: "3Q26 deck PDF p.5 and footnote 2, p.6" },
+      {
+        what: "Three-month revenue, 3Q26 and 3Q25 (₩)",
+        url: "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261116001414&dcmNo=11660425&eleId=21&offset=300670&length=40608&dtd=dart4.xsd",
+        where: "3Q26 quarterly report, consolidated statement of comprehensive income",
+      },
+      { what: "Restated Other Asia by quarter (3Q25 ₩125.4bn) for the Japan change; Goutal exit", url: `${AP_IR}/2026/02/06/AP_4Q25_EN_vff.pdf`, where: "4Q25 deck PDF p.4 footnote 3, p.3" },
       { what: "1Q25 deck: COSRX consolidation effect; Ramadan sets under EMEA", url: `${AP_IR}/2025/04/29/AP_1Q25_EN_vF.pdf`, where: "1Q25 deck PDF p.3, p.9" },
       {
-        what: "DART geographic split (cross-check basis), H1 2026 and H1 2025",
-        url: "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002449&dcmNo=11533350&eleId=28&offset=484401&length=33629&dtd=dart4.xsd",
-        where: "H1 2026 half-year report, consolidated note 4",
+        what: "DART geographic split (cross-check basis), nine months 2026 and 2025",
+        url: "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261116001414&dcmNo=11660425&eleId=28&offset=491560&length=33638&dtd=dart4.xsd",
+        where: "3Q26 quarterly report, consolidated note 4",
       },
       { what: "Shanghai output; sales channels", url: dart("20260814002449"), where: "H1 2026 half-year report, II.3, II.4" },
       { what: "2Q26 results release (Innisfree under opco Americas/EMEA)", url: "https://www.apgroup.com/int/en/news/2026-07-30-1.html" },
@@ -1836,12 +1857,12 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     customers: CUSTOMERS["amorepacific"],
     confidence: "verified",
     caveats: [
-      "DART's own split (Korea / Asia / North America / Other) differs: DART Korea is ₩40.2bn below IR Korea in H1 2026, and DART North America is above IR Americas although Americas is wider. Use one series per chart.",
+      "DART's own split (Korea / Asia / North America / Other) differs from the IR regions and is nine months only. Use one series per chart.",
       "Innisfree, Etude and others are Holdings subsidiaries, but Innisfree products sold through the opco's overseas subsidiaries are in these lines.",
       "Some overseas revenue is not Korean exports: Tata Harper (US-made), Shanghai output, and subsidiaries' local prices and inventory timing.",
-      "Halves are summed quarters converted at one half-year average rate; converting each quarter at its own rate would differ slightly.",
+      "The deck prints ₩bn to one decimal, so each line carries up to ₩50mn of rounding; the deck's own YoY rates (Americas +16.9%, Japan & APAC +19.6%) are on unrounded figures.",
     ],
-    reviewed: REVIEWED,
+    reviewed: REVIEWED_3Q26,
   },
 
   // ── LG H&H ─────────────────────────────────────────────────────────────
@@ -1852,28 +1873,34 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     ticker: "051900.KS",
     exchange: "KOSPI",
     kind: "conglomerate",
-    current: H1_26,
-    prior: H1_25,
+    // 3Q26 against 3Q25 (re-transcribed 2026-11-21; the H1 2026 record is in
+    // companyDriversArchive.ts). Derived: note 4 gives nine months only, so
+    // each line is nine months (3Q26 report) less the half-year (H1 2026
+    // report), both years. The totals equal the income statement's three-month
+    // revenue (₩1,577,365,237,343 and ₩1,579,950,874,205, within ₩1mn of rounding).
+    current: Q3_26,
+    prior: Q3_25,
     basis:
-      "K-IFRS geographic disclosure by CUSTOMER LOCATION (consolidated note 4; the basis sentence is printed in the FY2025 annual report). WHOLE COMPANY — Beauty, Home Care & Daily Beauty and Refreshment; no Beauty-only regional split exists. The prior column equals the H1 2025 report as filed. The IR split diverges materially; never mix the two.",
-    total: { current: 3_234_011, prior: 3_302_750 },
+      "K-IFRS geographic disclosure by CUSTOMER LOCATION (consolidated note 4; the basis sentence is printed in the FY2025 annual report), three months derived as nine months less the half-year, in both years. WHOLE COMPANY — Beauty, Home Care & Daily Beauty and Refreshment; no Beauty-only regional split exists. The 3Q26 report's 2025 nine-month column and the H1 2026 report's H1 2025 column are on the same eight lines and tie to their income statements; no 2025 figure is re-presented. The IR split diverges materially; never mix the two.",
+    total: { current: 1_577_365, prior: 1_579_950 },
     regionalSplit: "disclosed",
     lines: [
       {
         id: "korea",
         label: "Korea (한국)",
-        current: 2_130_750,
-        prior: 2_243_418,
+        current: 1_153_544,
+        prior: 1_089_973,
         mapping: "none",
         regions: [],
         exportLinked: false,
-        note: "Mostly household goods and beverages (non-Beauty is about 68% of gross Korea revenue). Includes duty-free sales to Korea-located customers, with no destination split.",
+        derived: "9M less H1, note 4",
+        note: "Mostly household goods and beverages. Includes duty-free sales to Korea-located customers, with no destination split.",
       },
       {
         id: "china",
         label: "China (중국)",
-        current: 323_653,
-        prior: 341_587,
+        current: 102_310,
+        prior: 131_035,
         // Approximate, not direct (the history verifier's correction): Hong
         // Kong customers may be booked here and Hong Kong is not in the
         // comparator, which is what `outside` says.
@@ -1882,13 +1909,14 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         exportLinked: true,
         historySeries: "lghh.dart.china",
         outside: "Hong Kong, if Hong Kong customers are booked here (not disclosed; Hong Kong is in neither comparator)",
+        derived: "9M less H1, note 4",
         note: "Provisional match: an LG H&H HK LIMITED sits under the Shanghai trading subsidiary, and the table has no Hong Kong line. Some China revenue is made locally (Avon Guangzhou plant). IR 'China' is larger in both years.",
       },
       {
         id: "japan",
         label: "Japan (일본)",
-        current: 203_277,
-        prior: 219_706,
+        current: 100_341,
+        prior: 100_598,
         // Rule 4 (fact-only, 2026-10-05): mostly local production, so not
         // compared. The reason is the 10-year record's skeptic-confirmed
         // sentence word for word (lghh.ts, lghh.dart.japan; a test pins it).
@@ -1898,25 +1926,27 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         historySeries: "lghh.dart.japan",
         notComparedWhy:
           "Not compared: the Ginza Stefany and Everlife groups had entity revenue equal to 94.5% of FY2025 Japan revenue (an entity-to-region ratio, not a composition), so a comparison would read the Japanese subsidiaries' sales as a share of Korea's exports to Japan.",
-        note: "Close to the IR figure. Local brands and a Saitama plant; the Korean-made share is not disclosed.",
+        derived: "9M less H1, note 4",
+        note: "Local brands and a Saitama plant; the Korean-made share is not disclosed.",
       },
       {
         id: "other_asia",
         label: "Other Asia (기타 아시아)",
-        current: 145_536,
-        prior: 159_448,
+        current: 60_780,
+        prior: 68_677,
         mapping: "composite",
         regions: ["TW", "ASEAN"],
         exportLinked: true,
         historySeries: "lghh.dart.other_asia",
         outside: "Hong Kong, India and Oceania, if booked here (placement not disclosed). Hong Kong and Australia are destinations of their own; India and the rest of Oceania are in Rest of world",
+        derived: "9M less H1, note 4",
         note: "Taiwan, Vietnam and Thailand subsidiaries; the Vietnam plant (about 22% of FY2025 Other Asia by entity revenue) makes product locally.",
       },
       {
         id: "north_america",
         label: "North America (북미)",
-        current: 395_584,
-        prior: 297_549,
+        current: 144_174,
+        prior: 170_480,
         // Rule 4 (fact-only, 2026-10-05): see japan.
         mapping: "none",
         regions: [],
@@ -1924,23 +1954,25 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         historySeries: "lghh.dart.north_america",
         notComparedWhy:
           "Not compared: The Avon Company, Avon Canada, The Creme Shop and the Boinca group had entity revenue equal to 63.2% of FY2025 North America (Avon US alone 42.1%) — an entity-to-region ratio.",
-        note: "Slide 6 says overseas growth was led by North America and that Dr.Groot grew at a triple-digit rate (geography not stated); slide 7 places Dr.Groot's push in North America (Sephora, Costco). Boinca Distribution Canada was newly set up in FY2025, not acquired.",
+        derived: "9M less H1, note 4",
+        note: "The Avon Company (US) and The Avon Company Canada were disposed of during 3Q26 and deconsolidated; their results to the day control was lost are in Beauty (3Q26 report, note 4), so 3Q26 holds them only to the day control was lost (Avon US: 2026-09-01) and 3Q25 the whole quarter. Boinca Distribution Canada was newly set up in FY2025, not acquired.",
       },
       {
         id: "latin_america",
         label: "Latin America (중남미)",
-        current: 1_203,
-        prior: 7_577,
+        current: 716,
+        prior: 2_290,
         mapping: "none",
         regions: [],
         exportLinked: false,
-        note: "Immaterial (0.04% of revenue); it falls inside Rest of world, which is far wider, so no comparison.",
+        derived: "9M less H1, note 4",
+        note: "Immaterial (0.05% of 3Q26 revenue); it falls inside Rest of world, which is far wider, so no comparison.",
       },
       {
         id: "europe",
         label: "Europe (유럽)",
-        current: 27_797,
-        prior: 26_336,
+        current: 12_257,
+        prior: 12_997,
         // Not compared, as in the 10-year record (2026-10-06): the latest-period view and the 10-year view sit on one
         // tab, so a line one of them compares and the other does not would read as two answers. The reason is the
         // 10-year record's sentence word for word (lghh.ts, lghh.dart.europe; a test pins it).
@@ -1950,16 +1982,18 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         historySeries: "lghh.dart.europe",
         notComparedWhy:
           "Not compared: under 1% of revenue and UK-weighted; it holds REACH/Euthymol oral care (outside the cosmetics basket) from Nov 2020, and the 1H25 Europe/Other re-allocation leaves no like-for-like quarter after 4Q24.",
-        note: "EU and UK not split; LG H&H UK LTD's FY2025 revenue was about 52% of FY2025 Europe (an entity-to-region ratio), so the line is UK-weighted. Small: 0.9% of revenue.",
+        derived: "9M less H1, note 4",
+        note: "EU and UK not split; LG H&H UK LTD's FY2025 revenue was about 52% of FY2025 Europe (an entity-to-region ratio), so the line is UK-weighted. Small: 0.8% of 3Q26 revenue.",
       },
       {
         id: "other",
         label: "Other countries (기타 국가)",
-        current: 6_211,
-        prior: 7_129,
+        current: 3_243,
+        prior: 3_900,
         mapping: "none",
         regions: [],
         exportLinked: false,
+        derived: "9M less H1, note 4",
         note: "Undefined residual; immaterial (0.2%), so no comparison.",
       },
     ],
@@ -1977,14 +2011,19 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     },
     sources: [
       {
-        what: "Geographic table, H1 2026 and H1 2025; segments",
-        url: "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002412&dcmNo=11533203&eleId=29&offset=574447&length=76262&dtd=dart4.xsd",
-        where: "H1 2026 half-year report, consolidated note 4",
+        what: "Geographic table, nine months 2026 and 2025; segments; the Avon US and Canada deconsolidation",
+        url: "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261116001266&dcmNo=11660022&eleId=29&offset=437655&length=76915&dtd=dart4.xsd",
+        where: "3Q26 quarterly report, consolidated note 4",
       },
       {
-        what: "H1 2025 geographic table as filed (identical prior figures)",
-        url: "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250814002650&dcmNo=10768659&eleId=29&offset=550241&length=76327&dtd=dart4.xsd",
-        where: "H1 2025 half-year report, consolidated note 4",
+        what: "Three-month and nine-month revenue, 3Q26 and 3Q25 (₩)",
+        url: "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261116001266&dcmNo=11660022&eleId=21&offset=236357&length=27918&dtd=dart4.xsd",
+        where: "3Q26 quarterly report, consolidated income statement",
+      },
+      {
+        what: "Geographic table, H1 2026 and H1 2025 (the half-year subtracted)",
+        url: "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002412&dcmNo=11533203&eleId=29&offset=574447&length=76262&dtd=dart4.xsd",
+        where: "H1 2026 half-year report, consolidated note 4",
       },
       {
         what: "Customer-location basis sentence",
@@ -1997,19 +2036,18 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
         where: "FY2025 annual report, note 5.2",
       },
       { what: "Brands, plants, overseas revenue by segment", url: dart("20260814002412"), where: "H1 2026 half-year report, II.2-II.4" },
-      { what: "Avon US disposal closed 2026-09-01; Avon Canada to be transferred for USD 1", url: dart("20260901800452"), where: "[기재정정] 타법인주식및출자증권처분결정" },
-      { what: "IR regional split (cross-check only)", url: "https://www.lghnh.com/ir/download.jsp?seq=1521&kind=ir", where: "2Q26 deck PDF p.7 (slide 5)" },
+      { what: "Avon US disposal closed 2026-09-01; Avon Canada transfer", url: dart("20260901800452"), where: "[기재정정] 타법인주식및출자증권처분결정" },
     ],
     firstDisclosure: FIRST_DISCLOSURES["lg-hnh"],
     customers: CUSTOMERS["lg-hnh"],
     confidence: "verified",
     caveats: [
-      "Whole company: the 66-68% Korea weight is driven by household goods and beverages; Beauty fell 4.7% YoY on the restated basis.",
-      "The IR split diverges from this one (IR North America +41.5% vs +32.9% here; the four smaller regions together move in opposite directions on the two bases).",
+      "Whole company: the 69-73% Korea weight is driven by household goods and beverages; Beauty's nine-month revenue fell 3.4% (₩2,250.3bn against ₩2,329.6bn, segments restated for a move of part of HDB into Beauty).",
+      "The IR split diverges from this one; use one series per chart.",
       "Overseas plants (Vietnam, Avon Guangzhou, Saitama, the Dominican Republic) mean some overseas revenue is never a Korean export.",
-      "Watch whether Q3 or FY2026 re-presents Avon as a discontinued operation, which would restate the prior North America base.",
+      "Avon US and Avon Canada left the group during 3Q26 (deconsolidated, not presented as discontinued operations; 2025 is not re-presented), so North America's 3Q26 holds part of a quarter of them.",
     ],
-    reviewed: REVIEWED,
+    reviewed: REVIEWED_3Q26,
   },
 
   // ── Cosmax ─────────────────────────────────────────────────────────────
@@ -2020,60 +2058,67 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     ticker: "192820.KS",
     exchange: "KOSPI",
     kind: "odm",
-    current: H1_26,
-    prior: H1_25,
+    // 3Q26 against 3Q25 (re-transcribed 2026-11-21; the H1 2026 record is in
+    // companyDriversArchive.ts). The parent's three-month revenue is printed
+    // and equals nine months less the half-year; every other line is nine
+    // months (3Q26 report note 34) less the half-year (H1 2026 report note 34,
+    // whose 2026-10-29 amendment touched only the treasury-share section). The
+    // lines sum to the income statement's three-month revenue
+    // (₩875,777,156,106 and ₩585,616,672,949).
+    current: Q3_26,
+    prior: Q3_25,
     basis:
-      "Entity location. The Korea parent's separate revenue, plus the consolidated regional note (note 34, gross entity-location sums, reconciled to the won with each subsidiary's own revenue in note 1(3)) and its single inter-segment elimination. Lines sum to consolidated revenue.",
-    total: { current: 1_476_914.5, prior: 1_212_134.8 },
+      "Entity location, three months. The Korea parent's separate revenue (printed for the quarter), plus the consolidated regional note (note 34, gross entity-location sums: nine months less the half-year, reconciled to the won with each subsidiary's own revenue in note 1(3)) and its single inter-segment elimination. Lines sum to consolidated three-month revenue.",
+    total: { current: 875_777.2, prior: 585_616.7 },
     regionalSplit: "disclosed",
     lines: [
       {
         id: "parent",
         label: "Korea parent, Cosmax Inc. (코스맥스㈜, separate)",
-        current: 941_655.4,
-        prior: 783_233.6,
+        current: 616_149.2,
+        prior: 383_493.6,
         mapping: "proxy",
         regions: ["WORLD"],
         exportLinked: true,
         historySeries: "cosmax.parent.revenue",
-        note: "Sells mostly to Korean brand owners (medicube, Anua, Jung Saem Mool and Biodance named in the Q2'26 deck), plus direct exports; the domestic/export split and destinations are not disclosed. Includes ₩56.7bn (H1 2025 ₩37.4bn) of sales to overseas subsidiaries, which are Korean exports, and ₩5.5bn (₩7.5bn) to Korean subsidiaries; excluding all intra-group sales it grew +19.1% against +20.2%. Mix: skincare 61.0%, makeup 32.5%.",
+        note: "Sells mostly to Korean brand owners, plus direct exports; the domestic/export split and destinations are not disclosed. Includes ₩37.7bn (3Q25 ₩23.1bn) of sales to overseas subsidiaries, which are Korean exports, and ₩4.4bn (₩3.5bn) to Korean subsidiaries (separate note 33, nine months less the half-year); excluding all intra-group sales it grew +60.9% against +60.7%.",
       },
       {
         id: "korea_other",
         label: "Other Korea-located entities (국내 less the parent; derived)",
-        current: 77_236.9,
-        prior: 85_560.1,
+        current: 49_667.0,
+        prior: 34_137.7,
         mapping: "none",
         regions: [],
         exportLinked: false,
-        derived: "Note 34 domestic row less the parent",
-        note: "Not like-for-like: excluding two entities gone in 2026 and holding company 코스맥스이스트 (₩14.5bn in H1 2025, ₩0.16bn in H1 2026), ₩77.1bn vs ₩68.2bn (+13.0%). Mostly containers, from Cosmax Neo (코스맥스네오), and raw materials, not finished cosmetics.",
+        derived: "Note 34 domestic row less the parent, each nine months less the half-year",
+        note: "Mostly containers, from Cosmax Neo (코스맥스네오; ₩36.4bn vs ₩27.0bn), and raw materials, from CM Tech (씨엠테크; ₩9.0bn vs ₩5.4bn), not finished cosmetics (note 1(3), each entity's own revenue, nine months less the half-year).",
       },
       {
         id: "asia",
         label: "Asia, overseas entities (아시아)",
-        current: 548_181.6,
-        prior: 479_507.9,
+        current: 257_204.6,
+        prior: 204_183.9,
         mapping: "none",
         regions: [],
         exportLinked: false,
-        note: "Local-market line: mostly made and sold abroad, though the parent sold ₩34.2bn (H1 2025 ₩28.7bn) to its Asian subsidiaries (separate note 32) — Korean exports inside a local line. By entity (note 1(3), gross): China mainland ₩403.1bn vs ₩339.4bn (+18.8%); Hong Kong-registered entities ₩26.4bn vs ₩24.8bn, of which ₩24.8bn in each half is China business booked through COS HONGKONG BUSINESS, the Shanghai subsidiary's entity renamed from COSMAX HONGKONG in Q1 2025 (the IR deck's Shanghai revenue equals the two combined) — not the Customs Hong Kong market — and ₩1.5bn in H1 2026 is COSGZ(HK), a sales subsidiary of Cosmax Guangzhou set up in 2025, customer location not disclosed; ASEAN ₩114.0bn vs ₩108.8bn, Japan ₩4.7bn vs ₩6.5bn.",
+        note: "Local-market line: mostly made and sold abroad, though the parent sold ₩15.9bn (3Q25 ₩15.6bn) to its Asian subsidiaries (separate note 33) — Korean exports inside a local line. By entity (note 1(3), gross, nine months less the half-year): China mainland ₩190.8bn vs ₩154.7bn (+23.3%); Hong Kong-registered entities ₩13.6bn vs ₩3.2bn, of which ₩10.3bn and ₩3.2bn is China business booked through COS HONGKONG BUSINESS, the Shanghai subsidiary's entity (renamed from COSMAX HONGKONG in Q1 2025) — not the Customs Hong Kong market — and ₩3.3bn in 3Q26 is COSGZ(HK), a sales subsidiary of Cosmax Guangzhou set up in 2025, customer location not disclosed; ASEAN ₩50.6bn vs ₩41.4bn, Japan ₩2.2bn vs ₩4.8bn.",
       },
       {
         id: "us",
         label: "United States entities (미국)",
-        current: 119_118.7,
-        prior: 79_317.5,
+        current: 81_710.4,
+        prior: 45_922.7,
         mapping: "none",
         regions: [],
         exportLinked: false,
-        note: "Local-market line: the gross sum of Cosmax USA (New Jersey plant) and Cosmax California (distribution). The parent sold ₩22.6bn (H1 2025 ₩8.7bn) to these entities — Korean exports inside a local line.",
+        note: "Local-market line: the gross sum of Cosmax USA (New Jersey plant) and Cosmax California (distribution). The parent sold ₩21.8bn (3Q25 ₩7.5bn) to these entities — Korean exports inside a local line.",
       },
       {
         id: "elimination",
         label: "Inter-segment elimination (부문간 제거)",
-        current: -209_278.0,
-        prior: -215_484.3,
+        current: -128_954.0,
+        prior: -82_121.2,
         mapping: "none",
         regions: [],
         exportLinked: false,
@@ -2085,20 +2130,27 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       rationale: `${ODM_RATIONALE} Cosmax makes skincare, makeup, sun care and gel masks for many brand owners; no customer reaches 10%.`,
     },
     sources: [
-      { what: "Parent separate revenue; consolidated regional note; subsidiaries' revenue; parent intra-group sales", url: dart("20260813001436"), where: "H1 2026 half-year report: separate income statement (4-2), note 34, note 1(3), separate note 32" },
+      {
+        what: "Parent separate revenue (three months and nine months); consolidated revenue; regional note; subsidiaries' revenue; parent intra-group sales",
+        url: dart("20261113001208"),
+        where: "3Q26 quarterly report: separate income statement (4-2), consolidated income statement (2-2), note 34, note 1(3), separate note 33",
+      },
+      {
+        what: "The half-year figures subtracted: parent separate revenue, regional note, subsidiaries' revenue, parent intra-group sales",
+        url: dart("20260813001436"),
+        where: "H1 2026 half-year report: separate income statement (4-2), note 34, note 1(3), separate note 32 (amended 2026-10-29, 20261029000602: treasury-share section only)",
+      },
       { what: "COSMAX HONGKONG Limited renamed COS HONGKONG BUSINESS Limited", url: "https://kind.krx.co.kr/external/2025/05/14/001166/20250514002540/11013.htm", where: "Q1 2025 quarterly report (KIND copy), note 1, footnote (*3)" },
-      { what: "Earnings by region (Korea, East, West, Indonesia, Thailand), Q2'25 vs Q2'26", url: "https://a.storyblok.com/f/288782/x/b44f620427/cosmax-q2-2026-earnings-en-f.pdf", where: "Q2 2026 deck PDF pp.5, 8, 12" },
-      { what: "Earnings by region, Q1'25 vs Q1'26", url: "https://a.storyblok.com/f/288782/x/e5f6e1b072/cosmax-q1-2026-earnings-en-f.pdf", where: "Q1 2026 deck PDF p.5" },
     ],
     firstDisclosure: FIRST_DISCLOSURES["cosmax"],
     customers: CUSTOMERS["cosmax"],
     confidence: "verified",
     caveats: [
       "Only the parent line has an export comparison, and an indirect one: its customers' destinations are not disclosed.",
-      "Korean exports to China, ASEAN or the US are not the driver of the overseas lines, which make product locally — except the parent's sales to its overseas subsidiaries (₩56.7bn vs ₩37.4bn: ₩22.6bn to the US entities, ₩34.2bn to the Asian ones).",
+      "Korean exports to China, ASEAN or the US are not the driver of the overseas lines, which make product locally — except the parent's sales to its overseas subsidiaries (₩37.7bn vs ₩23.1bn in the quarter: ₩21.8bn to the US entities, ₩15.9bn to the Asian ones).",
       "The group's 'exports' figure in II.4 includes overseas subsidiaries' cross-border sales, so it is not exports from Korea.",
     ],
-    reviewed: REVIEWED,
+    reviewed: REVIEWED_3Q26,
   },
 
   // ── Kolmar Korea ───────────────────────────────────────────────────────
@@ -2217,8 +2269,17 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     ticker: "241710.KQ",
     exchange: "KOSDAQ",
     kind: "odm",
-    current: H1_26,
-    prior: H1_25,
+    // 3Q26 against 3Q25 (re-transcribed 2026-11-21; the H1 2026 record is in
+    // companyDriversArchive.ts). Every line is nine months less the half-year,
+    // each from the same filing family: the parent's separate revenue
+    // (printed three-month figures agree), its intra-group sales (separate note
+    // 26-1-2 in the 3Q26 report, 31-2 in the 3Q25 report, against the half-year
+    // reports' same note), and the subsidiaries' revenue (note 1-3, which gives
+    // the current period only, so 9M 2025 is from the 3Q25 report and H1 2025
+    // from the amended H1 2025 report). Lines reconcile to consolidated
+    // three-month revenue (₩247,544.5mn / ₩182,371.1mn).
+    current: Q3_26,
+    prior: Q3_25,
     // Both Korean entities are compared NET of the sales between them and to
     // the rest of the group (separate note 26-1): the parent sells inputs to
     // Englewood Lab Korea, which exports to the US, so comparing both gross
@@ -2226,47 +2287,49 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     // figures: parent +84.0% (not +74.2%), Englewood Lab Korea −17.4% (not
     // −6.0%, matching Englewood's own −17.4% USD export decline).
     basis:
-      "Entity. The parent's separate revenue and Englewood Lab Korea's own revenue, each split into external sales and sales inside the group (separate note 26-1); the other subsidiaries from note 1-3 (H1 2025 from the amended report, which changed only R&D cost); consolidation adjustments derived. Lines reconcile to consolidated revenue.",
-    total: { current: 411_222.8, prior: 280_100.0 },
+      "Entity, three months, each line nine months less the half-year. The parent's separate revenue and Englewood Lab Korea's own revenue, each split into external sales and sales inside the group (separate related-party note); the other subsidiaries from note 1-3 (9M 2025 from the 3Q25 report, H1 2025 from the amended H1 2025 report, which changed only R&D cost); consolidation adjustments derived. Lines reconcile to consolidated three-month revenue.",
+    total: { current: 247_544.5, prior: 182_371.1 },
     regionalSplit: "disclosed",
     lines: [
       {
         id: "parent",
         label: "Korea parent, Cosmecca Korea (㈜코스메카코리아), external sales",
-        current: 301_829.8,
-        prior: 163_994.2,
+        current: 195_553.9,
+        prior: 112_650.8,
         mapping: "proxy",
         regions: ["WORLD"],
         exportLinked: true,
-        derived: "Separate revenue (₩321.0bn / ₩184.3bn) less sales to group companies (₩19.21bn / ₩20.34bn)",
-        note: "Domestic sales were 87% of parent revenue; direct exports ₩40.8bn vs ₩33.2bn, Europe the largest. One customer grew from ₩2.3bn to ₩51.2bn (16.0% of parent revenue), about 38% of the rise in domestic sales.",
+        derived: "Separate three-month revenue (₩201.09bn / ₩129.84bn, printed; equal to 9M less H1) less sales to group companies (₩5.54bn / ₩17.19bn, 9M less H1)",
+        note: "Mostly domestic: in H1 2026 domestic sales were 87% of parent revenue and one customer was 16.0% of it. Consolidated exports (II.4) were ₩75.9bn for 9M 2026 against ₩47.0bn for H1 2026.",
       },
       {
         id: "parent_intra",
         label: "Parent sales to group companies (separate note 26-1)",
-        current: 19_210,
-        prior: 20_340,
+        current: 5_539.4,
+        prior: 17_188.4,
         mapping: "none",
         regions: [],
         exportLinked: false,
-        note: "Mostly inputs sold to Englewood Lab Korea (₩14.78bn / ₩16.74bn); eliminated in the consolidation adjustment below.",
+        derived: "9M less H1, separate related-party note (₩24,750.1mn − ₩19,210.7mn; ₩37,529.4mn − ₩20,341.0mn)",
+        note: "Mostly inputs sold to Englewood Lab Korea (₩3.34bn / ₩15.80bn); eliminated in the consolidation adjustment below.",
       },
       {
         id: "englewood_korea",
         label: "Englewood Lab Korea (㈜잉글우드랩코리아, Incheon plant), excluding sales to the parent",
-        current: 35_088.1,
-        prior: 42_474.7,
+        current: 15_583.9,
+        prior: 31_701.1,
         mapping: "proxy",
         regions: ["US"],
         exportLinked: true,
-        derived: "Entity revenue (₩40.59bn / ₩43.18bn) less its sales to the parent (₩5.50bn / ₩0.71bn)",
-        note: "A Korean plant whose output is largely exported to Englewood's US customers; the US-export portion itself is not disclosed, so this is the closest separable stand-in. Englewood Lab's own filing: cross-border product exports $23.27mn vs $28.15mn (−17.4%), about 93% skincare; its largest US customer fell from $18.80mn to $10.25mn.",
+        derived: "Entity revenue, 9M less H1 (₩18.60bn / ₩31.85bn), less its sales to the parent (₩3.01bn / ₩0.15bn)",
+        note: "A Korean plant whose output is largely exported to Englewood's US customers; the US-export portion itself is not disclosed, so this is the closest separable stand-in. In H1 2026, Englewood Lab's own filing gave cross-border product exports of $23.27mn vs $28.15mn (−17.4%), about 93% skincare.",
       },
       {
         id: "englewood_korea_intra",
         label: "Englewood Lab Korea sales to the parent",
-        current: 5_500,
-        prior: 710,
+        current: 3_011.4,
+        prior: 149.0,
+        derived: "9M less H1: the parent's purchases from Englewood Lab Korea, separate related-party note",
         mapping: "none",
         regions: [],
         exportLinked: false,
@@ -2275,8 +2338,9 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       {
         id: "englewood_us",
         label: "Englewood Lab, Inc. (New Jersey plant)",
-        current: 62_372.4,
-        prior: 59_002.0,
+        current: 27_281.4,
+        prior: 30_341.4,
+        derived: "9M less H1, note 1-3 (Englewood Lab, Inc. separate revenue)",
         mapping: "none",
         regions: [],
         exportLinked: false,
@@ -2285,8 +2349,9 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       {
         id: "china",
         label: "COSMECCA CHINA (China plant)",
-        current: 14_114.4,
-        prior: 17_314.0,
+        current: 9_597.3,
+        prior: 8_141.6,
+        derived: "9M less H1, note 1-3",
         mapping: "none",
         regions: [],
         exportLinked: false,
@@ -2295,8 +2360,9 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       {
         id: "other_subs",
         label: "Other subsidiaries",
-        current: 7_272.8,
-        prior: 6_301.7,
+        current: 3_774.0,
+        prior: 2_639.4,
+        derived: "9M less H1, note 1-3: Endolphin Cosmetic, CM Global, SP Beauty Global (Korea) and SP Beauty Global Inc.",
         mapping: "none",
         regions: [],
         exportLinked: false,
@@ -2305,8 +2371,8 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       {
         id: "adjustments",
         label: "Consolidation adjustments (derived)",
-        current: -34_164.7,
-        prior: -30_036.6,
+        current: -12_796.8,
+        prior: -20_440.5,
         mapping: "none",
         regions: [],
         exportLinked: false,
@@ -2319,8 +2385,10 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       rationale: `${ODM_RATIONALE} Cosmecca is skincare-led (2Q'26: skincare 76%, colour 14%, sun/OTC 9%). Englewood Lab Korea is compared with all-cosmetics exports to the US; its exports are about 93% skincare.`,
     },
     sources: [
-      { what: "Parent separate revenue; subsidiaries' revenue; regional notes; intra-group sales", url: dart("20260814003595"), where: "H1 2026 half-year report: separate income statement, note 1-3, note 20-2, separate note 26-1" },
-      { what: "H1 2025 subsidiaries' revenue (amended report)", url: dart("20251114002682"), where: "H1 2025 half-year report [기재정정], note 1-3" },
+      { what: "Parent separate revenue (3-month and 9M, both years); subsidiaries' 9M 2026 revenue; intra-group sales 9M 2026 and 9M 2025; consolidated revenue", url: dart("20261113001568"), where: "3Q26 quarterly report: separate and consolidated income statements, note 1-3, separate note 26-1-2, II.4" },
+      { what: "Parent separate revenue; subsidiaries' H1 2026 revenue; intra-group sales H1 2026 and H1 2025, subtracted from 9M", url: dart("20260814003595"), where: "H1 2026 half-year report: separate income statement, note 1-3, separate note 26-1" },
+      { what: "Subsidiaries' 9M 2025 revenue (₩k); intra-group sales 9M 2025", url: dart("20251114002845"), where: "3Q25 quarterly report, note 1-3; separate note 31-2" },
+      { what: "H1 2025 subsidiaries' revenue (amended report), subtracted from 9M 2025", url: dart("20251114002682"), where: "H1 2025 half-year report [기재정정], note 1-3" },
       { what: "Englewood Lab: customer location (USD), exports, product mix, largest customer", url: dart("20260811000551"), where: "Englewood Lab H1 2026 half-year report, note 30, II.4" },
       { what: "Englewood Lab: H1 2025 exports", url: dart("20250812000507"), where: "Englewood Lab H1 2025 half-year report, II.4" },
       { what: "Quarterly Korea, USA and China series; category and client mix", url: "http://www.cosmecca.com/file/get/2696/2Q26_IR_BOOK_CosmeccaKorea_EN.pdf", where: "2Q26 IR book PDF pp.18-21" },
@@ -2330,10 +2398,12 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     confidence: "verified",
     caveats: [
       "The consolidated US customer row is MIXED: New Jersey output plus Korean-made exports from the Incheon plant and the parent, so Korean exports to the US are a partial driver; the split is not disclosed.",
-      "The parent's ₩51.2bn customer conflicts with II.4's statement that no customer is 10% of consolidated revenue.",
+      "The parent's ₩51.2bn H1 2026 customer conflicts with II.4's statement that no customer is 10% of consolidated revenue.",
+      "Englewood Lab Korea's external sales halved (₩31.70bn → ₩15.58bn) while the parent's sales to it fell from ₩15.80bn to ₩3.34bn; 3Q25 was a high base for the entity (₩31.85bn, against ₩43.18bn for the whole of H1 2025).",
+      "Note 1-3 marks Englewood Lab, Inc. and Englewood Lab Korea as separate-statement figures in the 3Q26 report, and Englewood Lab, Inc. and SP Beauty Global (Korea) in the H1 2026 report; the other-subsidiaries line is under 2% of revenue either way.",
       "Cosmecca's own consolidated 'exports' figure is roughly the parent's direct exports and misses the Incheon plant's US shipments.",
     ],
-    reviewed: REVIEWED,
+    reviewed: REVIEWED_3Q26,
   },
 
   // ── C&C International ──────────────────────────────────────────────────

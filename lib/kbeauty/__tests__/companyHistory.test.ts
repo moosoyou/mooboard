@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { COMPANY_HISTORIES, historyRecord } from "../companyHistory";
 import type { Comparator, CompanyHistoryRecord, HistorySeries, WorldOnlyComparator } from "../companyHistory/types";
 import { COMPANY_DRIVERS } from "../companyDrivers";
+import { COMPANY_DRIVERS_ARCHIVE } from "../companyDriversArchive";
 import { eventDate, eventHeadline } from "../companyHistoryView";
 import { BANNED_WORDS, HISTORY_COMPANIES, LINK_NOTE, addQuarters, mappingNoteFor, quarterEnd, quarterStart, ruleWindow } from "../companyHistoryFold";
 
@@ -590,7 +591,10 @@ describe("declared histories: corrections present as overrides", () => {
 });
 
 describe("tie-out to Release 1's latest lines", () => {
-  const driver = (id: string) => COMPANY_DRIVERS.find((d) => d.companyId === id)!;
+  // Release 1's H1 2026 record: on the board, or archived unchanged once its 3Q26 record replaced it. The registers run
+  // through 2Q26, so they tie to the half-year.
+  const driver = (id: string) =>
+    COMPANY_DRIVERS_ARCHIVE.find((a) => a.record.companyId === id && a.record.current.label === "H1 2026")?.record ?? COMPANY_DRIVERS.find((d) => d.companyId === id)!;
 
   it("LG H&H: every DART region's 1Q+2Q equals Release 1's H1 2026 and H1 2025 lines exactly", () => {
     const d = driver("lg-hnh");

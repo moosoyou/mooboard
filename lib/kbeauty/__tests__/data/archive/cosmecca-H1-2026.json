@@ -1,0 +1,208 @@
+{
+  "companyId": "cosmecca",
+  "name": "Cosmecca Korea",
+  "nameKo": "코스메카코리아",
+  "ticker": "241710.KQ",
+  "exchange": "KOSDAQ",
+  "kind": "odm",
+  "current": {
+    "label": "H1 2026",
+    "from": "2026-01",
+    "to": "2026-06"
+  },
+  "prior": {
+    "label": "H1 2025",
+    "from": "2025-01",
+    "to": "2025-06"
+  },
+  "basis": "Entity. The parent's separate revenue and Englewood Lab Korea's own revenue, each split into external sales and sales inside the group (separate note 26-1); the other subsidiaries from note 1-3 (H1 2025 from the amended report, which changed only R&D cost); consolidation adjustments derived. Lines reconcile to consolidated revenue.",
+  "total": {
+    "current": 411222.8,
+    "prior": 280100
+  },
+  "regionalSplit": "disclosed",
+  "lines": [
+    {
+      "id": "parent",
+      "label": "Korea parent, Cosmecca Korea (㈜코스메카코리아), external sales",
+      "current": 301829.8,
+      "prior": 163994.2,
+      "mapping": "proxy",
+      "regions": [
+        "WORLD"
+      ],
+      "exportLinked": true,
+      "derived": "Separate revenue (₩321.0bn / ₩184.3bn) less sales to group companies (₩19.21bn / ₩20.34bn)",
+      "note": "Domestic sales were 87% of parent revenue; direct exports ₩40.8bn vs ₩33.2bn, Europe the largest. One customer grew from ₩2.3bn to ₩51.2bn (16.0% of parent revenue), about 38% of the rise in domestic sales."
+    },
+    {
+      "id": "parent_intra",
+      "label": "Parent sales to group companies (separate note 26-1)",
+      "current": 19210,
+      "prior": 20340,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Mostly inputs sold to Englewood Lab Korea (₩14.78bn / ₩16.74bn); eliminated in the consolidation adjustment below."
+    },
+    {
+      "id": "englewood_korea",
+      "label": "Englewood Lab Korea (㈜잉글우드랩코리아, Incheon plant), excluding sales to the parent",
+      "current": 35088.1,
+      "prior": 42474.7,
+      "mapping": "proxy",
+      "regions": [
+        "US"
+      ],
+      "exportLinked": true,
+      "derived": "Entity revenue (₩40.59bn / ₩43.18bn) less its sales to the parent (₩5.50bn / ₩0.71bn)",
+      "note": "A Korean plant whose output is largely exported to Englewood's US customers; the US-export portion itself is not disclosed, so this is the closest separable stand-in. Englewood Lab's own filing: cross-border product exports $23.27mn vs $28.15mn (−17.4%), about 93% skincare; its largest US customer fell from $18.80mn to $10.25mn."
+    },
+    {
+      "id": "englewood_korea_intra",
+      "label": "Englewood Lab Korea sales to the parent",
+      "current": 5500,
+      "prior": 710,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Eliminated in the consolidation adjustment below."
+    },
+    {
+      "id": "englewood_us",
+      "label": "Englewood Lab, Inc. (New Jersey plant)",
+      "current": 62372.4,
+      "prior": 59002,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Local US production. OTC and sun products are almost all US-made and US-sold."
+    },
+    {
+      "id": "china",
+      "label": "COSMECCA CHINA (China plant)",
+      "current": 14114.4,
+      "prior": 17314,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Local-market line."
+    },
+    {
+      "id": "other_subs",
+      "label": "Other subsidiaries",
+      "current": 7272.8,
+      "prior": 6301.7,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Small entities; SP Beauty Global (Korea) merges into the parent on 2026-12-01."
+    },
+    {
+      "id": "adjustments",
+      "label": "Consolidation adjustments (derived)",
+      "current": -34164.7,
+      "prior": -30036.6,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "derived": "Consolidated revenue less the lines above",
+      "note": "Includes the elimination of both intra-group lines."
+    }
+  ],
+  "categories": {
+    "groups": [
+      {
+        "id": "all",
+        "label": "All cosmetics",
+        "buckets": [
+          "skincare",
+          "functional",
+          "makeup",
+          "sheet_masks",
+          "other"
+        ],
+        "compared": true
+      }
+    ],
+    "rationale": "The ODM rule, the board's default: the Korea entity is compared with Korea's total cosmetics exports to the World, because most of its sales go to brand owners whose onward export destinations are not disclosed. Its own direct exports, where disclosed, are named in the line note. Cosmecca is skincare-led (2Q'26: skincare 76%, colour 14%, sun/OTC 9%). Englewood Lab Korea is compared with all-cosmetics exports to the US; its exports are about 93% skincare."
+  },
+  "sources": [
+    {
+      "what": "Parent separate revenue; subsidiaries' revenue; regional notes; intra-group sales",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003595",
+      "where": "H1 2026 half-year report: separate income statement, note 1-3, note 20-2, separate note 26-1"
+    },
+    {
+      "what": "H1 2025 subsidiaries' revenue (amended report)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20251114002682",
+      "where": "H1 2025 half-year report [기재정정], note 1-3"
+    },
+    {
+      "what": "Englewood Lab: customer location (USD), exports, product mix, largest customer",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260811000551",
+      "where": "Englewood Lab H1 2026 half-year report, note 30, II.4"
+    },
+    {
+      "what": "Englewood Lab: H1 2025 exports",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250812000507",
+      "where": "Englewood Lab H1 2025 half-year report, II.4"
+    },
+    {
+      "what": "Quarterly Korea, USA and China series; category and client mix",
+      "url": "http://www.cosmecca.com/file/get/2696/2Q26_IR_BOOK_CosmeccaKorea_EN.pdf",
+      "where": "2Q26 IR book PDF pp.18-21"
+    }
+  ],
+  "firstDisclosure": {
+    "date": "2026-08-10",
+    "kind": "preliminary",
+    "what": "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))",
+    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260810900426"
+  },
+  "customers": {
+    "basis": "parent",
+    "measure": "largest",
+    "current": {
+      "state": "value",
+      "period": "H1 2026",
+      "pct": 15.95,
+      "krwMn": 51210.3,
+      "how": "derived",
+      "derived": "₩51,210,332,708 ÷ parent revenue ₩321,039,808,966 = 15.95%"
+    },
+    "prior": {
+      "state": "below_threshold",
+      "period": "H1 2025"
+    },
+    "notes": [
+      "The row is labelled '당사 매출액 10% 이상 차지하는 고객1' (a customer at 10% or more of the Company's revenue). It also sits in the consolidated note, where ₩51.2bn would be 12.45% of consolidated revenue (derived; the filing states no consolidated percentage).",
+      "Under the same label the H1 2026 note prints this customer's H1 2025 purchases, ₩2,335,846,898 — 1.27% of H1 2025 parent revenue (derived), below the 10% its label states. The prior shown is the H1 2025 report's own statement: no customer at 10% or more.",
+      "II.4 (5) says no customer reached 10% of consolidated revenue in either half, which the notes contradict; it repeats the H1 2025 wording."
+    ],
+    "sources": [
+      {
+        "what": "Customer 1 ₩51,210,332,708 (H1 2026) and ₩2,335,846,898 (H1 2025)",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003595",
+        "where": "H1 2026 half-year report: consolidated note 20-1; separate note 20-2; separate income statement"
+      },
+      {
+        "what": "II.4 statement of no customer at 10% or more (contradicted by the notes)",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003595",
+        "where": "H1 2026 half-year report, II.4 (5)"
+      },
+      {
+        "what": "No customer at 10% or more in H1 2025 (amended report; the amendment changed R&D cost only)",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20251114002682",
+        "where": "H1 2025 half-year report [기재정정], consolidated note 22; separate note 23"
+      }
+    ]
+  },
+  "confidence": "verified",
+  "caveats": [
+    "The consolidated US customer row is MIXED: New Jersey output plus Korean-made exports from the Incheon plant and the parent, so Korean exports to the US are a partial driver; the split is not disclosed.",
+    "The parent's ₩51.2bn customer conflicts with II.4's statement that no customer is 10% of consolidated revenue.",
+    "Cosmecca's own consolidated 'exports' figure is roughly the parent's direct exports and misses the Incheon plant's US shipments."
+  ],
+  "reviewed": "2026-10-01"
+}

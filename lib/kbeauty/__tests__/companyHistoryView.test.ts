@@ -293,7 +293,7 @@ describe("what the chart marks", () => {
           }
     }
     const lg = (id: string) => LG.events.find((e) => e.id === id)!;
-    expect(LG.events.length).toBe(30);
+    expect(LG.events.length).toBe(31);
     expect(LG.events.filter((e) => e.marker).length).toBe(12);
     expect([lg("lghh-mille").marker, lg("lghh-malaysia-whoo").marker]).toEqual(["M", "N"]);
     // A declared letter is kept by the first event to hold it: T = Tata Harper, C = COSRX.

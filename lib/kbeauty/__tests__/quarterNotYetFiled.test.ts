@@ -34,6 +34,9 @@ import LIVE from "./data/customs-jul-aug-2026.json";
 const REGISTERS = new Map(COMPANY_HISTORIES.map((r) => [r.companyId, r.events] as const));
 /** The records on the board on 6 Oct 2026 (before the 3Q26 re-transcription): the pinned reads are that day's. */
 const BOARD = boardBefore3Q26(COMPANY_DRIVERS);
+/** The records on 3Q26 since the 3Q26 re-transcription (21 Nov 2026), in board order, and the records they replaced, in archive order. */
+const ON_3Q26 = ["dalba-global", "clio", "manyo", "silicon2", "amorepacific", "lg-hnh", "cosmax", "cosmecca"];
+const ARCHIVED = ["clio 2Q26", "manyo H1 2026", "silicon2 H1 2026", "dalba-global H1 2026", "cosmecca H1 2026", "amorepacific H1 2026", "lg-hnh H1 2026", "cosmax H1 2026"];
 const SPANS = [...new Map(BOARD.flatMap((d) => [d.current, d.prior]).map((s) => [spanKey(s), s])).values()];
 const FX = new Map<string, FxAverage>(SPANS.map((s) => [spanKey(s), fxAt(1400, s)]));
 
@@ -146,7 +149,8 @@ describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => 
     expect(d.weights).toBe("prior");
     for (const l of d.lines) for (const gr of l.market.groups) expect(gr.weight).not.toBeNull();
     const skin = d.lines[0].market.groups.find((x) => x.id === "skincare_sun")!;
-    const decl = driverById("dalba-global")!.categories.groups;
+    // The record on the board that day (its H1 2026 record, archived since its 3Q26 record shipped).
+    const decl = BOARD.find((x) => x.companyId === "dalba-global")!.categories.groups;
     const base = decl.filter((x) => x.compared && x.buckets.length).reduce((s, x) => s + x.weight!.prior, 0);
     expect(skin.weight).toBeCloseTo(decl.find((x) => x.id === "skincare_sun")!.weight!.prior / base, 12);
   });
@@ -183,7 +187,7 @@ describe("the Jul–Aug 2026 read, before and after the change (pinned)", () => 
 
   it("keys the one-line wording on the NUMBER of lines: a single line that is not the World names its comparator and claims no mix", () => {
     // No company compares one non-World line today; a filed comparison or quarter could leave one with a single regional line.
-    const drivers = COMPANY_DRIVERS.map((d) =>
+    const drivers = BOARD.map((d) =>
       d.companyId !== "cosmax" ? d : { ...d, lines: d.lines.map((l) => (l.id === "parent" ? { ...l, regions: ["CN" as const], mapping: "direct" as const } : l)) },
     );
     const e = by(payloadOn(liveCells(), drivers), "cosmax");
@@ -203,7 +207,7 @@ describe("the one-time method line once the cards and the board month move on", 
   const Q3_26 = { label: "3Q26", from: "2026-07", to: "2026-09" };
   const Q3_25 = { label: "3Q25", from: "2025-07", to: "2025-09" };
   /** APR's card on 3Q26 (its 3Q26 filing transcribed); every other name still on its 2Q26 or H1 2026 record. */
-  const APR_ON_3Q = COMPANY_DRIVERS.map((d) => (d.companyId === "apr" ? { ...d, current: Q3_26, prior: Q3_25 } : d));
+  const APR_ON_3Q = BOARD.map((d) => (d.companyId === "apr" ? { ...d, current: Q3_26, prior: Q3_25 } : d));
   const GROWTH = { region: { US: 1.3, EU27: 1.2, JP: 1.1, CN: 0.9, ASEAN: 1.15, UK: 1.6, ME: 1.2, RUCA: 1.1, HK: 1.05, TW: 1.1, ROW: 1.25 } };
   const through = (to: string, drivers = APR_ON_3Q) => payloadOn(syntheticCells("2025-01", to, GROWTH), drivers);
 
@@ -221,7 +225,7 @@ describe("the one-time method line once the cards and the board month move on", 
     expect(by(p, "dalba-global").quarterBefore!.quarter).toBe("2026-Q4");
     expect(quarterMethodLine(p)).toBe(`${METHOD_LEAD}.`);
     // The same with every card still on its first record: the board month has left the quarter the change shipped in.
-    expect(quarterMethodLine(through("2026-10", COMPANY_DRIVERS))).toBe(`${METHOD_LEAD}.`);
+    expect(quarterMethodLine(through("2026-10", BOARD))).toBe(`${METHOD_LEAD}.`);
   });
 
   it("board month Aug 2026, APR on 3Q26: only the names read on 3Q26, under its heading — APR's cell has moved on, and is never 'now shown'", () => {
@@ -306,10 +310,10 @@ describe("which lines and weights", () => {
   });
 
   it("follows the record: a record ending in June reads 3Q26, one on 3Q26 reads 4Q26", () => {
-    // On 6 Oct 2026 every record ended in June. Since the 3Q26 re-transcription (21 Nov) CLIO, Manyo and Silicon2 end in September.
+    // On 6 Oct 2026 every record ended in June. Since the 3Q26 re-transcription (21 Nov) the 3Q26 records end in September.
     expect(new Set(BOARD.map((d) => quarterAfter(d.current.to)))).toEqual(new Set(["2026-Q3"]));
     const next = (q: string) => COMPANY_DRIVERS.filter((d) => quarterAfter(d.current.to) === q).map((d) => d.companyId);
-    expect(next("2026-Q4")).toEqual(["clio", "manyo", "silicon2"]);
+    expect(next("2026-Q4")).toEqual(ON_3Q26);
     expect(next("2026-Q3").length + next("2026-Q4").length).toBe(COMPANY_DRIVERS.length);
   });
 });
@@ -348,10 +352,10 @@ describe("the capture: each record's first disclosure, and the archive", () => {
       const xs = COMPANY_DRIVERS_ARCHIVE.filter((a) => a.record.companyId === id);
       expect(xs.map((a) => a.until), id).toEqual([...xs.map((a) => a.until)].sort());
     }
-    // The first re-transcription (3Q26, 21 Nov 2026) archived CLIO's 2Q26 and Manyo's and Silicon2's H1 2026 records:
+    // The 3Q26 re-transcription (21 Nov 2026) archived the record each 3Q26 record replaced (CLIO's 2Q26, the rest H1 2026):
     // a day before it reads them; a company not re-transcribed reads its live record on any day.
-    expect(COMPANY_DRIVERS_ARCHIVE.map((a) => `${a.record.companyId} ${a.record.current.label}`)).toEqual(["clio 2Q26", "manyo H1 2026", "silicon2 H1 2026"]);
-    for (const id of ["clio", "manyo", "silicon2"]) {
+    expect(COMPANY_DRIVERS_ARCHIVE.map((a) => `${a.record.companyId} ${a.record.current.label}`)).toEqual(ARCHIVED);
+    for (const id of ON_3Q26) {
       expect(recordOnBoard(id, "2026-10-06")!.current.to, id).toBe("2026-06");
       expect(recordOnBoard(id, "2026-11-22"), id).toBe(driverById(id));
     }

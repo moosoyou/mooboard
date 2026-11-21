@@ -1,0 +1,288 @@
+{
+  "companyId": "dalba-global",
+  "name": "d'Alba Global",
+  "nameKo": "달바글로벌",
+  "ticker": "483650.KS",
+  "exchange": "KOSPI",
+  "kind": "brand",
+  "current": {
+    "label": "H1 2026",
+    "from": "2026-01",
+    "to": "2026-06"
+  },
+  "prior": {
+    "label": "H1 2025",
+    "from": "2025-01",
+    "to": "2025-06"
+  },
+  "basis": "DART reviewed consolidated geography by customer location (H1 2026 note 26, with H1 2025 in the same table; the same H1 2025 figures in the H1 2025 report, note 25(3)). DART's 'other countries' is split, the same way in both years, into the company factsheet's unrounded regions (quarterly ₩mn, 1Q + 2Q), whose overseas total ties to DART foreign revenue within ₩3mn.",
+  "total": {
+    "current": 358102.9,
+    "prior": 242132.6
+  },
+  "regionalSplit": "disclosed",
+  "lines": [
+    {
+      "id": "korea",
+      "label": "Korea (본사 소재지 국가)",
+      "current": 98902.4,
+      "prior": 97321.3,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Domestic."
+    },
+    {
+      "id": "japan",
+      "label": "Japan (일본)",
+      "current": 72809.6,
+      "prior": 47880.8,
+      "mapping": "direct",
+      "regions": [
+        "JP"
+      ],
+      "exportLinked": true,
+      "note": "Mostly booked by the Korean parent (Dalba Japan's own H1 2026 revenue was ₩1.06bn), so transfer pricing is a small factor. Sold both online (Qoo10, Rakuten and Amazon: up an average 4% in 2Q) and offline (+88% in 2Q, which the company attributes to expansion at Matsumoto Kiyoshi and AEON Mall), per the company's 2Q26 call notes; how customs attributes small-parcel exports by country is not verified (see caveats)."
+    },
+    {
+      "id": "us",
+      "label": "United States (미국)",
+      "current": 50298,
+      "prior": 18692.8,
+      "mapping": "direct",
+      "regions": [
+        "US"
+      ],
+      "exportLinked": true,
+      "note": "US only (Canada is the separate line below). Mostly parent-booked: DALBA USA's own H1 2026 revenue was ₩2.31bn."
+    },
+    {
+      "id": "russia",
+      "label": "Russia (러시아)",
+      "current": 22978.5,
+      "prior": 29304.5,
+      "mapping": "partial",
+      "regions": [
+        "RUCA"
+      ],
+      "exportLinked": true,
+      "note": "The export region also holds the five Central Asian states, while d'Alba books other CIS sales in Others. DALBA RUS (₩15.5bn own revenue) resells, so customs records shipments to it at transfer price. The company's call notes say about ₩3.0bn of a ₩7.0bn Gold Apple shipment slipped from late June into July."
+    },
+    {
+      "id": "asean",
+      "label": "ASEAN (in 기타 국가; company factsheet)",
+      "current": 40382,
+      "prior": 23892,
+      "mapping": "direct",
+      "regions": [
+        "ASEAN"
+      ],
+      "exportLinked": true,
+      "derived": "Factsheet 1Q + 2Q, management accounting",
+      "note": "Singapore, Vietnam, Indonesia, Malaysia, the Philippines and others (factsheet note 3)."
+    },
+    {
+      "id": "europe",
+      "label": "Europe (in 기타 국가; company factsheet)",
+      "current": 34327,
+      "prior": 10400,
+      "mapping": "composite",
+      "regions": [
+        "EU27",
+        "UK"
+      ],
+      "exportLinked": true,
+      "derived": "Factsheet 1Q + 2Q, management accounting",
+      "outside": "non-EU Europe other than the UK, in Rest of world",
+      "note": "Italy, the UK, Spain, Germany and others (factsheet note 2)."
+    },
+    {
+      "id": "pan_china",
+      "label": "Pan-China (in 기타 국가; company factsheet)",
+      "current": 19547,
+      "prior": 10105,
+      "mapping": "composite",
+      "regions": [
+        "CN",
+        "HK",
+        "TW"
+      ],
+      "exportLinked": true,
+      "derived": "Factsheet 1Q + 2Q, management accounting",
+      "note": "Country list not given. DALBA (Shanghai), set up 2026-06-04, is not yet in the accounts; expect transfer-price effects from 2H26."
+    },
+    {
+      "id": "canada",
+      "label": "Canada (derived)",
+      "current": 8788,
+      "prior": 2304.2,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": true,
+      "derived": "Factsheet North America (USA + Canada) less DART United States",
+      "note": "No comparison: Canada sits in Rest of world, a residual (Latin America, India, Africa, Oceania other than Australia, Türkiye) that does not represent it."
+    },
+    {
+      "id": "others",
+      "label": "Others (in 기타 국가; company factsheet)",
+      "current": 10175,
+      "prior": 2233,
+      "mapping": "composite",
+      "regions": [
+        "AU",
+        "ME",
+        "RUCA",
+        "ROW"
+      ],
+      "exportLinked": true,
+      "derived": "Factsheet 1Q + 2Q, management accounting",
+      "note": "Australia, India, CIS, the Middle East and Latin America, per the company's call notes."
+    },
+    {
+      "id": "reconciliation",
+      "label": "Factsheet-to-DART difference (derived)",
+      "current": -104.6,
+      "prior": -1,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "derived": "DART other countries less the factsheet lines",
+      "note": "Rounding and basis: mostly factsheet Japan (₩72,703mn) against DART Japan (₩72,810mn)."
+    }
+  ],
+  "categories": {
+    "groups": [
+      {
+        "id": "skincare_sun",
+        "label": "Mist serums, creams and sun care",
+        "buckets": [
+          "skincare",
+          "functional"
+        ],
+        "compared": true,
+        "weight": {
+          "prior": 108285,
+          "current": 192496
+        },
+        "note": "Mist serum and cream go to Skincare, or Functional & sun care with an MFDS functional claim (not checked per SKU); all SPF is functional in Korea."
+      },
+      {
+        "id": "masks",
+        "label": "Masks",
+        "buckets": [
+          "sheet_masks"
+        ],
+        "compared": true,
+        "weight": {
+          "prior": 10857,
+          "current": 13070
+        },
+        "note": "Sheet masks only if nonwoven; hydrogel or wash-off masks fall under 3304.99 in the customs rulings. The type is not disclosed."
+      },
+      {
+        "id": "other",
+        "label": "Other cosmetics (undefined by the company)",
+        "buckets": [
+          "other"
+        ],
+        "compared": true,
+        "weight": {
+          "prior": 24757,
+          "current": 51770
+        },
+        "note": "The company does not define the line; Other cosmetics (hair, body, cleansers) is a best fit."
+      },
+      {
+        "id": "devices",
+        "label": "Devices",
+        "buckets": [],
+        "compared": false,
+        "weight": {
+          "prior": 678,
+          "current": 1454
+        },
+        "note": "Immaterial (under 1% of overseas revenue)."
+      }
+    ],
+    "weightsBasis": "Company factsheet: overseas revenue by product, 1H25 and 1H26 (1Q + 2Q, ₩mn).",
+    "rationale": "Weighted by d'Alba's own overseas product mix. No product split by region is disclosed, so every region uses the same category weights."
+  },
+  "sources": [
+    {
+      "what": "Geography by customer location, H1 2026 and H1 2025 (₩k)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814001262",
+      "where": "H1 2026 half-year report, consolidated note 26"
+    },
+    {
+      "what": "H1 2025 geography as first reported, with the customer-location basis",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814002391",
+      "where": "H1 2025 half-year report, consolidated note 25(3)"
+    },
+    {
+      "what": "Export revenue by product line; subsidiaries' own revenue",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814001262",
+      "where": "II-2, II-4; consolidated note 1"
+    },
+    {
+      "what": "Company factsheet (linked from its IR item 'Factsheet 2026.2Q'): quarterly regions in ₩mn with definitions; overseas revenue by product",
+      "url": "https://docs.google.com/spreadsheets/d/1qQAReJfvupyRJFql22JOaE1SEUypeFG2g_OFIz7I5NY",
+      "where": "Tab 'Quarterly Sales Breakdown by Region (Consolidated Basis)' (gid=235075117), 1Q and 2Q columns"
+    },
+    {
+      "what": "Company 2Q26 call notes: 'Other' regions; the Gold Apple shipment timing",
+      "url": "https://docs.google.com/spreadsheets/d/1qQAReJfvupyRJFql22JOaE1SEUypeFG2g_OFIz7I5NY",
+      "where": "Call-notes tab (gid=784797876)"
+    },
+    {
+      "what": "IR Book (ENG) regions, rounded ₩bn",
+      "url": "https://www.dalbaglobal.com/_upload_files/20260818150934_0x.pdf",
+      "where": "2Q26 IR Book p.17"
+    }
+  ],
+  "firstDisclosure": {
+    "date": "2026-08-13",
+    "kind": "preliminary",
+    "what": "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))",
+    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813800135"
+  },
+  "customers": {
+    "basis": "consolidated",
+    "measure": "largest",
+    "current": {
+      "state": "value",
+      "period": "H1 2026",
+      "pct": 10.12,
+      "krwMn": 36247.9,
+      "how": "derived",
+      "derived": "₩36,247,855k ÷ consolidated revenue ₩358,102,940,883 = 10.12%"
+    },
+    "prior": {
+      "state": "below_threshold",
+      "period": "H1 2025"
+    },
+    "notes": [
+      "The H1 2026 note lists customer A without writing out the 10% threshold, so its place at 10% or more rests on the derived 10.12%. The same note shows it at ₩0 in H1 2025.",
+      "Parent basis: 10.50% of H1 2026 parent revenue (derived)."
+    ],
+    "sources": [
+      {
+        "what": "Customer A ₩36,247,855k (H1 2026), ₩0 (H1 2025); consolidated revenue",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814001262",
+        "where": "H1 2026 half-year report: consolidated note 26 (주요 고객); separate note 25; consolidated income statement"
+      },
+      {
+        "what": "No external customer at 10% or more in H1 2025 or H1 2024",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814002391",
+        "where": "H1 2025 half-year report, consolidated note 25(2); separate note 24(2)"
+      }
+    ]
+  },
+  "confidence": "verified",
+  "caveats": [
+    "Korea, Japan, US, Russia and the other-countries total are reviewed DART figures; ASEAN, Europe, Pan-China and Others are the company's unaudited management figures inside that total.",
+    "Cross-border online exports (47.8% of H1 2026 revenue) may ship as small parcels under simplified export declarations, which could affect how customs attributes them by country; not verified.",
+    "Transfer-price distortion matters mainly for Russia; Japan and US revenue is mostly booked by the parent.",
+    "A customer at 10.1% of H1 2026 revenue (nil in H1 2025) is unnamed."
+  ],
+  "reviewed": "2026-10-01"
+}

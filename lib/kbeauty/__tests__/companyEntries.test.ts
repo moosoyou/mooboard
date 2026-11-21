@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { companiesEntries, marketLetters, nowcastMarks, quarterBeforeLetters, readingLetters } from "../companyEntries";
+import { companiesEntries, filedMarks, marketLetters, nowcastMarks, quarterBeforeLetters, readingLetters } from "../companyEntries";
 import { nowcastCell, nowcastCellOf } from "../companiesView";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { COMPANY_HISTORIES } from "../companyHistory";
@@ -8,7 +8,8 @@ import { buildCompaniesPayload, isCompared, marketContext, quarterMonths, record
 import { QUARTER_METHOD_FROM } from "../companyRules";
 import { addQuarters, foldCompanyHistory, historyFxKeys, isQuarterKey, type CompanyHistoryFold } from "../companyHistoryFold";
 import { chartDomain, chartModel, runningText } from "../companyHistoryView";
-import { quarterMethodLine } from "../overviewText";
+import { companiesRead } from "../overview";
+import { filingLine, quarterMethodLine } from "../overviewText";
 import { residualEntries } from "../trade";
 import { MARK_SPLIT, RESIDUAL_ENTRIES, entryReadSpan, type EntryMark } from "../tradeNotes";
 import { makePeriod, periodRange } from "../tradePeriods";
@@ -25,6 +26,8 @@ import { boardBefore3Q26, fxAt, syntheticCells } from "./companyFixtures";
  */
 
 const C = RESIDUAL_ENTRIES[0];
+/** The records on the board whose filed comparison holds c (21 Nov 2026). */
+const LETTERED_FILED = ["cosmax", "cosmecca", "dalba-global"];
 const REGISTERS = new Map(COMPANY_HISTORIES.map((r) => [r.companyId, r.events] as const));
 const GROWTH = { region: { US: 1.3, EU27: 1.2, JP: 1.1, CN: 0.9, ASEAN: 1.15, UK: 1.6, ME: 1.2, RUCA: 1.1, HK: 1.05, TW: 1.1, ROW: 1.25 } };
 
@@ -233,30 +236,111 @@ describe("the 10-year view's quarter so far is lettered by the same rule", () =>
   });
 });
 
-describe("no filed comparison holds the entry yet", () => {
-  // A record on 3Q26 (or a later period whose base holds Aug 2026) brings the entry into the filed comparison —
-  // its market growth, outgrowth, lines and the Overview's filed lines — wherever a compared line reads World or
-  // Rest of world in a category holding the entry's lines (companyEntries.readingLetters). That comparison must be
-  // lettered before such a record ships. Since 21 Nov 2026 CLIO, Manyo and Silicon2 are on 3Q26 and hold Aug 2026
-  // with no such line; d'Alba (Others: Rest of world) and Cosmecca (parent: World) would, so their 3Q26 records
-  // are held off the board until the filed comparison is lettered.
-  it("on every record's filed and base period", () => {
-    const MARKS: EntryMark[] = RESIDUAL_ENTRIES.map((e) => ({ ...e, lines: [...e.lines], text: "", source: e.source }));
-    const holding: string[] = [];
-    for (const d of COMPANY_DRIVERS) {
-      for (const span of [d.current, d.prior]) {
-        const months = periodRange(span.from, span.to);
-        for (const l of d.lines.filter(isCompared)) {
-          const letters = readingLetters(MARKS, l.regions, d.categories, months);
-          expect(letters, `${d.companyId} ${span.label} ${l.id} holds ${letters.join(", ")}: letter the filed comparison`).toEqual([]);
-        }
-        if (RESIDUAL_ENTRIES.some((e) => months.includes(e.period))) holding.push(`${d.companyId} ${span.label}`);
+describe("the filed comparison is lettered by the same rule", () => {
+  // Since 21 Nov 2026 the 3Q26 records' filed comparison (3Q26 against 3Q25) holds Aug 2026: wherever a compared
+  // line reads World or Rest of world in a category holding the entry's lines (companyEntries.readingLetters), its
+  // market, outgrowth and contribution carry the letter, and so do the market at its mix, the outgrowth, the sentence
+  // and the Overview's figures read from it (companyFold `marks`, companyEntries.filedMarks). The figures are those
+  // without the letter.
+  const MARKS: EntryMark[] = RESIDUAL_ENTRIES.map((e) => ({ ...e, lines: [...e.lines], text: "", source: e.source }));
+  const filedPayload = (extra: number, kg: number, drivers = COMPANY_DRIVERS): CompaniesPayload => {
+    const cells = syntheticCells("2025-01", "2026-09", GROWTH).map((c) =>
+      c.partner === WORLD && c.period === C.period && c.hs10 === "3304991000" ? { ...c, value: c.value + extra, qty: c.qty + kg, first: c.first + extra } : c,
+    );
+    const fx = new Map<string, FxAverage>();
+    for (const d of drivers) for (const sp of [d.current, d.prior]) fx.set(spanKey(sp), fxAt(1400, sp));
+    return buildCompaniesPayload({
+      now: new Date("2026-11-21T12:00:00Z"),
+      drivers,
+      exports: { ctx: marketContext(cells), source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false },
+      fx,
+      prices: { result: null, failed: [] },
+      registers: REGISTERS,
+    });
+  };
+  const NOW = filedPayload(20_000_000, 50_000);
+  const NOW_RESTATED = filedPayload(1_000_000, 100_000);
+  const holdsC = (regions: readonly string[], buckets: readonly string[]) => regions.some((k) => k === "WORLD" || k === "ROW") && buckets.some((b) => b === "skincare" || b === "functional");
+
+  it("each compared line by its regions, its compared categories and the current and base periods' months; the mix by its lines", () => {
+    expect(NOW.entries.map((e) => e.letter)).toEqual(["c"]);
+    const lettered: string[] = [];
+    for (const e of NOW.companies) {
+      const d = e.record;
+      const months = [...periodRange(d.current.from, d.current.to), ...periodRange(d.prior.from, d.prior.to)];
+      const reaches = RESIDUAL_ENTRIES.some((x) => months.includes(x.period));
+      const buckets = d.categories.groups.filter((g) => g.compared && g.buckets.length).flatMap((g) => g.buckets);
+      const m = filedMarks(e);
+      for (const l of e.fold.lines.filter((x) => x.compared)) {
+        const want = reaches && holdsC(l.regions.map((r) => r.key), buckets) ? ["c"] : [];
+        expect(m?.lines[l.id] ?? [], `${e.companyId} ${l.id}`).toEqual(want);
+        // The rule the quarter not yet filed reads, on the filed comparison's own months.
+        expect(m?.lines[l.id] ?? [], `${e.companyId} ${l.id}`).toEqual(readingLetters(MARKS, l.regions.map((r) => r.key), d.categories, months).filter(() => reaches));
       }
+      const any = Object.values(m?.lines ?? {}).some((x) => x.length);
+      expect(m?.value ?? [], e.companyId).toEqual(any ? ["c"] : []);
+      if (any) lettered.push(e.companyId);
+      // The sentence carries it after the market figure and the difference; without it, the words are the same.
+      const ra = e.fold.readsAs;
+      if (ra && any) expect(ra.text, e.companyId).toMatch(/[+−]?\d+\.\d%\[c\] — a difference of [+−]\d+\.\dpp\[c\]\.$/);
+      if (ra && !any) expect(ra.text, e.companyId).not.toMatch(MARK_SPLIT);
     }
-    // The records whose filed period reaches the entry's month, on lines that do not hold it.
-    expect(holding.sort()).toEqual(["clio 3Q26", "manyo 3Q26", "silicon2 3Q26"]);
+    // The 3Q26 records whose compared lines read World or Rest of world: d'Alba's Others (Rest of world) and
+    // Cosmecca's parent (World). CLIO's, Manyo's and Silicon2's 3Q26 lines read named destinations only; the records
+    // on H1 2026 or 2Q26 do not reach Aug 2026.
+    expect(lettered.sort()).toEqual(LETTERED_FILED);
+    // The records whose filed period reaches the entry's month.
+    expect(NOW.companies.filter((e) => e.record.current.to >= C.period).map((e) => e.companyId).sort()).toEqual(
+      COMPANY_DRIVERS.filter((d) => d.current.label === "3Q26").map((d) => d.companyId).sort(),
+    );
   });
 
+  it("changes no figure, and goes with the entry: restated, nothing is lettered and nothing listed", () => {
+    for (const e of NOW.companies) {
+      const twin = NOW_RESTATED.companies.find((x) => x.companyId === e.companyId)!;
+      expect(filedMarks(twin), e.companyId).toBeNull();
+      if (e.fold.readsAs) expect(e.fold.readsAs.text.replace(new RegExp(MARK_SPLIT.source, "g"), ""), e.companyId).toBe(e.fold.readsAs.text.replace(/\[c\]/g, ""));
+    }
+    expect(NOW_RESTATED.entries).toEqual([]);
+    expect(companiesEntries(NOW_RESTATED.companies, NOW_RESTATED.entries)).toEqual([]);
+    // Listed once on the tab from the filed comparisons alone: a 3Q26 record's quarter not yet filed (4Q26) has no month in.
+    const q3 = NOW.companies.filter((e) => e.record.current.label === "3Q26");
+    expect(q3.filter((e) => nowcastCellOf(e) != null)).toEqual([]);
+    expect(companiesEntries(q3, NOW.entries).map((e) => e.letter)).toEqual(["c"]);
+    expect(companiesEntries(q3.filter((e) => !LETTERED_FILED.includes(e.companyId)), NOW.entries)).toEqual([]);
+    // A payload cached before the field existed letters nothing.
+    const old = { ...NOW.companies[0], fold: { ...NOW.companies[0].fold, marks: undefined } };
+    expect(filedMarks(old)).toBeNull();
+  });
+
+  it("letters the context comparison by its own categories", () => {
+    for (const e of NOW.companies) {
+      const sec = e.record.secondary;
+      const m = filedMarks(e);
+      if (!sec) {
+        expect(m?.secondary ?? [], e.companyId).toEqual([]);
+        continue;
+      }
+      const months = [...periodRange(e.record.current.from, e.record.current.to), ...periodRange(e.record.prior.from, e.record.prior.to)];
+      const buckets = sec.categories.groups.flatMap((g) => g.buckets);
+      const want = RESIDUAL_ENTRIES.some((x) => months.includes(x.period)) && e.fold.lines.some((l) => l.compared && holdsC(l.regions.map((r) => r.key), buckets)) ? ["c"] : [];
+      expect(m?.secondary ?? [], e.companyId).toEqual(want);
+    }
+  });
+
+  it("carries the letter into the Overview: the tile's outgrowth per name and the results-day line", () => {
+    const r = companiesRead(NOW);
+    for (const c of [...r.faster, ...r.slower, ...r.level]) expect(c.marks ?? [], c.companyId).toEqual(LETTERED_FILED.includes(c.companyId) ? ["c"] : []);
+    for (const id of LETTERED_FILED) {
+      const e = NOW.companies.find((x) => x.companyId === id)!;
+      const line = filingLine(e);
+      expect(line, id).toMatch(/[+−]\d+\.\d%\[c\]; outgrowth [+−]\d+\.\dpp\[c\]\.$/);
+      expect(strip(line), id).toBe(filingLine({ ...e, fold: { ...e.fold, marks: null } }));
+    }
+  });
+});
+
+describe("no 10-year point holds the entry yet", () => {
   // The 10-year view letters only its quarter so far. A 3Q26 point transcribed into companyHistory/*.ts on a line
   // reading World or Rest of world brings the entry into a filed comparison — the quarter, the trailing four
   // quarters to it and the four after, the chart, stat boxes, table and "Reads as" — which must be lettered first.

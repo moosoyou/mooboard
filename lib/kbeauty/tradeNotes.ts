@@ -190,6 +190,18 @@ export function entriesOn<T extends { partner: string; lines: readonly string[];
 }
 
 /**
+ * The letters of the entries a market read holds: in one of `months` (those
+ * months exactly), on one of `regions`, under one of `buckets`. Sorted, each
+ * once. The Companies tab's rule (companyEntries.ts) on a read's own months.
+ */
+export function readLetters(entries: readonly EntryMark[] | null | undefined, regions: readonly SeriesKey[], buckets: readonly BucketKey[], months: readonly Period[]): string[] {
+  const read = new Set(months);
+  return [
+    ...new Set((entries ?? []).filter((e) => read.has(e.period) && regions.some((k) => buckets.some((b) => entryLands(e, "all", b, k)))).map((e) => e.letter)),
+  ].sort();
+}
+
+/**
  * The letters of the entries a figure holds: those in the `len` months to
  * `end` — and, for a change on `lag` months earlier, those in its earlier
  * window too, which moves the change as much. Sorted, each once.

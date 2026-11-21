@@ -43,7 +43,7 @@ import { formatPct, formatPp, formatUsd } from "./tradeFormat";
 import { markText } from "./tradeNotes";
 import { addMonths, dayMonthLabel, monthLabel, releaseDateOf, shortMonth, type Period } from "./tradePeriods";
 import { WORLD, regionsOn, theName, type SeriesKey } from "./tradeRegions";
-import { nowcastMarks, quarterBeforeLetters } from "./companyEntries";
+import { filedMarks, nowcastMarks, quarterBeforeLetters } from "./companyEntries";
 
 /**
  * The Overview's sentences — every "Reads as" line, its limit, the
@@ -549,9 +549,11 @@ export function filingLine(e: CompanyEntry): string {
   if (f.total.krw.growth != null) parts.push(`total revenue KRW ${formatPct(f.total.krw.growth)}`);
   const c = mixCell(e);
   if (c.state === "ok") {
+    // A figure that holds a lettered entry carries its letter, as on the Companies tab (companyEntries.filedMarks).
+    const mk = markText(filedMarks(e)?.value);
     // One compared line has no mix: its comparator names the figure ("World cosmetics exports +26.8%").
-    parts.push(c.oneLine ? `${c.weights} ${formatPct(c.marketGrowth)}` : `market growth at its mix ${formatPct(c.marketGrowth)}`);
-    parts.push(`outgrowth ${formatPp(c.outgrowthPp)}`);
+    parts.push(c.oneLine ? `${c.weights} ${formatPct(c.marketGrowth)}${mk}` : `market growth at its mix ${formatPct(c.marketGrowth)}${mk}`);
+    parts.push(`outgrowth ${formatPp(c.outgrowthPp)}${mk}`);
   }
   return stop(`${f.name} filed ${f.current.label}${parts.length ? `: ${parts.join("; ")}` : ""}`);
 }
@@ -626,7 +628,7 @@ export function companiesChangeLines(c: CompaniesPayload | null, prev: OverviewS
   for (const e of filings) out.push({ source: "companies", text: filingLine(e) });
   const cmp = [...r.faster, ...r.slower, ...r.level];
   const added = cmp.filter((x) => !was.compared.includes(x.companyId));
-  if (added.length) out.push({ source: "companies", text: `Now compared with their markets: ${andList(added.map((x) => `${x.name} ${x.filed} (${formatPp(x.pp)})`))}.` });
+  if (added.length) out.push({ source: "companies", text: `Now compared with their markets: ${andList(added.map((x) => `${x.name} ${x.filed} (${formatPp(x.pp)}${markText(x.marks)})`))}.` });
   return out;
 }
 
