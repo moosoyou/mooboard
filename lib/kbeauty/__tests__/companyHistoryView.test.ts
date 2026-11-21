@@ -158,12 +158,14 @@ describe("the x-axis", () => {
     // interior gaps do, and the header and every line's summary share "since 4Q17".
     const lg = view(LG, "dart_consolidated");
     expect(chartDomain(lg, "quarter")[0]).toBe("2017-Q4");
-    expect(lg.header).toBe("filings through 2Q26 · exports through Aug 2026 · since 4Q17");
+    expect(lg.header).toBe("filings through 3Q26 · exports through Aug 2026 · since 4Q17");
     for (const l of drawnLines(lg)) if (l.counts.quarter.firstCompared) expect(l.text.summary, l.id).toMatch(/ since 4Q17[ .]/);
     expect(chartDomain(view(KM, "parent_separate"), "quarter")[0]).toBe("2018-Q3");
     // The trailing measure ends at the last filed quarter too.
     const t = chartDomain(view(AP, "parent_separate"), "trailing");
-    expect(t[t.length - 1]).toBe("2026-Q2");
+    expect(t[t.length - 1]).toBe("2026-Q3");
+    const tc = chartDomain(view(CX, "parent_separate"), "trailing");
+    expect(tc[tc.length - 1]).toBe("2026-Q2");
   });
 
   it("is one frame per view, whichever line is shown", () => {
@@ -543,12 +545,12 @@ describe("words", () => {
     expect(qLabel("2023-H1")).toBe("H1 2023");
     const ranges = lflRanges(line(AP, "dart_consolidated", "north_america").quarters);
     expect(ranges[0]).toBe("4Q17–2Q21");
-    expect(ranges.join(", ")).toMatch(/3Q25–2Q26$/);
+    expect(ranges.join(", ")).toMatch(/3Q25–3Q26$/);
   });
 
   it("count the like-for-like quarters as ranges in Reference — the small-base bar is stated once, in the leaves-out list", () => {
     const other = line(AP, "parent_separate", "other");
-    expect(disclosureCount(other)).toBe(`like-for-like 17 of 35 quarters since 4Q17: ${lflRanges(other.quarters).join(", ")}`);
+    expect(disclosureCount(other)).toBe(`like-for-like 18 of 36 quarters since 4Q17: ${lflRanges(other.quarters).join(", ")}`);
     // Every quarter in the span is like-for-like, a small base, or one of the breaks — the remainder is the breaks alone.
     const c = other.counts.quarter;
     const breaks = other.quarters.filter((p) => p.state === "withheld" && !smallBaseOnly(p)).length;

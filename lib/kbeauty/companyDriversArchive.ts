@@ -42,8 +42,8 @@ export interface ArchivedDriver {
  * day they were on the board; those entries are now fixed for good. Its second
  * part archived d'Alba's and Cosmecca's H1 2026 records (held until a filed
  * comparison could carry the letter of the customs entry its months hold,
- * companyEntries.ts) and Amorepacific's, LG H&H's and Cosmax's H1 2026
- * records. Their `until` is the day before that part ships: set
+ * companyEntries.ts), Amorepacific's, LG H&H's and Cosmax's H1 2026 records,
+ * and Kolmar Korea's, C&C International's, iFamily SC's and Genic's. Their `until` is the day before that part ships: set
  * to 2026-11-20 for a ship on 2026-11-21, and moved to the day before the
  * real ship day, in the same change, if it ships later.
  */
@@ -1814,6 +1814,654 @@ export const COMPANY_DRIVERS_ARCHIVE: readonly ArchivedDriver[] = [
         "Only the parent line has an export comparison, and an indirect one: its customers' destinations are not disclosed.",
         "Korean exports to China, ASEAN or the US are not the driver of the overseas lines, which make product locally — except the parent's sales to its overseas subsidiaries (₩56.7bn vs ₩37.4bn: ₩22.6bn to the US entities, ₩34.2bn to the Asian ones).",
         "The group's 'exports' figure in II.4 includes overseas subsidiaries' cross-border sales, so it is not exports from Korea."
+      ],
+      "reviewed": "2026-10-01"
+    },
+  },
+  // kolmar-korea H1 2026: replaced by its 3Q26 record (transcribed 2026-11-21).
+  {
+    until: "2026-11-20",
+    record: {
+      "companyId": "kolmar-korea",
+      "name": "Kolmar Korea",
+      "nameKo": "한국콜마",
+      "ticker": "161890.KS",
+      "exchange": "KOSPI",
+      "kind": "odm",
+      "current": {
+        "label": "H1 2026",
+        "from": "2026-01",
+        "to": "2026-06"
+      },
+      "prior": {
+        "label": "H1 2025",
+        "from": "2025-01",
+        "to": "2025-06"
+      },
+      "basis": "Entity and segment. The parent's separate revenue; overseas plants and other cosmetics subsidiaries from II.4 revenue by entity (each year's report, same table design); cosmetics eliminations derived; non-cosmetics segments from note 23. Lines reconcile to consolidated revenue.",
+      "total": {
+        "current": 1589313.2,
+        "prior": 1383934.9
+      },
+      "regionalSplit": "disclosed",
+      "lines": [
+        {
+          "id": "parent",
+          "label": "Korea parent, Kolmar Korea (한국콜마㈜, separate)",
+          "current": 773447.7,
+          "prior": 602472.6,
+          "mapping": "proxy",
+          "regions": [
+            "WORLD"
+          ],
+          "exportLinked": true,
+          "historySeries": "kolmar-korea.parent.revenue",
+          "note": "More than 92% domestic, so the export link runs through customers (top five 36.0% vs 34.2%). Direct exports ₩55.6bn vs ₩45.6bn (France, China, other). Includes rental income and the toothpaste business — HS 3306, outside the cosmetics basket, size not disclosed — which the board approved transferring to an affiliate with 2026-11-02 as the planned closing date, breaking the series from then. Sales to subsidiaries are small (₩7.3bn vs ₩5.0bn)."
+        },
+        {
+          "id": "wuxi",
+          "label": "China plant, Kolmar Cosmetics (Wuxi)",
+          "current": 105168,
+          "prior": 91539,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "Local-market line, all domestic sales in China."
+        },
+        {
+          "id": "usa",
+          "label": "US plant, HK Kolmar USA",
+          "current": 31179,
+          "prior": 40025,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "Local-market line."
+        },
+        {
+          "id": "canada",
+          "label": "Canada plant, HK Kolmar Canada",
+          "current": 17615,
+          "prior": 18732,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "Local-market line; part of its output is booked to customers outside Canada."
+        },
+        {
+          "id": "other_subs",
+          "label": "Other cosmetics subsidiaries",
+          "current": 71643,
+          "prior": 17406,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "Not like-for-like: the perimeter changed. Kolmar UX (콜마유엑스) was consolidated during H1 2025 and Kolmask (콜마스크) in 2026; MOD Materials (엠오디머티어리얼즈) was sold in 2026."
+        },
+        {
+          "id": "cosmetics_elim",
+          "label": "Cosmetics intra-group eliminations (derived)",
+          "current": -57716.7,
+          "prior": -16181.9,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "derived": "Cosmetics segment revenue less the cosmetics entities",
+          "note": "Assumes the packaging eliminations are Yonwoo's alone."
+        },
+        {
+          "id": "non_cosmetics",
+          "label": "Non-cosmetics segments: pharma (HK inno.N), food, packaging (Yonwoo)",
+          "current": 647977.2,
+          "prior": 629942.3,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "Not cosmetics."
+        }
+      ],
+      "categories": {
+        "groups": [
+          {
+            "id": "all",
+            "label": "All cosmetics",
+            "buckets": [
+              "skincare",
+              "functional",
+              "makeup",
+              "sheet_masks",
+              "other"
+            ],
+            "compared": true
+          }
+        ],
+        "rationale": "The ODM rule, the board's default: the Korea entity is compared with Korea's total cosmetics exports to the World, because most of its sales go to brand owners whose onward export destinations are not disclosed. Its own direct exports, where disclosed, are named in the line note. The parent is one cosmetics ODM segment (skincare, large sun-care volumes, makeup) with no parent-level category split."
+      },
+      "sources": [
+        {
+          "what": "Segments, consolidated and separate regional notes; revenue by entity",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002721",
+          "where": "H1 2026 half-year report: note 23 (consolidated and separate), II.4"
+        },
+        {
+          "what": "H1 2025 revenue by entity and regional note",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814003001",
+          "where": "H1 2025 half-year report: II.4, note 23"
+        },
+        {
+          "what": "Toothpaste business transfer to an affiliate (planned closing 2026-11-02)",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261001000180",
+          "where": "특수관계인에대한영업양도, 2026-10-01"
+        }
+      ],
+      "firstDisclosure": {
+        "date": "2026-08-12",
+        "kind": "preliminary",
+        "what": "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260812800082"
+      },
+      "customers": {
+        "basis": "parent",
+        "measure": "top5",
+        "current": {
+          "state": "value",
+          "period": "H1 2026 report",
+          "pct": 36,
+          "how": "stated",
+          "named": [
+            "Atomy",
+            "Goodai Global",
+            "CJ Olive Young",
+            "The Pure Lab",
+            "The Founders"
+          ]
+        },
+        "prior": {
+          "state": "value",
+          "period": "H1 2025 report",
+          "pct": 34.2,
+          "how": "stated",
+          "named": [
+            "Atomy",
+            "CJ Olive Young",
+            "Goodai Global",
+            "Carver Korea",
+            "Dongkook Pharmaceutical"
+          ]
+        },
+        "notes": [
+          "Stated under the parent entity's heading (한국콜마㈜); the sentence does not write the period or the denominator. Two of the five changed between the reports.",
+          "Neither report's segment note (note 23, consolidated or separate) states whether any customer reached 10%: not recorded."
+        ],
+        "sources": [
+          {
+            "what": "Top five customers 36.0%, named",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002721",
+            "where": "H1 2026 half-year report, II.4 나. (판매경로 및 판매방법)"
+          },
+          {
+            "what": "Top five customers 34.2%, named",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814003001",
+            "where": "H1 2025 half-year report, II.4 나."
+          }
+        ]
+      },
+      "confidence": "verified",
+      "caveats": [
+        "The consolidated customer-location split mixes in pharma and packaging; use the parent line for K-beauty.",
+        "The parent's revenue is more than 92% domestic, so it does not track any one export region.",
+        "The parent also books sales to affiliate Kolmar BNH gross before paid-materials netting, so the recognised amount is not disclosed."
+      ],
+      "reviewed": "2026-10-01"
+    },
+  },
+  // cnc-intl H1 2026: replaced by its 3Q26 record (transcribed 2026-11-21).
+  {
+    until: "2026-11-20",
+    record: {
+      "companyId": "cnc-intl",
+      "name": "C&C International",
+      "nameKo": "씨앤씨인터내셔널",
+      "ticker": "352480.KQ",
+      "exchange": "KOSDAQ",
+      "kind": "odm",
+      "current": {
+        "label": "H1 2026",
+        "from": "2026-01",
+        "to": "2026-06"
+      },
+      "prior": {
+        "label": "H1 2025",
+        "from": "2025-01",
+        "to": "2025-06"
+      },
+      "basis": "Entity. The parent's separate revenue, the Shanghai plant's own revenue (note 1, both periods) and the consolidation adjustment (II.4). The parent's export destinations for both years come from each year's II.4 export table (same design).",
+      "total": {
+        "current": 144158.4,
+        "prior": 139879.5
+      },
+      "regionalSplit": "disclosed",
+      "lines": [
+        {
+          "id": "parent",
+          "label": "Korea parent, C&C International (㈜씨앤씨인터내셔널, separate)",
+          "current": 132673.2,
+          "prior": 129190,
+          "mapping": "proxy",
+          "regions": [
+            "WORLD"
+          ],
+          "exportLinked": true,
+          "note": "Domestic ₩88.4bn vs ₩73.6bn (+20.1%); direct exports ₩44.3bn vs ₩55.6bn (−20.3%) — Americas ₩32.1bn vs ₩41.0bn, Asia ₩4.7bn vs ₩7.2bn, Europe/Middle East/Oceania ₩7.5bn vs ₩7.3bn (shipping destination, inferred). Top-3 customers, located in Korea and North America, were about 24.5% of revenue (H1 2025: about 28.0%). Makeup is 98% of parent revenue."
+        },
+        {
+          "id": "shanghai",
+          "label": "China plant, C&C Shanghai",
+          "current": 12256.7,
+          "prior": 12140.1,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "Local Chinese sales, mostly lip products."
+        },
+        {
+          "id": "adjustment",
+          "label": "Consolidation adjustment (연결조정)",
+          "current": -771.4,
+          "prior": -1450.6,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "As in II.4."
+        }
+      ],
+      "categories": {
+        "groups": [
+          {
+            "id": "all",
+            "label": "All cosmetics",
+            "buckets": [
+              "skincare",
+              "functional",
+              "makeup",
+              "sheet_masks",
+              "other"
+            ],
+            "compared": true
+          }
+        ],
+        "rationale": "The ODM rule, the board's default: the Korea entity is compared with Korea's total cosmetics exports to the World, because most of its sales go to brand owners whose onward export destinations are not disclosed. Its own direct exports, where disclosed, are named in the line note. For C&C the premise is weakest: its direct exports, with destinations disclosed for both years, were a third of parent revenue in H1 2026 (₩44.3bn of ₩132.7bn, ₩32.1bn of it to the Americas; see the parent line). The World default is kept so every ODM is read on one rule, although C&C is also a colour specialist (makeup 98.9% of revenue); Makeup exports are carried beside it as a labelled context comparison."
+      },
+      "secondary": {
+        "label": "Makeup exports (context)",
+        "note": "Colour cosmetics are 98.9% of revenue (lip 57%, base 24%, eye 18%), and all-cosmetics exports are dominated by skincare and functional lines. Functional & sun care is left out: SPF bases may be filed there, but base is at most a quarter of revenue and the SPF part is unquantified. Context beside the ODM default, not a replacement for it.",
+        "categories": {
+          "groups": [
+            {
+              "id": "makeup",
+              "label": "Makeup",
+              "buckets": [
+                "makeup"
+              ],
+              "compared": true
+            }
+          ],
+          "rationale": "C&C's own category, shown as context only."
+        }
+      },
+      "sources": [
+        {
+          "what": "Parent separate revenue; Shanghai revenue; regional notes; II.4 sales and exports by destination",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002473",
+          "where": "H1 2026 half-year report: separate income statement, note 1, notes 34-35, II.4"
+        },
+        {
+          "what": "H1 2025 sales and exports by destination",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814001817",
+          "where": "H1 2025 half-year report, II.4"
+        }
+      ],
+      "firstDisclosure": {
+        "date": "2026-08-10",
+        "kind": "preliminary",
+        "what": "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260810900119"
+      },
+      "customers": {
+        "basis": "consolidated",
+        "measure": "top3",
+        "current": {
+          "state": "value",
+          "period": "H1 2026 report",
+          "pct": 24.5,
+          "how": "stated",
+          "approximate": true
+        },
+        "prior": {
+          "state": "value",
+          "period": "H1 2025 report",
+          "pct": 27.97,
+          "how": "stated",
+          "approximate": true
+        },
+        "notes": [
+          "The top three are located in Korea and North America. The consolidated note says no customer reached 10% in either half.",
+          "On the parent basis, separate note 35 lists one customer at ₩13,811,650k, ratio 0.1041 (10.41% of parent revenue; 9.58% of consolidated, derived). That table has no period heading: it is dated to H1 2026 only because the ratio matches that denominator. The H1 2025 separate note is silent."
+        ],
+        "sources": [
+          {
+            "what": "Top three customers about 24.5% of revenue",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002473",
+            "where": "H1 2026 half-year report, II.4 (5) (주요 매출처)"
+          },
+          {
+            "what": "No customer at 10% or more (consolidated); parent customer 1, ratio 0.1041",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002473",
+            "where": "H1 2026 half-year report: consolidated note 34; separate note 35"
+          },
+          {
+            "what": "Top three customers about 27.97% of revenue; no customer at 10% or more",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814001817",
+            "where": "H1 2025 half-year report: II.4 (5); consolidated note 31(2)"
+          }
+        ]
+      },
+      "confidence": "verified",
+      "caveats": [
+        "The notes and II.4 classify part of the exports differently (Asia differs by about ₩1bn).",
+        "The parent posted an H1 2026 net loss (other expenses ₩15.9bn); revenue is unaffected."
+      ],
+      "reviewed": "2026-10-01"
+    },
+  },
+  // ifamily-sc H1 2026: replaced by its 3Q26 record (transcribed 2026-11-21).
+  {
+    until: "2026-11-20",
+    record: {
+      "companyId": "ifamily-sc",
+      "name": "iFamily SC",
+      "nameKo": "아이패밀리에스씨",
+      "ticker": "114840.KQ",
+      "exchange": "KOSDAQ",
+      "kind": "brand",
+      "current": {
+        "label": "H1 2026",
+        "from": "2026-01",
+        "to": "2026-06"
+      },
+      "prior": {
+        "label": "H1 2025",
+        "from": "2025-01",
+        "to": "2025-06"
+      },
+      "basis": "Consolidated export vs domestic sales (II.4, 'actual exports', including indirect exports through Korean distributors), from each year's half-year report on the same definition. No destination split exists in any 2025-26 filing, so there is no regional mix to weigh exports by: stock and shelf only.",
+      "total": {
+        "current": 113507.4,
+        "prior": 112053.4
+      },
+      "regionalSplit": "not_disclosed",
+      "lines": [
+        {
+          "id": "exports",
+          "label": "Exports, cosmetics (수출; destination not disclosed)",
+          "current": 71171.1,
+          "prior": 77513.9,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": true,
+          "note": "Composition changed: H1 2026 adds overseas online consignment (6% of revenue, counted 'from this half'), which is recognised when the consignee sells on, after the customs shipment; the US subsidiary books retailer-facing prices. So the growth rate is not volume-comparable to customs FOB. The largest customer fell from ₩47.6bn to ₩33.8bn (−29.0%, ₩13.8bn), about three quarters of the ₩18.0bn derived fall in indirect exports through Korean distributors."
+        },
+        {
+          "id": "domestic",
+          "label": "Domestic cosmetics (내수)",
+          "current": 36725.9,
+          "prior": 31601.1,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "Health-and-beauty stores, duty-free and own mall."
+        },
+        {
+          "id": "non_cosmetics",
+          "label": "Non-cosmetics, domestic (화장품사업부 외)",
+          "current": 5610.5,
+          "prior": 2938.4,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "Wedding, living and app businesses; not cosmetics."
+        }
+      ],
+      "categories": {
+        "groups": [
+          {
+            "id": "makeup",
+            "label": "Makeup (lip tint, eye, cheek, lipstick)",
+            "buckets": [
+              "makeup"
+            ],
+            "compared": true
+          }
+        ],
+        "rationale": "At least 94% of cosmetics revenue is colour cosmetics. SPF base and sun products (Functional & sun care) and the RDRD skincare line are minor and left out: summing them in would make the comparator mostly non-makeup."
+      },
+      "sources": [
+        {
+          "what": "H1 2026 export / domestic sales and sales channels",
+          "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260813000938&dcmNo=11523893&eleId=13&offset=129870&length=15782&dtd=dart4.xsd",
+          "where": "H1 2026 half-year report, II.4"
+        },
+        {
+          "what": "H1 2025 export / domestic sales (prior period, same definition)",
+          "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250814001244&dcmNo=10764349&eleId=13&offset=102456&length=14487&dtd=dart4.xsd",
+          "where": "H1 2025 half-year report, II.4"
+        },
+        {
+          "what": "Customer-location split (a different cut, cross-check only) and its basis statement",
+          "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260813000938&dcmNo=11523893&eleId=24&offset=381990&length=223084&dtd=dart4.xsd",
+          "where": "H1 2026 notes 25.1(2), 33.4, 1.3"
+        },
+        {
+          "what": "Company estimate of its share of Korea's colour-cosmetics exports (about 7%, 2024)",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260320000432",
+          "where": "FY2025 annual report (amended), II.7"
+        }
+      ],
+      "firstDisclosure": {
+        "date": "2026-08-13",
+        "kind": "report",
+        "what": "H1 2026 half-year report (반기보고서)",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813000938"
+      },
+      "customers": {
+        "basis": "consolidated",
+        "measure": "largest",
+        "current": {
+          "state": "value",
+          "period": "H1 2026",
+          "pct": 29.79,
+          "krwMn": 33815.5,
+          "how": "derived",
+          "derived": "A사 ₩33,815,514k ÷ consolidated revenue ₩113,507,432,157 = 29.79%"
+        },
+        "prior": {
+          "state": "value",
+          "period": "H1 2025",
+          "pct": 42.52,
+          "krwMn": 47645.7,
+          "how": "derived",
+          "derived": "A사 ₩47,645,710k ÷ consolidated revenue ₩112,053,408,395 = 42.52%"
+        },
+        "notes": [
+          "Three customers at 10% or more in each half (all derived): A 29.79% against 42.52%, C 20.95% against 15.90%, K 14.43% against 16.67% — together 65.17% against 75.09%.",
+          "C in the H1 2026 note carries H사's identical ₩17,814,781k comparative in the H1 2025 report: the match is inferred, not stated."
+        ],
+        "sources": [
+          {
+            "what": "A사, K사 and C사 with H1 2025 comparatives; revenue",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813000938",
+            "where": "H1 2026 half-year report: consolidated note 33.3 (separate note 33.3 identical); consolidated income statement"
+          },
+          {
+            "what": "A사, K사 and H사 for H1 2025 and H1 2024",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814001244",
+            "where": "H1 2025 half-year report, consolidated note 33.3"
+          }
+        ]
+      },
+      "confidence": "not_disclosed",
+      "caveats": [
+        "No regional or country revenue split exists for H1 2026, H1 2025 or FY2025; do not assign rom&nd revenue to Japan or any other region.",
+        "rom&nd is itself a visible part of Korea's makeup exports (the company estimated about 7% in 2024), so the two would not be independent signals.",
+        "The customer-location note is a different cut: overseas-located customers were ₩34.8bn vs ₩23.1bn (+50.5%), while exports via Korean distributors fell 33%."
+      ],
+      "reviewed": "2026-10-01"
+    },
+  },
+  // genic H1 2026: replaced by its 3Q26 record (transcribed 2026-11-21).
+  {
+    until: "2026-11-20",
+    record: {
+      "companyId": "genic",
+      "name": "Genic",
+      "nameKo": "제닉",
+      "ticker": "123330.KQ",
+      "exchange": "KOSDAQ",
+      "kind": "odm",
+      "current": {
+        "label": "H1 2026",
+        "from": "2026-01",
+        "to": "2026-06"
+      },
+      "prior": {
+        "label": "H1 2025",
+        "from": "2025-01",
+        "to": "2025-06"
+      },
+      "basis": "Entity. The Korea parent's separate revenue equals consolidated revenue in both periods; the only subsidiary, a small Chinese sales company, adds no external revenue.",
+      "total": {
+        "current": 78566.4,
+        "prior": 42476.9
+      },
+      "regionalSplit": "disclosed",
+      "lines": [
+        {
+          "id": "parent",
+          "label": "Korea parent, Genic (㈜제닉; equals consolidated)",
+          "current": 78566.4,
+          "prior": 42476.9,
+          "mapping": "proxy",
+          "regions": [
+            "WORLD"
+          ],
+          "exportLinked": true,
+          "note": "Customer location (inferred): Korea ₩72.8bn vs ₩38.9bn; Europe ₩4.8bn vs ₩2.5bn; North America and Asia under ₩1bn each. Hydrogel face masks ₩62.9bn vs ₩33.1bn (+90.2%). One customer took ₩54.8bn vs ₩29.3bn (69.8% vs 68.9%; the H1 2025 report's C사 carries the identical ₩29.3bn, so it is inferred to be the same customer, not stated); the filing does not name it."
+        }
+      ],
+      "categories": {
+        "groups": [
+          {
+            "id": "all",
+            "label": "All cosmetics",
+            "buckets": [
+              "skincare",
+              "functional",
+              "makeup",
+              "sheet_masks",
+              "other"
+            ],
+            "compared": true
+          }
+        ],
+        "rationale": "The ODM rule, the board's default: the Korea entity is compared with Korea's total cosmetics exports to the World, because most of its sales go to brand owners whose onward export destinations are not disclosed. Its own direct exports, where disclosed, are named in the line note. Genic is a hydrogel-mask specialist (face masks 80%, eye patches 4%), and its masks fall under 3304.99 in the customs rulings (Skincare, or Functional with a claim), not the sheet-mask line. The World default is kept so every ODM is read on one rule; a Skincare + Functional & sun care + Sheet masks basket, which fits its products better, is carried beside it as a labelled context comparison."
+      },
+      "secondary": {
+        "label": "Skincare, Functional & sun care and Sheet masks exports (context)",
+        "note": "Hydrogel masks are 84.4% of revenue (face 80.0%, eye patches 4.4%; H1 2026) and fall under 3304.99 in the customs rulings: Skincare, or Functional & sun care with an MFDS functional claim, which the filing states for its own Cellderma line. How the ODM volume splits between the two is not disclosed, so they are summed. Essence sheet masks (5.4%) are the Sheet masks line. Other skincare (7.7%) is Skincare, or Functional & sun care where a product carries a functional claim; the filing's R&D results name two that do, a barrier cream that passed MFDS functional review and a sunscreen reported as a UV-protection functional cosmetic. The rest is film and nose packs (0.6%), which the filing describes as collagen film cosmetics for export to China, and other sales (1.9%), whose main item it gives as raw materials and components. Makeup and Other cosmetics are left out: the product table lists neither. Context beside the ODM default, not a replacement for it.",
+        "categories": {
+          "groups": [
+            {
+              "id": "masks_skincare",
+              "label": "Hydrogel and sheet masks, skincare",
+              "buckets": [
+                "skincare",
+                "functional",
+                "sheet_masks"
+              ],
+              "compared": true
+            }
+          ],
+          "rationale": "Genic's own categories (its hydrogel-mask specialism), shown as context only."
+        }
+      },
+      "sources": [
+        {
+          "what": "Separate and consolidated revenue; regional note; customer A with its prior-period comparative",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813001174",
+          "where": "H1 2026 half-year report: income statement, note 4(3), note 4(5)"
+        },
+        {
+          "what": "Product lines (shares of revenue), exports, customers",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813001174",
+          "where": "H1 2026 half-year report, II.4 (품목별 매출 현황)"
+        },
+        {
+          "what": "Functional products named in the R&D results (a barrier cream, a sunscreen)",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813001174",
+          "where": "H1 2026 half-year report, II.6 (연구개발 실적)"
+        },
+        {
+          "what": "H1 2025 product lines, exports, customers",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814002438",
+          "where": "H1 2025 half-year report, II.4"
+        }
+      ],
+      "firstDisclosure": {
+        "date": "2026-08-13",
+        "kind": "report",
+        "what": "H1 2026 half-year report (반기보고서)",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813001174"
+      },
+      "customers": {
+        "basis": "consolidated",
+        "measure": "largest",
+        "current": {
+          "state": "value",
+          "period": "H1 2026",
+          "pct": 69.8,
+          "krwMn": 54841.6,
+          "how": "derived",
+          "derived": "A사 ₩54,841,649k ÷ consolidated revenue ₩78,566,374,757 = 69.80%"
+        },
+        "prior": {
+          "state": "value",
+          "period": "H1 2025",
+          "pct": 68.91,
+          "krwMn": 29272.2,
+          "how": "derived",
+          "derived": "₩29,272,178k ÷ consolidated revenue ₩42,476,915,748 = 68.91%"
+        },
+        "notes": [
+          "The H1 2025 report labels it C사; the match rests on the identical ₩29,272,178k comparative, so it is inferred, not stated."
+        ],
+        "sources": [
+          {
+            "what": "A사 ₩54,841,649k (H1 2026) and ₩29,272,178k (H1 2025)",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813001174",
+            "where": "H1 2026 half-year report: consolidated note 4(5); II.4 다.; income statement"
+          },
+          {
+            "what": "C사 ₩29,272,178k (H1 2024 ₩2,285,250k), a new customer",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814002438",
+            "where": "H1 2025 half-year report, consolidated note 4(5)"
+          }
+        ]
+      },
+      "confidence": "verified",
+      "caveats": [
+        "About 92% of revenue is booked in Korea (92.6% in H1 2026, 91.6% in H1 2025), mostly to one unnamed customer; the export link runs only through that customer's exports, whose destinations are not disclosed.",
+        "The regional note's foreign rows are below II.4 export sales in both periods (by ₩0.43bn and ₩0.28bn); the filing does not explain the gap.",
+        "No IR deck: the filing is the only source."
       ],
       "reviewed": "2026-10-01"
     },

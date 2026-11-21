@@ -1292,20 +1292,19 @@ describe("About the data", () => {
     for (const d of COMPANY_DRIVERS) (byPeriod[`${d.current.label} against ${d.prior.label}`] ??= []).push(d.companyId);
     expect(Object.keys(byPeriod).sort()).toEqual(["2Q26 against 2Q25", "3Q26 against 3Q25", "H1 2026 against H1 2025"]);
     expect(byPeriod["2Q26 against 2Q25"]).toEqual(["apr"]);
-    expect(byPeriod["3Q26 against 3Q25"]).toEqual(["dalba-global", "clio", "manyo", "silicon2", "amorepacific", "lg-hnh", "cosmax", "cosmecca"]);
-    expect(rev.measures).toContain("3Q26 against 3Q25 for d'Alba, CLIO, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax and Cosmecca; 2Q26 against 2Q25 for APR, which discloses regions by quarter; H1 2026 against H1 2025 for the rest");
+    expect(byPeriod["3Q26 against 3Q25"]).toEqual(["dalba-global", "clio", "ifamily-sc", "manyo", "silicon2", "amorepacific", "lg-hnh", "cosmax", "kolmar-korea", "cosmecca", "cnc-intl", "genic"]);
+    expect(rev.measures).toContain("3Q26 against 3Q25 for d'Alba, CLIO, iFamily SC, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax, Kolmar Korea, Cosmecca, C&C International and Genic; 2Q26 against 2Q25 for APR, which discloses regions by quarter; H1 2026 against H1 2025 for VT, which discloses regions only for the half-year");
     // The reviewed dates the cadence names: the second pass, and the 3Q26 re-derivation for exactly the 3Q26 records.
     const reviewed = (day: string) => COMPANY_DRIVERS.filter((d) => d.reviewed === day).map((d) => d.companyId);
     expect(new Set(COMPANY_DRIVERS.map((d) => d.reviewed))).toEqual(new Set(["2026-10-01", "2026-11-21"]));
     expect(reviewed("2026-11-21")).toEqual(byPeriod["3Q26 against 3Q25"]);
     expect(rev.cadence).toContain("re-derived independently from the same filings in a second pass on 2026-10-01");
-    expect(rev.cadence).toContain("the 3Q26 records (d'Alba, CLIO, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax, Cosmecca) were tied to each income statement and re-derived on 2026-11-21");
-    // Every record held off 3Q26 for a reason is named with it; the rest are said to wait for their 3Q26 filing to be transcribed.
+    expect(rev.cadence).toContain("the 3Q26 records (d'Alba, CLIO, iFamily SC, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax, Kolmar Korea, Cosmecca, C&C International, Genic) were tied to each income statement and re-derived on 2026-11-21");
+    // Every record held off 3Q26 is named with its reason; every other record is on 3Q26.
     const notMoved = rev.leavesOut.find((x) => x.startsWith("Periods not moved to 3Q26"))!;
-    // Every record still on H1 2026 is named, with what it waits for.
-    const h1 = COMPANY_DRIVERS.filter((d) => d.current.label === "H1 2026");
-    expect(h1.map((d) => d.companyId)).toEqual(["vt", "ifamily-sc", "kolmar-korea", "cnc-intl", "genic"]);
-    expect(notMoved).toContain("Kolmar Korea, C&C International, iFamily SC and Genic stay on H1 2026 until their 3Q26 filings are transcribed.");
+    expect(COMPANY_DRIVERS.filter((d) => d.current.label !== "3Q26").map((d) => d.companyId)).toEqual(["apr", "vt"]);
+    expect(notMoved).toContain("its 3Q26 quarterly report has no regional split, so APR stays on 2Q26");
+    expect(notMoved).toContain("VT discloses regions only for the half-year, so it stays on H1 2026. Every other company is on 3Q26.");
     for (const name of ["APR", "VT"]) expect(notMoved, name).toContain(name);
     for (const id of ["apr", "vt"]) expect(driverById(id)!.current.label, id).not.toBe("3Q26");
     // A record on 3Q26 is not named there.

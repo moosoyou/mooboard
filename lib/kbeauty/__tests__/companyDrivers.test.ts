@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { COMPANY_DRIVERS, driverById, type CompanyDriver } from "../companyDrivers";
+import { COMPANY_DRIVERS_ARCHIVE } from "../companyDriversArchive";
 import { BASKET_MEMBERS } from "../equityBasket";
 import { BASES } from "../tradeCodes";
 import { addMonths, isPeriod, monthsBetween } from "../tradePeriods";
@@ -20,7 +21,7 @@ const BUCKET_KEYS = new Set(BASES.all.buckets.map((b) => b.key));
 const universe = new Map(KBEAUTY_COMPANIES.map((c) => [c.id, c]));
 const all = (f: (d: CompanyDriver) => void) => COMPANY_DRIVERS.forEach(f);
 /** The records on 3Q26 since the 3Q26 re-transcription (21 Nov 2026). */
-const ON_3Q26 = ["dalba-global", "clio", "manyo", "silicon2", "amorepacific", "lg-hnh", "cosmax", "cosmecca"];
+const ON_3Q26 = ["dalba-global", "clio", "ifamily-sc", "manyo", "silicon2", "amorepacific", "lg-hnh", "cosmax", "kolmar-korea", "cosmecca", "cnc-intl", "genic"];
 
 describe("the declared company set", () => {
   it("is the 14 core listed names — the equity basket's members, one record each", () => {
@@ -436,8 +437,10 @@ describe("what the derivation notes say", () => {
     const quoted = [Number(note.match(/Hydrogel masks are (\d+\.\d)%/)![1]), ...[...note.matchAll(/\((\d+\.\d)%\)/g)].map((m) => Number(m[1]))];
     expect(quoted).toEqual([84.4, 5.4, 7.7, 0.6, 1.9]);
     expect(quoted.reduce((a, b) => a + b, 0)).toBeCloseTo(100, 6);
-    // The table's total is the declared revenue.
-    expect(t.total / 1000).toBeCloseTo(driverById("genic")!.total.current, 0);
+    // The table's total is the H1 2026 record's revenue (archived since the 3Q26 record replaced it; the context note
+    // keeps the half-year's shares, which the quarterly report does not print).
+    const h1 = COMPANY_DRIVERS_ARCHIVE.find((a) => a.record.companyId === "genic" && a.record.current.label === "H1 2026")!.record;
+    expect(t.total / 1000).toBeCloseTo(h1.total.current, 0);
   });
 
   it("Genic: the context note does not deny a product its own filing names", () => {
@@ -665,7 +668,7 @@ describe("customer concentration, as filed (Release 2)", () => {
     const manyo = driverById("manyo")!.caveats.join(" ");
     expect(manyo).toMatch(/20\.64% of H1 2026 revenue against 18\.09%/);
     expect(manyo).not.toMatch(/fell below the 10% disclosure threshold/);
-    expect(driverById("cnc-intl")!.lines.find((l) => l.id === "parent")!.note).toMatch(/about 24\.5% of revenue \(H1 2025: about 28\.0%\)/);
+    expect(driverById("cnc-intl")!.lines.find((l) => l.id === "parent")!.note).toMatch(/about 25% of revenue in the 3Q26 report \(H1 2026 report: about 24\.5%; H1 2025 report: about 28\.0%\)/);
   });
 });
 
@@ -839,12 +842,83 @@ describe("the 3Q26 re-transcription (2026-11-21): every line from the filings, r
     expect(ON_3Q26.map((id) => [id, driverById(id)!.firstDisclosure.date, driverById(id)!.firstDisclosure.kind])).toEqual([
       ["dalba-global", "2026-11-12", "preliminary"],
       ["clio", "2026-11-12", "preliminary"],
+      ["ifamily-sc", "2026-11-16", "report"],
       ["manyo", "2026-11-16", "report"],
       ["silicon2", "2026-11-11", "preliminary"],
       ["amorepacific", "2026-10-29", "preliminary"],
       ["lg-hnh", "2026-11-03", "preliminary"],
       ["cosmax", "2026-11-11", "preliminary"],
+      ["kolmar-korea", "2026-11-06", "preliminary"],
       ["cosmecca", "2026-11-06", "preliminary"],
+      ["cnc-intl", "2026-11-09", "preliminary"],
+      ["genic", "2026-11-16", "report"],
     ]);
+  });
+
+  it("Genic: note 4(3)'s printed quarter, tied to both income statements' three months", () => {
+    // Note 4(3) (₩k): [3Q26, 3Q25], three-month columns.
+    const n: Record<string, [number, number]> = { korea: [48_865_650, 21_975_091], asia: [447_071, 253_858], europe: [2_742_089, 1_206_653], north_america: [761_569, 119_846] };
+    const g = driverById("genic")!;
+    expect(g.lines.map((l) => l.id)).toEqual(["parent"]);
+    // Consolidated and separate income statements print the same three-month revenue (₩52,816,379,143 and ₩23,555,447,939).
+    expect(Object.values(n).reduce((a, [c]) => a + c, 0)).toBe(52_816_379);
+    expect(Object.values(n).reduce((a, [, p]) => a + p, 0)).toBe(23_555_448);
+    expect(g.total).toEqual({ current: mn(52_816_379_143), prior: mn(23_555_447_939) });
+    expect([g.lines[0].current, g.lines[0].prior]).toEqual([g.total.current, g.total.prior]);
+    // Nine months less the H1 record's revenue (₩78,566,374,757 and ₩42,476,915,748) is the printed quarter.
+    expect(mn(131_382_753_900 - 78_566_374_757)).toBe(g.total.current);
+    expect(mn(66_032_363_687 - 42_476_915_748)).toBe(g.total.prior);
+  });
+
+  it("Kolmar Korea: the parent's printed quarter, II.4 entities and note 23 nine months less the half-year, tied to the consolidated three months", () => {
+    // II.4 revenue by entity (₩mn): [9M26, H1 26, 9M25 (3Q25 report), H1 25 (H1 2025 report)].
+    const e: Record<string, [number, number, number, number]> = {
+      wuxi: [135_561, 105_168, 123_361, 91_539],
+      usa: [49_220, 31_179, 48_144, 40_025],
+      canada: [25_738, 17_615, 27_971, 18_732],
+      // HK inno.N cosmetics, MOD Materials, Kolmar UX, Kolmask, Beijing, Seokoh Canada.
+      other_subs: [2_923 + 12_019 + 64_155 + 25_545 + 12 + 706, 2_052 + 12_022 + 40_307 + 16_778 + 8 + 476, 3_530 + 11_401 + 11_045 + 11 + 600, 17_406],
+    };
+    const k = driverById("kolmar-korea")!;
+    const line = (id: string) => k.lines.find((l) => l.id === id)!;
+    for (const [id, [c9, c6, p9, p6]] of Object.entries(e)) expect([line(id).current, line(id).prior], id).toEqual([c9 - c6, p9 - p6]);
+    // The parent's three months are printed (₩433,674,694,933 and ₩321,983,266,764) and equal nine months (separate income
+    // statement, won) less the half-year (separate note 23, ₩k: 773,447,684 and 602,472,593) within the thousand-won rounding.
+    expect(Math.abs(1_207_122_378_472 - 773_447_684_000 - 433_674_694_933)).toBeLessThan(1000);
+    expect(Math.abs(924_455_859_299 - 602_472_593_000 - 321_983_266_764)).toBeLessThan(1000);
+    expect([line("parent").current, line("parent").prior]).toEqual([mn(433_674_694_933), mn(321_983_266_764)]);
+    // Non-cosmetics: note 23 (₩k) nine months less the H1 record's segment.
+    expect(line("non_cosmetics").current).toBeCloseTo((725_403_248 + 57_962_280 + 191_075_546) / 1000 - 647_977.2, 1);
+    expect(line("non_cosmetics").prior).toBeCloseTo((714_767_464 + 52_974_530 + 173_838_187) / 1000 - 629_942.3, 1);
+    // Consolidated three months (₩828,165,850,065 and ₩683,014,538,376), within the ₩0.1mn of the H1 record's rounding.
+    expect(k.total).toEqual({ current: mn(828_165_850_065), prior: mn(683_014_538_376) });
+    for (const p of ["current", "prior"] as const) expect(Math.abs(k.lines.reduce((a, l) => a + l[p], 0) - k.total[p]), p).toBeLessThanOrEqual(0.11);
+  });
+
+  it("C&C International: the parent's printed quarter and Shanghai's note 1 nine months less the half-year, tied to the consolidated three months", () => {
+    const c = driverById("cnc-intl")!;
+    const line = (id: string) => c.lines.find((l) => l.id === id)!;
+    expect([line("parent").current, line("parent").prior]).toEqual([mn(68_384_340_081), mn(71_704_304_678)]);
+    // Note 1(2) (₩k): 9M26 14,904,444 less H1 26 12,256,675; 9M25 16,183,049 less H1 25 12,140,094.
+    expect([line("shanghai").current, line("shanghai").prior]).toEqual([mn((14_904_444 - 12_256_675) * 1000), mn((16_183_049 - 12_140_094) * 1000)]);
+    expect(c.total).toEqual({ current: mn(70_783_782_116), prior: mn(75_360_612_333) });
+    for (const p of ["current", "prior"] as const) expect(Math.abs(c.lines.reduce((a, l) => a + l[p], 0) - c.total[p]), p).toBeLessThanOrEqual(0.11);
+  });
+
+  it("iFamily SC: II.4's sub-rows nine months less the half-year, tied to the income statement's three months", () => {
+    // II.4 sub-rows (₩k): [9M26, H1 26, 9M25, H1 25]; the 3Q25 report's totals row (exports ₩113,387,892k) is not used.
+    const r: Record<string, [number, number, number, number]> = {
+      exports: [105_883_500, 71_171_059, 111_484_683, 77_513_884],
+      domestic: [55_107_302, 36_725_876, 49_086_963, 31_601_084],
+      non_cosmetics: [8_084_014, 5_610_497, 4_948_988, 2_938_440],
+    };
+    const f = driverById("ifamily-sc")!;
+    expect(f.regionalSplit).toBe("not_disclosed");
+    for (const l of f.lines) {
+      const [c9, c6, p9, p6] = r[l.id];
+      expect([l.current, l.prior], l.id).toEqual([Math.round((c9 - c6) / 100) / 10, Math.round((p9 - p6) / 100) / 10]);
+    }
+    expect(f.total).toEqual({ current: mn(55_567_383_707), prior: mn(53_467_225_918) });
+    for (const p of ["current", "prior"] as const) expect(Math.abs(f.lines.reduce((a, l) => a + l[p], 0) - f.total[p]), p).toBeLessThanOrEqual(0.11);
   });
 });

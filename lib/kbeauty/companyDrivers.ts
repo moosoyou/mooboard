@@ -331,7 +331,7 @@ const Q3_26: MonthSpan = { label: "3Q26", from: "2026-07", to: "2026-09" };
 const Q3_25: MonthSpan = { label: "3Q25", from: "2025-07", to: "2025-09" };
 
 const REVIEWED = "2026-10-01";
-/** The 3Q26 re-transcription (Phase B): CLIO, Manyo, Silicon2, d'Alba, Cosmecca, Amorepacific, LG H&H and Cosmax, each tied to its income statement and re-derived. */
+/** The 3Q26 re-transcription (Phase B): CLIO, Manyo, Silicon2, d'Alba, Cosmecca, Amorepacific, LG H&H, Cosmax, Kolmar Korea, C&C International, iFamily SC and Genic, each tied to its income statement and re-derived. */
 const REVIEWED_3Q26 = "2026-11-21";
 
 const APR_DECK_2Q26 = "https://apr-in.aprd.io/ir/APR_%EA%B2%BD%EC%98%81%EC%8B%A4%EC%A0%81_2Q26_KOR_vF.pdf";
@@ -684,9 +684,8 @@ const CUSTOMERS: Record<string, CustomerConcentration> = {
 };
 
 /**
- * FIRST DISCLOSURE of each record's current period (2Q26 for APR; 3Q26 for
- * CLIO, Manyo, Silicon2, d'Alba, Cosmecca, Amorepacific, LG H&H and Cosmax;
- * H1 2026 for the rest). The
+ * FIRST DISCLOSURE of each record's current period (2Q26 for APR; H1 2026
+ * for VT; 3Q26 for the rest). The
  * H1 2026 and 2Q26 disclosures were read 2026-10-06 from the public DART filing list
  * (dart.fss.or.kr, 15 Jul – 6 Oct 2026, every results-bearing filing kept).
  * The earliest filing carrying the period's figures, by receipt date. A
@@ -700,7 +699,12 @@ const CUSTOMERS: Record<string, CustomerConcentration> = {
  * 21 Nov 2026). Silicon2's IR
  * notice of 10 Nov carries no figure; its deck and preliminary filing are both
  * dated 11 Nov. Manyo filed no 3Q26 preliminary results, so its quarterly
- * report (16 Nov) is the first disclosure.
+ * report (16 Nov) is the first disclosure. Kolmar Korea, C&C International,
+ * iFamily SC and Genic were read on the list again later that day (1 Oct –
+ * 21 Nov): Kolmar Korea's IR notice of 30 Oct names its 3Q26 call for 6 Nov,
+ * the day of its preliminary filing; iFamily SC (whose October filings are
+ * a third party's tender offer) and Genic filed no 3Q26 preliminary results,
+ * so their quarterly reports (16 Nov) are the first disclosure.
  */
 const PRELIM = "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))";
 const HALF_REPORT = "H1 2026 half-year report (반기보고서)";
@@ -711,7 +715,7 @@ const FIRST_DISCLOSURES: Record<string, FirstDisclosure> = {
   vt: { date: "2026-08-13", kind: "report", what: HALF_REPORT, url: dart("20260813001156") },
   // 3Q26 (2026-11-21). The deck is dated 13 Nov, the day after the preliminary filing.
   clio: { date: "2026-11-12", kind: "preliminary", what: PRELIM, url: dart("20261112900880") },
-  "ifamily-sc": { date: "2026-08-13", kind: "report", what: HALF_REPORT, url: dart("20260813000938") },
+  "ifamily-sc": { date: "2026-11-16", kind: "report", what: Q3_REPORT, url: dart("20261116000382") },
   manyo: { date: "2026-11-16", kind: "report", what: Q3_REPORT, url: dart("20261116001172") },
   // The 3Q26 results deck is dated the same day (2026-11-11); the DART receipt is cited.
   silicon2: { date: "2026-11-11", kind: "preliminary", what: PRELIM, url: dart("20261111900551") },
@@ -719,10 +723,10 @@ const FIRST_DISCLOSURES: Record<string, FirstDisclosure> = {
   "lg-hnh": { date: "2026-11-03", kind: "preliminary", what: PRELIM, url: dart("20261103800407") },
   cosmax: { date: "2026-11-11", kind: "preliminary", what: PRELIM, url: dart("20261111800375") },
   // The consolidated and the separate preliminary results were filed the same day; the consolidated one is cited.
-  "kolmar-korea": { date: "2026-08-12", kind: "preliminary", what: PRELIM, url: dart("20260812800082") },
+  "kolmar-korea": { date: "2026-11-06", kind: "preliminary", what: PRELIM, url: dart("20261106800151") },
   cosmecca: { date: "2026-11-06", kind: "preliminary", what: PRELIM, url: dart("20261106900602") },
-  "cnc-intl": { date: "2026-08-10", kind: "preliminary", what: PRELIM, url: dart("20260810900119") },
-  genic: { date: "2026-08-13", kind: "report", what: HALF_REPORT, url: dart("20260813001174") },
+  "cnc-intl": { date: "2026-11-09", kind: "preliminary", what: PRELIM, url: dart("20261109900490") },
+  genic: { date: "2026-11-16", kind: "report", what: Q3_REPORT, url: dart("20261116000972") },
 };
 
 export const COMPANY_DRIVERS: CompanyDriver[] = [
@@ -1206,6 +1210,10 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       { what: "2Q25 vs 2Q26 shares; Middle East +546%", url: VT_DECK, where: "2Q26 IR deck p.9" },
       { what: "Country lists per region", url: VT_DECK, where: "2Q26 IR deck p.11" },
       { what: "Brand-line mix (separate, H1 2026)", url: VT_DECK, where: "2Q26 IR deck p.19" },
+      // Checked 2026-11-21: the half-year report was amended on 2026-10-08 ([기재정정], rcpNo 20261008000451). Its
+      // correction statement lists two items only, both marked as related to a correction request: I.4-6 (treasury shares held) added,
+      // and the treasury-share report attached. No note, table or figure this record uses changed, so the original
+      // (20260813001156) stays cited.
       { what: "Separate and consolidated geography; sales to VT JAPAN (related parties)", url: dart("20260813001156"), where: "H1 2026 half-year report: separate note 4, separate note 27, consolidated note 4" },
       { what: "VTCUBEJAPAN as a 20.3% associate in 2025", url: dart("20250812000592"), where: "H1 2025 half-year report, equity-method investments" },
     ],
@@ -1361,28 +1369,37 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     ticker: "114840.KQ",
     exchange: "KOSDAQ",
     kind: "brand",
-    current: H1_26,
-    prior: H1_25,
+    // 3Q26 against 3Q25 (re-transcribed 2026-11-21; the H1 2026 record is in
+    // companyDriversArchive.ts). Every line is II.4's sub-rows, nine months
+    // less the half-year: 9M26 from the 3Q26 report, 9M25 from the 3Q25
+    // report (the 3Q26 table prints 2025 full year), each half from that
+    // year's half-year report. The 3Q25 report's totals row differs from its
+    // sub-rows (exports ₩113,387,892k against the cosmetics sub-row
+    // ₩111,484,683k, domestic lower by the same ₩1,903,209k); the sub-rows are
+    // used, as for every period. The lines sum to the income statement's
+    // three-month revenue (₩55,567,383,707 and ₩53,467,225,918) within ₩0.01mn.
+    current: Q3_26,
+    prior: Q3_25,
     basis:
-      "Consolidated export vs domestic sales (II.4, 'actual exports', including indirect exports through Korean distributors), from each year's half-year report on the same definition. No destination split exists in any 2025-26 filing, so there is no regional mix to weigh exports by: stock and shelf only.",
-    total: { current: 113_507.4, prior: 112_053.4 },
+      "Consolidated export vs domestic sales (II.4 sub-rows, 'actual exports', including indirect exports through Korean distributors), nine months less the half-year, each year from its own reports on the same definition. No destination split exists in any 2025-26 filing, so there is no regional mix to weigh exports by: stock and shelf only.",
+    total: { current: 55_567.4, prior: 53_467.2 },
     regionalSplit: "not_disclosed",
     lines: [
       {
         id: "exports",
         label: "Exports, cosmetics (수출; destination not disclosed)",
-        current: 71_171.1,
-        prior: 77_513.9,
+        current: 34_712.4,
+        prior: 33_970.8,
         mapping: "none",
         regions: [],
         exportLinked: true,
-        note: "Composition changed: H1 2026 adds overseas online consignment (6% of revenue, counted 'from this half'), which is recognised when the consignee sells on, after the customs shipment; the US subsidiary books retailer-facing prices. So the growth rate is not volume-comparable to customs FOB. The largest customer fell from ₩47.6bn to ₩33.8bn (−29.0%, ₩13.8bn), about three quarters of the ₩18.0bn derived fall in indirect exports through Korean distributors.",
+        note: "Composition changed: 2026 adds overseas online consignment (6% of nine-month revenue, counted from this year), which is recognised when the consignee sells on, after the customs shipment; the US subsidiary books retailer-facing prices. So the growth rate is not volume-comparable to customs FOB. Over the nine months the largest customer (A) bought ₩47.8bn against ₩64.5bn (note 33.3).",
       },
       {
         id: "domestic",
         label: "Domestic cosmetics (내수)",
-        current: 36_725.9,
-        prior: 31_601.1,
+        current: 18_381.4,
+        prior: 17_485.9,
         mapping: "none",
         regions: [],
         exportLinked: false,
@@ -1391,8 +1408,8 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       {
         id: "non_cosmetics",
         label: "Non-cosmetics, domestic (화장품사업부 외)",
-        current: 5_610.5,
-        prior: 2_938.4,
+        current: 2_473.5,
+        prior: 2_010.5,
         mapping: "none",
         regions: [],
         exportLinked: false,
@@ -1406,19 +1423,25 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     },
     sources: [
       {
-        what: "H1 2026 export / domestic sales and sales channels",
+        what: "9M26 export / domestic sales and sales channels",
+        url: "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261116000382&dcmNo=11657693&eleId=13&offset=22928&length=15916&dtd=dart4.xsd",
+        where: "3Q26 quarterly report, II.4",
+      },
+      { what: "Consolidated revenue, three months; customers at 10% or more and the customer-location split, nine months", url: dart("20261116000382"), where: "3Q26 quarterly report: consolidated income statement (2-2), notes 33.3, 33.4" },
+      {
+        what: "H1 2026 export / domestic sales (the half-year subtracted)",
         url: "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260813000938&dcmNo=11523893&eleId=13&offset=129870&length=15782&dtd=dart4.xsd",
         where: "H1 2026 half-year report, II.4",
       },
       {
-        what: "H1 2025 export / domestic sales (prior period, same definition)",
-        url: "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250814001244&dcmNo=10764349&eleId=13&offset=102456&length=14487&dtd=dart4.xsd",
-        where: "H1 2025 half-year report, II.4",
+        what: "9M25 export / domestic sales (prior period, same definition; sub-rows)",
+        url: "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114000329&dcmNo=10877791&eleId=13&offset=26511&length=14549&dtd=dart4.xsd",
+        where: "3Q25 quarterly report, II.4",
       },
       {
-        what: "Customer-location split (a different cut, cross-check only) and its basis statement",
-        url: "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260813000938&dcmNo=11523893&eleId=24&offset=381990&length=223084&dtd=dart4.xsd",
-        where: "H1 2026 notes 25.1(2), 33.4, 1.3",
+        what: "H1 2025 export / domestic sales (the half-year subtracted)",
+        url: "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250814001244&dcmNo=10764349&eleId=13&offset=102456&length=14487&dtd=dart4.xsd",
+        where: "H1 2025 half-year report, II.4",
       },
       { what: "Company estimate of its share of Korea's colour-cosmetics exports (about 7%, 2024)", url: dart("20260320000432"), where: "FY2025 annual report (amended), II.7" },
     ],
@@ -1426,11 +1449,11 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     customers: CUSTOMERS["ifamily-sc"],
     confidence: "not_disclosed",
     caveats: [
-      "No regional or country revenue split exists for H1 2026, H1 2025 or FY2025; do not assign rom&nd revenue to Japan or any other region.",
+      "No regional or country revenue split exists for 3Q26, 3Q25, H1 2026, H1 2025 or FY2025; do not assign rom&nd revenue to Japan or any other region.",
       "rom&nd is itself a visible part of Korea's makeup exports (the company estimated about 7% in 2024), so the two would not be independent signals.",
-      "The customer-location note is a different cut: overseas-located customers were ₩34.8bn vs ₩23.1bn (+50.5%), while exports via Korean distributors fell 33%.",
+      "The customer-location note is a different cut, nine months only: overseas-located customers were ₩53.1bn vs ₩40.1bn (+32.4%), while exports in II.4 fell from ₩111.5bn to ₩105.9bn over the nine months.",
     ],
-    reviewed: REVIEWED,
+    reviewed: REVIEWED_3Q26,
   },
 
   // ── Manyo Factory ──────────────────────────────────────────────────────
@@ -2160,29 +2183,39 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     ticker: "161890.KS",
     exchange: "KOSPI",
     kind: "odm",
-    current: H1_26,
-    prior: H1_25,
+    // 3Q26 against 3Q25 (re-transcribed 2026-11-21; the H1 2026 record is in
+    // companyDriversArchive.ts). The parent's three-month revenue is printed
+    // (separate income statement) and equals nine months less the half-year.
+    // The entity lines are II.4 revenue by entity, nine months less the
+    // half-year: 9M26 from the 3Q26 report, 9M25 from the 3Q25 report (the
+    // 3Q26 table prints 2025 full year, not 9M25), each half from that year's
+    // half-year report. Non-cosmetics is note 23, nine months less the
+    // half-year; the cosmetics eliminations are the cosmetics segment less the
+    // entities. The lines sum to the consolidated three-month revenue
+    // (₩828,165,850,065 and ₩683,014,538,376) within ₩0.1mn.
+    current: Q3_26,
+    prior: Q3_25,
     basis:
-      "Entity and segment. The parent's separate revenue; overseas plants and other cosmetics subsidiaries from II.4 revenue by entity (each year's report, same table design); cosmetics eliminations derived; non-cosmetics segments from note 23. Lines reconcile to consolidated revenue.",
-    total: { current: 1_589_313.2, prior: 1_383_934.9 },
+      "Entity and segment, three months. The parent's separate revenue (printed for the quarter); overseas plants and other cosmetics subsidiaries from II.4 revenue by entity (nine months less the half-year, each from that year's reports, same table design); cosmetics eliminations derived; non-cosmetics segments from note 23. Lines reconcile to consolidated three-month revenue.",
+    total: { current: 828_165.9, prior: 683_014.5 },
     regionalSplit: "disclosed",
     lines: [
       {
         id: "parent",
         label: "Korea parent, Kolmar Korea (한국콜마㈜, separate)",
-        current: 773_447.7,
-        prior: 602_472.6,
+        current: 433_674.7,
+        prior: 321_983.3,
         mapping: "proxy",
         regions: ["WORLD"],
         exportLinked: true,
         historySeries: "kolmar-korea.parent.revenue",
-        note: "More than 92% domestic, so the export link runs through customers (top five 36.0% vs 34.2%). Direct exports ₩55.6bn vs ₩45.6bn (France, China, other). Includes rental income and the toothpaste business — HS 3306, outside the cosmetics basket, size not disclosed — which the board approved transferring to an affiliate with 2026-11-02 as the planned closing date, breaking the series from then. Sales to subsidiaries are small (₩7.3bn vs ₩5.0bn).",
+        note: "93.4% booked in Korea (3Q25 91.2%), so the export link runs through customers (top five 41.2% in the 3Q26 report, 36.0% in the H1 2026 report). Direct exports ₩28.7bn vs ₩28.3bn (France ₩19.3bn vs ₩15.0bn, China ₩1.4bn vs ₩0.8bn, other ₩8.1bn vs ₩12.5bn; separate note 23, nine months less the half-year). Includes rental income and the toothpaste business — HS 3306, outside the cosmetics basket, size not disclosed — which the board approved transferring to an affiliate with 2026-11-02 as the planned closing date, after this quarter, breaking the series from then.",
       },
       {
         id: "wuxi",
         label: "China plant, Kolmar Cosmetics (Wuxi)",
-        current: 105_168,
-        prior: 91_539,
+        current: 30_393,
+        prior: 31_822,
         mapping: "none",
         regions: [],
         exportLinked: false,
@@ -2191,8 +2224,8 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       {
         id: "usa",
         label: "US plant, HK Kolmar USA",
-        current: 31_179,
-        prior: 40_025,
+        current: 18_041,
+        prior: 8_119,
         mapping: "none",
         regions: [],
         exportLinked: false,
@@ -2201,8 +2234,8 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       {
         id: "canada",
         label: "Canada plant, HK Kolmar Canada",
-        current: 17_615,
-        prior: 18_732,
+        current: 8_123,
+        prior: 9_239,
         mapping: "none",
         regions: [],
         exportLinked: false,
@@ -2211,18 +2244,18 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       {
         id: "other_subs",
         label: "Other cosmetics subsidiaries",
-        current: 71_643,
-        prior: 17_406,
+        current: 33_717,
+        prior: 9_181,
         mapping: "none",
         regions: [],
         exportLinked: false,
-        note: "Not like-for-like: the perimeter changed. Kolmar UX (콜마유엑스) was consolidated during H1 2025 and Kolmask (콜마스크) in 2026; MOD Materials (엠오디머티어리얼즈) was sold in 2026.",
+        note: "Not like-for-like: the perimeter changed. Kolmar UX (콜마유엑스) was consolidated during H1 2025 (₩23.8bn of this quarter) and Kolmask (콜마스크) in 2026 (₩8.8bn); MOD Materials (엠오디머티어리얼즈) was sold in 2026.",
       },
       {
         id: "cosmetics_elim",
         label: "Cosmetics intra-group eliminations (derived)",
-        current: -57_716.7,
-        prior: -16_181.9,
+        current: -22_246.7,
+        prior: -8_967.6,
         mapping: "none",
         regions: [],
         exportLinked: false,
@@ -2232,8 +2265,8 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       {
         id: "non_cosmetics",
         label: "Non-cosmetics segments: pharma (HK inno.N), food, packaging (Yonwoo)",
-        current: 647_977.2,
-        prior: 629_942.3,
+        current: 326_463.9,
+        prior: 311_637.9,
         mapping: "none",
         regions: [],
         exportLinked: false,
@@ -2245,8 +2278,14 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       rationale: `${ODM_RATIONALE} The parent is one cosmetics ODM segment (skincare, large sun-care volumes, makeup) with no parent-level category split.`,
     },
     sources: [
-      { what: "Segments, consolidated and separate regional notes; revenue by entity", url: dart("20260814002721"), where: "H1 2026 half-year report: note 23 (consolidated and separate), II.4" },
-      { what: "H1 2025 revenue by entity and regional note", url: dart("20250814003001"), where: "H1 2025 half-year report: II.4, note 23" },
+      {
+        what: "Parent separate revenue (three months and nine months); consolidated revenue; segments and the parent's regional note; revenue by entity (nine months)",
+        url: dart("20261116001508"),
+        where: "3Q26 quarterly report: separate income statement (4-2), consolidated income statement (2-2), note 23 (consolidated and separate), II.4",
+      },
+      { what: "The half-year figures subtracted: revenue by entity, segments, the parent's regional note", url: dart("20260814002721"), where: "H1 2026 half-year report: II.4, note 23 (consolidated and separate)" },
+      { what: "9M25 revenue by entity (the 3Q26 table prints 2025 full year instead)", url: dart("20251114001172"), where: "3Q25 quarterly report, II.4" },
+      { what: "H1 2025 revenue by entity", url: dart("20250814003001"), where: "H1 2025 half-year report, II.4" },
       { what: "Toothpaste business transfer to an affiliate (planned closing 2026-11-02)", url: dart("20261001000180"), where: "특수관계인에대한영업양도, 2026-10-01" },
     ],
     firstDisclosure: FIRST_DISCLOSURES["kolmar-korea"],
@@ -2254,10 +2293,10 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     confidence: "verified",
     caveats: [
       "The consolidated customer-location split mixes in pharma and packaging; use the parent line for K-beauty.",
-      "The parent's revenue is more than 92% domestic, so it does not track any one export region.",
+      "More than 90% of the parent's revenue is booked in Korea, so it does not track any one export region.",
       "The parent also books sales to affiliate Kolmar BNH gross before paid-materials netting, so the recognised amount is not disclosed.",
     ],
-    reviewed: REVIEWED,
+    reviewed: REVIEWED_3Q26,
   },
 
   // ── Cosmecca Korea ─────────────────────────────────────────────────────
@@ -2413,28 +2452,38 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     ticker: "352480.KQ",
     exchange: "KOSDAQ",
     kind: "odm",
-    current: H1_26,
-    prior: H1_25,
+    // 3Q26 against 3Q25 (re-transcribed 2026-11-21; the H1 2026 record is in
+    // companyDriversArchive.ts). The parent's three-month revenue is printed
+    // (separate income statement); the Shanghai plant's is note 1(2) nine
+    // months less the half-year (3Q26 report: 9M26 ₩14,904,444k and 9M25
+    // ₩16,183,049k; H1 2026 report: ₩12,256,675k and ₩12,140,094k); the
+    // adjustment is the consolidated three-month revenue (₩70,783,782,116 and
+    // ₩75,360,612,333) less the two, within ₩1mn of II.4's nine months less
+    // the half-year. The parent's domestic sales and exports by destination
+    // are II.4, nine months less the half-year (9M25 from the 3Q25 report,
+    // H1 2025 from the H1 2025 report: the 3Q26 table prints 2025 full year).
+    current: Q3_26,
+    prior: Q3_25,
     basis:
-      "Entity. The parent's separate revenue, the Shanghai plant's own revenue (note 1, both periods) and the consolidation adjustment (II.4). The parent's export destinations for both years come from each year's II.4 export table (same design).",
-    total: { current: 144_158.4, prior: 139_879.5 },
+      "Entity, three months. The parent's separate revenue (printed for the quarter), the Shanghai plant's own revenue (note 1, nine months less the half-year) and the consolidation adjustment (derived). The parent's export destinations for both years come from each year's II.4 export table (same design), nine months less the half-year.",
+    total: { current: 70_783.8, prior: 75_360.6 },
     regionalSplit: "disclosed",
     lines: [
       {
         id: "parent",
         label: "Korea parent, C&C International (㈜씨앤씨인터내셔널, separate)",
-        current: 132_673.2,
-        prior: 129_190.0,
+        current: 68_384.3,
+        prior: 71_704.3,
         mapping: "proxy",
         regions: ["WORLD"],
         exportLinked: true,
-        note: "Domestic ₩88.4bn vs ₩73.6bn (+20.1%); direct exports ₩44.3bn vs ₩55.6bn (−20.3%) — Americas ₩32.1bn vs ₩41.0bn, Asia ₩4.7bn vs ₩7.2bn, Europe/Middle East/Oceania ₩7.5bn vs ₩7.3bn (shipping destination, inferred). Top-3 customers, located in Korea and North America, were about 24.5% of revenue (H1 2025: about 28.0%). Makeup is 98% of parent revenue.",
+        note: "Domestic ₩44.6bn vs ₩36.6bn (+21.9%); direct exports ₩23.8bn vs ₩35.2bn (−32.2%) — Americas ₩15.7bn vs ₩27.2bn, Asia ₩2.9bn vs ₩3.5bn, Europe/Middle East/Oceania ₩5.2bn vs ₩4.4bn (shipping destination, inferred). Top-3 customers, located in Korea and North America, were about 25% of revenue in the 3Q26 report (H1 2026 report: about 24.5%; H1 2025 report: about 28.0%). Makeup is 98.8% of the quarter's parent revenue.",
       },
       {
         id: "shanghai",
         label: "China plant, C&C Shanghai",
-        current: 12_256.7,
-        prior: 12_140.1,
+        current: 2_647.8,
+        prior: 4_043.0,
         mapping: "none",
         regions: [],
         exportLinked: false,
@@ -2443,39 +2492,45 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       {
         id: "adjustment",
         label: "Consolidation adjustment (연결조정)",
-        current: -771.4,
-        prior: -1_450.6,
+        current: -248.3,
+        prior: -386.6,
         mapping: "none",
         regions: [],
         exportLinked: false,
-        note: "As in II.4.",
+        derived: "Consolidated revenue less the parent and Shanghai",
+        note: "Within ₩1mn of II.4's adjustment, nine months less the half-year.",
       },
     ],
     categories: {
       groups: [{ id: "all", label: "All cosmetics", buckets: ALL_BUCKETS, compared: true }],
-      rationale: `${ODM_RATIONALE} For C&C the premise is weakest: its direct exports, with destinations disclosed for both years, were a third of parent revenue in H1 2026 (₩44.3bn of ₩132.7bn, ₩32.1bn of it to the Americas; see the parent line). The World default is kept so every ODM is read on one rule, although C&C is also a colour specialist (makeup 98.9% of revenue); Makeup exports are carried beside it as a labelled context comparison.`,
+      rationale: `${ODM_RATIONALE} For C&C the premise is weakest: its direct exports, with destinations disclosed for both years, were about a third of parent revenue in 3Q26 (₩23.8bn of ₩68.4bn, ₩15.7bn of it to the Americas; see the parent line). The World default is kept so every ODM is read on one rule, although C&C is also a colour specialist (makeup 98.9% of revenue in H1 2026, 98.8% of the parent's in 3Q26); Makeup exports are carried beside it as a labelled context comparison.`,
     },
     secondary: {
       label: "Makeup exports (context)",
       note:
-        "Colour cosmetics are 98.9% of revenue (lip 57%, base 24%, eye 18%), and all-cosmetics exports are dominated by skincare and functional lines. Functional & sun care is left out: SPF bases may be filed there, but base is at most a quarter of revenue and the SPF part is unquantified. Context beside the ODM default, not a replacement for it.",
+        "Colour cosmetics are 98.9% of revenue (lip 57%, base 24%, eye 18%; H1 2026), and all-cosmetics exports are dominated by skincare and functional lines. Functional & sun care is left out: SPF bases may be filed there, but base is at most a quarter of revenue and the SPF part is unquantified. Context beside the ODM default, not a replacement for it.",
       categories: {
         groups: [{ id: "makeup", label: "Makeup", buckets: ["makeup"], compared: true }],
         rationale: "C&C's own category, shown as context only.",
       },
     },
     sources: [
-      { what: "Parent separate revenue; Shanghai revenue; regional notes; II.4 sales and exports by destination", url: dart("20260814002473"), where: "H1 2026 half-year report: separate income statement, note 1, notes 34-35, II.4" },
+      {
+        what: "Parent separate revenue (three months and nine months); consolidated revenue; Shanghai revenue (nine months, both years); II.4 sales and exports by destination (nine months)",
+        url: dart("20261116000807"),
+        where: "3Q26 quarterly report: separate income statement (4-2), consolidated income statement (2-2), note 1(2), II.4",
+      },
+      { what: "The half-year figures subtracted: Shanghai revenue (both years), sales and exports by destination", url: dart("20260814002473"), where: "H1 2026 half-year report: note 1(2), II.4" },
+      { what: "9M25 sales and exports by destination", url: dart("20251114000902"), where: "3Q25 quarterly report, II.4" },
       { what: "H1 2025 sales and exports by destination", url: dart("20250814001817"), where: "H1 2025 half-year report, II.4" },
     ],
     firstDisclosure: FIRST_DISCLOSURES["cnc-intl"],
     customers: CUSTOMERS["cnc-intl"],
     confidence: "verified",
     caveats: [
-      "The notes and II.4 classify part of the exports differently (Asia differs by about ₩1bn).",
-      "The parent posted an H1 2026 net loss (other expenses ₩15.9bn); revenue is unaffected.",
+      "In the half-year report the notes and II.4 classified part of the exports differently (Asia differed by about ₩1bn); the destinations here are II.4's.",
     ],
-    reviewed: REVIEWED,
+    reviewed: REVIEWED_3Q26,
   },
 
   // ── Genic ──────────────────────────────────────────────────────────────
@@ -2486,22 +2541,27 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
     ticker: "123330.KQ",
     exchange: "KOSDAQ",
     kind: "odm",
-    current: H1_26,
-    prior: H1_25,
+    // 3Q26 against 3Q25 (re-transcribed 2026-11-21; the H1 2026 record is in
+    // companyDriversArchive.ts). Printed, not derived: consolidated note 4(2)
+    // and 4(3) have three-month columns for both years. Each equals nine
+    // months less the half-year (H1 2026 report note 4, ₩k), and the totals
+    // equal the income statement's three-month revenue.
+    current: Q3_26,
+    prior: Q3_25,
     basis:
-      "Entity. The Korea parent's separate revenue equals consolidated revenue in both periods; the only subsidiary, a small Chinese sales company, adds no external revenue.",
-    total: { current: 78_566.4, prior: 42_476.9 },
+      "Entity, three months. The Korea parent's revenue equals consolidated revenue in both quarters; the only subsidiary, a small Chinese sales company, booked no revenue in the nine months of either year.",
+    total: { current: 52_816.4, prior: 23_555.4 },
     regionalSplit: "disclosed",
     lines: [
       {
         id: "parent",
         label: "Korea parent, Genic (㈜제닉; equals consolidated)",
-        current: 78_566.4,
-        prior: 42_476.9,
+        current: 52_816.4,
+        prior: 23_555.4,
         mapping: "proxy",
         regions: ["WORLD"],
         exportLinked: true,
-        note: "Customer location (inferred): Korea ₩72.8bn vs ₩38.9bn; Europe ₩4.8bn vs ₩2.5bn; North America and Asia under ₩1bn each. Hydrogel face masks ₩62.9bn vs ₩33.1bn (+90.2%). One customer took ₩54.8bn vs ₩29.3bn (69.8% vs 68.9%; the H1 2025 report's C사 carries the identical ₩29.3bn, so it is inferred to be the same customer, not stated); the filing does not name it.",
+        note: "Customer location (inferred; note 4(3), three months): Korea ₩48.9bn vs ₩22.0bn; Europe ₩2.7bn vs ₩1.2bn; North America ₩0.8bn vs ₩0.1bn; Asia ₩0.4bn vs ₩0.3bn. Goods bought in for resale were ₩4.0bn of the quarter (₩0.03bn in 3Q25; note 4(2)). One customer, not named, took ₩95.3bn of the nine months' ₩131.4bn (72.5%) against ₩42.3bn of ₩66.0bn (64.1%) (note 4(5), nine months only); in H1 2026 it took ₩54.8bn vs ₩29.3bn (69.8% vs 68.9%; the H1 2025 report's C사 carries the identical ₩29.3bn, so it is inferred to be the same customer, not stated). Hydrogel face masks were ₩101.9bn, 77.5% of nine-month revenue (II.4).",
       },
     ],
     categories: {
@@ -2518,20 +2578,21 @@ export const COMPANY_DRIVERS: CompanyDriver[] = [
       },
     },
     sources: [
-      { what: "Separate and consolidated revenue; regional note; customer A with its prior-period comparative", url: dart("20260813001174"), where: "H1 2026 half-year report: income statement, note 4(3), note 4(5)" },
-      { what: "Product lines (shares of revenue), exports, customers", url: dart("20260813001174"), where: "H1 2026 half-year report, II.4 (품목별 매출 현황)" },
+      { what: "Revenue by type and by region, three months and nine months; customer A, nine months", url: dart("20261116000972"), where: "3Q26 quarterly report: consolidated note 4(2), 4(3), 4(5); income statements" },
+      { what: "Product lines (shares of nine-month revenue), domestic and export sales, customers", url: dart("20261116000972"), where: "3Q26 quarterly report, II.4" },
+      { what: "The half-year figures subtracted (the nine-months-less-half-year check)", url: dart("20260813001174"), where: "H1 2026 half-year report: income statement, note 4(2), 4(3)" },
+      { what: "H1 2026 product lines (the context comparison's shares), customers", url: dart("20260813001174"), where: "H1 2026 half-year report, II.4 (품목별 매출 현황)" },
       { what: "Functional products named in the R&D results (a barrier cream, a sunscreen)", url: dart("20260813001174"), where: "H1 2026 half-year report, II.6 (연구개발 실적)" },
-      { what: "H1 2025 product lines, exports, customers", url: dart("20250814002438"), where: "H1 2025 half-year report, II.4" },
     ],
     firstDisclosure: FIRST_DISCLOSURES["genic"],
     customers: CUSTOMERS["genic"],
     confidence: "verified",
     caveats: [
-      "About 92% of revenue is booked in Korea (92.6% in H1 2026, 91.6% in H1 2025), mostly to one unnamed customer; the export link runs only through that customer's exports, whose destinations are not disclosed.",
-      "The regional note's foreign rows are below II.4 export sales in both periods (by ₩0.43bn and ₩0.28bn); the filing does not explain the gap.",
+      "About 92% of revenue is booked in Korea (92.5% in 3Q26, 93.3% in 3Q25), mostly to one unnamed customer; the export link runs only through that customer's exports, whose destinations are not disclosed.",
+      "Goods bought in for resale (상품매출) rose from ₩0.03bn to ₩4.0bn of the quarter, so part of the growth is not Genic's own manufacturing.",
       "No IR deck: the filing is the only source.",
     ],
-    reviewed: REVIEWED,
+    reviewed: REVIEWED_3Q26,
   },
 ];
 

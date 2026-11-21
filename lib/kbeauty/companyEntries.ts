@@ -29,9 +29,11 @@ import { readLetters, type EntryMark } from "./tradeNotes";
  *    outgrowth per name, the results-day line, "now compared"). The
  *    company's own figures (revenue, its growth) are never lettered: they are
  *    not customs reads.
- *  · No 10-year point reaches Aug 2026 yet (the registers run through 2Q26);
- *    the tests fail as soon as one does, so that view's filed comparisons are
- *    lettered before such a point is transcribed.
+ *  · No 10-year point on a line reading World or Rest of world reaches Aug
+ *    2026 yet: Amorepacific's and LG H&H's registers run through 3Q26 on
+ *    named destinations only, and Cosmax's and Kolmar Korea's, whose lines
+ *    read World, stay through 2Q26. The tests fail as soon as such a point is
+ *    added, so that view's filed comparisons are lettered first.
  * Each view lists the entries its figures letter once (`companiesEntries`),
  * in the entry's own words; a figure is never changed or withheld for it.
  */

@@ -1,0 +1,155 @@
+{
+  "companyId": "cnc-intl",
+  "name": "C&C International",
+  "nameKo": "씨앤씨인터내셔널",
+  "ticker": "352480.KQ",
+  "exchange": "KOSDAQ",
+  "kind": "odm",
+  "current": {
+    "label": "H1 2026",
+    "from": "2026-01",
+    "to": "2026-06"
+  },
+  "prior": {
+    "label": "H1 2025",
+    "from": "2025-01",
+    "to": "2025-06"
+  },
+  "basis": "Entity. The parent's separate revenue, the Shanghai plant's own revenue (note 1, both periods) and the consolidation adjustment (II.4). The parent's export destinations for both years come from each year's II.4 export table (same design).",
+  "total": {
+    "current": 144158.4,
+    "prior": 139879.5
+  },
+  "regionalSplit": "disclosed",
+  "lines": [
+    {
+      "id": "parent",
+      "label": "Korea parent, C&C International (㈜씨앤씨인터내셔널, separate)",
+      "current": 132673.2,
+      "prior": 129190,
+      "mapping": "proxy",
+      "regions": [
+        "WORLD"
+      ],
+      "exportLinked": true,
+      "note": "Domestic ₩88.4bn vs ₩73.6bn (+20.1%); direct exports ₩44.3bn vs ₩55.6bn (−20.3%) — Americas ₩32.1bn vs ₩41.0bn, Asia ₩4.7bn vs ₩7.2bn, Europe/Middle East/Oceania ₩7.5bn vs ₩7.3bn (shipping destination, inferred). Top-3 customers, located in Korea and North America, were about 24.5% of revenue (H1 2025: about 28.0%). Makeup is 98% of parent revenue."
+    },
+    {
+      "id": "shanghai",
+      "label": "China plant, C&C Shanghai",
+      "current": 12256.7,
+      "prior": 12140.1,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Local Chinese sales, mostly lip products."
+    },
+    {
+      "id": "adjustment",
+      "label": "Consolidation adjustment (연결조정)",
+      "current": -771.4,
+      "prior": -1450.6,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "As in II.4."
+    }
+  ],
+  "categories": {
+    "groups": [
+      {
+        "id": "all",
+        "label": "All cosmetics",
+        "buckets": [
+          "skincare",
+          "functional",
+          "makeup",
+          "sheet_masks",
+          "other"
+        ],
+        "compared": true
+      }
+    ],
+    "rationale": "The ODM rule, the board's default: the Korea entity is compared with Korea's total cosmetics exports to the World, because most of its sales go to brand owners whose onward export destinations are not disclosed. Its own direct exports, where disclosed, are named in the line note. For C&C the premise is weakest: its direct exports, with destinations disclosed for both years, were a third of parent revenue in H1 2026 (₩44.3bn of ₩132.7bn, ₩32.1bn of it to the Americas; see the parent line). The World default is kept so every ODM is read on one rule, although C&C is also a colour specialist (makeup 98.9% of revenue); Makeup exports are carried beside it as a labelled context comparison."
+  },
+  "secondary": {
+    "label": "Makeup exports (context)",
+    "note": "Colour cosmetics are 98.9% of revenue (lip 57%, base 24%, eye 18%), and all-cosmetics exports are dominated by skincare and functional lines. Functional & sun care is left out: SPF bases may be filed there, but base is at most a quarter of revenue and the SPF part is unquantified. Context beside the ODM default, not a replacement for it.",
+    "categories": {
+      "groups": [
+        {
+          "id": "makeup",
+          "label": "Makeup",
+          "buckets": [
+            "makeup"
+          ],
+          "compared": true
+        }
+      ],
+      "rationale": "C&C's own category, shown as context only."
+    }
+  },
+  "sources": [
+    {
+      "what": "Parent separate revenue; Shanghai revenue; regional notes; II.4 sales and exports by destination",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002473",
+      "where": "H1 2026 half-year report: separate income statement, note 1, notes 34-35, II.4"
+    },
+    {
+      "what": "H1 2025 sales and exports by destination",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814001817",
+      "where": "H1 2025 half-year report, II.4"
+    }
+  ],
+  "firstDisclosure": {
+    "date": "2026-08-10",
+    "kind": "preliminary",
+    "what": "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))",
+    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260810900119"
+  },
+  "customers": {
+    "basis": "consolidated",
+    "measure": "top3",
+    "current": {
+      "state": "value",
+      "period": "H1 2026 report",
+      "pct": 24.5,
+      "how": "stated",
+      "approximate": true
+    },
+    "prior": {
+      "state": "value",
+      "period": "H1 2025 report",
+      "pct": 27.97,
+      "how": "stated",
+      "approximate": true
+    },
+    "notes": [
+      "The top three are located in Korea and North America. The consolidated note says no customer reached 10% in either half.",
+      "On the parent basis, separate note 35 lists one customer at ₩13,811,650k, ratio 0.1041 (10.41% of parent revenue; 9.58% of consolidated, derived). That table has no period heading: it is dated to H1 2026 only because the ratio matches that denominator. The H1 2025 separate note is silent."
+    ],
+    "sources": [
+      {
+        "what": "Top three customers about 24.5% of revenue",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002473",
+        "where": "H1 2026 half-year report, II.4 (5) (주요 매출처)"
+      },
+      {
+        "what": "No customer at 10% or more (consolidated); parent customer 1, ratio 0.1041",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002473",
+        "where": "H1 2026 half-year report: consolidated note 34; separate note 35"
+      },
+      {
+        "what": "Top three customers about 27.97% of revenue; no customer at 10% or more",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814001817",
+        "where": "H1 2025 half-year report: II.4 (5); consolidated note 31(2)"
+      }
+    ]
+  },
+  "confidence": "verified",
+  "caveats": [
+    "The notes and II.4 classify part of the exports differently (Asia differs by about ₩1bn).",
+    "The parent posted an H1 2026 net loss (other expenses ₩15.9bn); revenue is unaffected."
+  ],
+  "reviewed": "2026-10-01"
+}

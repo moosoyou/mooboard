@@ -844,13 +844,13 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     name: "Company revenue by region",
     feeds: "Companies; the Overview's Companies tile",
     measures:
-      "Revenue by the regions each of the 14 core listed names discloses, against the same months a year earlier: 3Q26 against 3Q25 for d'Alba, CLIO, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax and Cosmecca; 2Q26 against 2Q25 for APR, which discloses regions by quarter; H1 2026 against H1 2025 for the rest. " +
+      "Revenue by the regions each of the 14 core listed names discloses, against the same months a year earlier: 3Q26 against 3Q25 for d'Alba, CLIO, iFamily SC, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax, Kolmar Korea, Cosmecca, C&C International and Genic; 2Q26 against 2Q25 for APR, which discloses regions by quarter; H1 2026 against H1 2025 for VT, which discloses regions only for the half-year. " +
       "Transcribed line by line from DART filings (half-year and quarterly report notes) and IR decks, in each company's own taxonomy (customer location, selling entity, shipping destination or management accounting); each record links its sources. " +
       "Each line is mapped to the Korea Customs export regions it sells into, or to none (domestic sales, overseas plants), and compared in the company's own customs categories; an ODM's Korea entity is compared with total cosmetics exports to the World, and Cosmecca's Englewood Lab Korea with exports to the United States. " +
       "Amounts are KRW as filed, converted to USD at each period's average USD/KRW.",
     cadence:
-      "Curated, not fetched: transcribed from the filings, then re-derived independently from the same filings in a second pass on 2026-10-01; the 3Q26 records (d'Alba, CLIO, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax, Cosmecca) were tied to each income statement and re-derived on 2026-11-21; every record links its sources. " +
-      "A quarter where a company discloses its regions for it — printed for three months (CLIO's and Amorepacific's decks, Manyo's note, Cosmax's parent), or nine months less the half-year on the lines both reports name (Silicon2, d'Alba, LG H&H, Cosmax, Cosmecca) — otherwise, or until that quarter's filing is transcribed, the half-year. The H1 2026 half-year reports were filed on DART on 11–14 August 2026 and the 3Q26 quarterly reports on 13–16 November 2026, about six weeks after each period ended; a record stands until the next filing is read. " +
+      "Curated, not fetched: transcribed from the filings, then re-derived independently from the same filings in a second pass on 2026-10-01; the 3Q26 records (d'Alba, CLIO, iFamily SC, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax, Kolmar Korea, Cosmecca, C&C International, Genic) were tied to each income statement and re-derived on 2026-11-21; every record links its sources. " +
+      "A quarter where a company discloses its regions for it — printed for three months (CLIO's and Amorepacific's decks, Manyo's and Genic's notes, the parents of Cosmax, Kolmar Korea and C&C International), or nine months less the half-year on the lines both reports name (Silicon2, d'Alba, LG H&H, Cosmax, Kolmar Korea, Cosmecca, C&C International, iFamily SC) — otherwise, or until that quarter's filing is transcribed, the half-year. The H1 2026 half-year reports were filed on DART on 11–14 August 2026 and the 3Q26 quarterly reports on 13–16 November 2026, about six weeks after each period ended; a record stands until the next filing is read. " +
       "Every revenue record is archived unchanged when a new filing replaces it, and each keeps the date of the company's first disclosure of its period.",
     limits: [
       "Compared revenue is the lines with an export comparator — for an ODM its Korea entity — not total revenue; the filing's total is shown beside it.",
@@ -868,7 +868,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "A company with no compared line in its filed comparison (iFamily SC, which discloses no regional split) shows its total revenue only there and is not in the Overview's count of companies compared.",
       "No reading of a quarter a company has not filed: every figure is of a filed period, and the export months after it are not set against any company.",
       "A sentence keeps only its complete clauses; the identity line and the totals row only when all three terms are complete.",
-      "Periods not moved to 3Q26: APR's 3Q26 deck gives its regions as rounded shares, not amounts, so APR stays on 2Q26; VT discloses regions only for the half-year, so it stays on H1 2026. Kolmar Korea, C&C International, iFamily SC and Genic stay on H1 2026 until their 3Q26 filings are transcribed.",
+      "Periods not moved to 3Q26: APR's 3Q26 deck, in Korean and in English, gives its regions as rounded shares, not amounts, and its 3Q26 quarterly report has no regional split, so APR stays on 2Q26; VT discloses regions only for the half-year, so it stays on H1 2026. Every other company is on 3Q26.",
     ],
   },
   {
@@ -881,7 +881,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Each compared line is set against Korea Customs exports (all cosmetics, FOB USD) to the regions it maps to, over the same three months a year apart — or, in the trailing measure, the four quarters to a quarter against the four before; the company's USD growth less the market's is the difference, in pp. " +
       "Each line has a link class — shipment, market, proxy or none — which says what its revenue is next to the customs figure (below).",
     cadence:
-      "Curated, not fetched: transcribed from the quarterly, half-year and annual reports and checked against the same filings by an independent second pass, whose corrections win; figures last re-derived on 2026-10-03 (Cosmax's on 2026-10-02). Each new quarter is added after its filing. " +
+      "Curated, not fetched: transcribed from the quarterly, half-year and annual reports and checked against the same filings by an independent second pass, whose corrections win; figures last re-derived on 2026-10-03 (Cosmax's on 2026-10-02); Amorepacific's and LG H&H's 3Q26 quarters added on 2026-11-21, from their 3Q26 reports (and Amorepacific's 3Q26 deck). Each new quarter is added after its filing. " +
       "The market side moves with each new month of Korea Customs figures; a comparison needs both its windows among the months the board stores, so the first quarter compared is now 4Q17 (Kolmar Korea's, 3Q18). " +
       `The comparison reads Korea Customs figures from ${monthLabel(CUSTOMS_BANK_FROM)} only, the span it was reviewed for, even where the board stores earlier months.`,
     limits: [
@@ -903,6 +903,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "A quarter whose USD/KRW average is missing has no USD rate (KRW stays).",
       "The stat boxes and the default readout read the newest COMPARED quarter, however old; a line with none has no boxes, and a basis with no charted line is not offered.",
       "Which lines are not compared, and why, is each company's Long-run disclosure; so are the notes about what the card does not show.",
+      "Cosmax's and Kolmar Korea's 3Q26 quarters are not added yet: their lines are set against exports to the World, whose August 2026 holds a lettered customs entry, and the 10-year view does not yet letter a filed quarter. They stay through 2Q26 until it does.",
     ],
   },
   {

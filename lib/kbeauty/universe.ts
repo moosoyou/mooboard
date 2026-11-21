@@ -1500,7 +1500,10 @@ export const KBEAUTY_COMPANIES: Company[] = [
     channelMateriality: "not_applicable",
     channelNote: "The holdco of an ODM — two steps from the shelf. A customer's slot is not its revenue.",
     // H1 2026 반기보고서 (KRX KIND copy acptno 20260814001865) — history and the associate accounting;
-    // the 27.23% and the equity method re-read in the Q3 2026 quarterly report (분기보고서).
+    // the 27.23% and the equity method re-read in the Q3 2026 quarterly report (분기보고서). The H1 report was amended
+    // on 2026-11-19 ([기재정정], rcpNo 20261119000220): checked 2026-11-21, it adds Cosmax BTI's own treasury-share
+    // detail to I.4 (49,082 shares, 0.51%, unchanged) and attaches the treasury-share report; no stake, figure or
+    // accounting in this entry changed.
     source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002427",
     revenueNote:
       "The HOLDCO above Cosmax (192820.KS), and the pre-2014 Cosmax listing itself: KOSDAQ 2002, KOSPI " +

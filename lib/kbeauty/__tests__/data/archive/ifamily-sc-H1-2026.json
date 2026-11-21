@@ -1,0 +1,140 @@
+{
+  "companyId": "ifamily-sc",
+  "name": "iFamily SC",
+  "nameKo": "아이패밀리에스씨",
+  "ticker": "114840.KQ",
+  "exchange": "KOSDAQ",
+  "kind": "brand",
+  "current": {
+    "label": "H1 2026",
+    "from": "2026-01",
+    "to": "2026-06"
+  },
+  "prior": {
+    "label": "H1 2025",
+    "from": "2025-01",
+    "to": "2025-06"
+  },
+  "basis": "Consolidated export vs domestic sales (II.4, 'actual exports', including indirect exports through Korean distributors), from each year's half-year report on the same definition. No destination split exists in any 2025-26 filing, so there is no regional mix to weigh exports by: stock and shelf only.",
+  "total": {
+    "current": 113507.4,
+    "prior": 112053.4
+  },
+  "regionalSplit": "not_disclosed",
+  "lines": [
+    {
+      "id": "exports",
+      "label": "Exports, cosmetics (수출; destination not disclosed)",
+      "current": 71171.1,
+      "prior": 77513.9,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": true,
+      "note": "Composition changed: H1 2026 adds overseas online consignment (6% of revenue, counted 'from this half'), which is recognised when the consignee sells on, after the customs shipment; the US subsidiary books retailer-facing prices. So the growth rate is not volume-comparable to customs FOB. The largest customer fell from ₩47.6bn to ₩33.8bn (−29.0%, ₩13.8bn), about three quarters of the ₩18.0bn derived fall in indirect exports through Korean distributors."
+    },
+    {
+      "id": "domestic",
+      "label": "Domestic cosmetics (내수)",
+      "current": 36725.9,
+      "prior": 31601.1,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Health-and-beauty stores, duty-free and own mall."
+    },
+    {
+      "id": "non_cosmetics",
+      "label": "Non-cosmetics, domestic (화장품사업부 외)",
+      "current": 5610.5,
+      "prior": 2938.4,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Wedding, living and app businesses; not cosmetics."
+    }
+  ],
+  "categories": {
+    "groups": [
+      {
+        "id": "makeup",
+        "label": "Makeup (lip tint, eye, cheek, lipstick)",
+        "buckets": [
+          "makeup"
+        ],
+        "compared": true
+      }
+    ],
+    "rationale": "At least 94% of cosmetics revenue is colour cosmetics. SPF base and sun products (Functional & sun care) and the RDRD skincare line are minor and left out: summing them in would make the comparator mostly non-makeup."
+  },
+  "sources": [
+    {
+      "what": "H1 2026 export / domestic sales and sales channels",
+      "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260813000938&dcmNo=11523893&eleId=13&offset=129870&length=15782&dtd=dart4.xsd",
+      "where": "H1 2026 half-year report, II.4"
+    },
+    {
+      "what": "H1 2025 export / domestic sales (prior period, same definition)",
+      "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250814001244&dcmNo=10764349&eleId=13&offset=102456&length=14487&dtd=dart4.xsd",
+      "where": "H1 2025 half-year report, II.4"
+    },
+    {
+      "what": "Customer-location split (a different cut, cross-check only) and its basis statement",
+      "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260813000938&dcmNo=11523893&eleId=24&offset=381990&length=223084&dtd=dart4.xsd",
+      "where": "H1 2026 notes 25.1(2), 33.4, 1.3"
+    },
+    {
+      "what": "Company estimate of its share of Korea's colour-cosmetics exports (about 7%, 2024)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260320000432",
+      "where": "FY2025 annual report (amended), II.7"
+    }
+  ],
+  "firstDisclosure": {
+    "date": "2026-08-13",
+    "kind": "report",
+    "what": "H1 2026 half-year report (반기보고서)",
+    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813000938"
+  },
+  "customers": {
+    "basis": "consolidated",
+    "measure": "largest",
+    "current": {
+      "state": "value",
+      "period": "H1 2026",
+      "pct": 29.79,
+      "krwMn": 33815.5,
+      "how": "derived",
+      "derived": "A사 ₩33,815,514k ÷ consolidated revenue ₩113,507,432,157 = 29.79%"
+    },
+    "prior": {
+      "state": "value",
+      "period": "H1 2025",
+      "pct": 42.52,
+      "krwMn": 47645.7,
+      "how": "derived",
+      "derived": "A사 ₩47,645,710k ÷ consolidated revenue ₩112,053,408,395 = 42.52%"
+    },
+    "notes": [
+      "Three customers at 10% or more in each half (all derived): A 29.79% against 42.52%, C 20.95% against 15.90%, K 14.43% against 16.67% — together 65.17% against 75.09%.",
+      "C in the H1 2026 note carries H사's identical ₩17,814,781k comparative in the H1 2025 report: the match is inferred, not stated."
+    ],
+    "sources": [
+      {
+        "what": "A사, K사 and C사 with H1 2025 comparatives; revenue",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813000938",
+        "where": "H1 2026 half-year report: consolidated note 33.3 (separate note 33.3 identical); consolidated income statement"
+      },
+      {
+        "what": "A사, K사 and H사 for H1 2025 and H1 2024",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814001244",
+        "where": "H1 2025 half-year report, consolidated note 33.3"
+      }
+    ]
+  },
+  "confidence": "not_disclosed",
+  "caveats": [
+    "No regional or country revenue split exists for H1 2026, H1 2025 or FY2025; do not assign rom&nd revenue to Japan or any other region.",
+    "rom&nd is itself a visible part of Korea's makeup exports (the company estimated about 7% in 2024), so the two would not be independent signals.",
+    "The customer-location note is a different cut: overseas-located customers were ₩34.8bn vs ₩23.1bn (+50.5%), while exports via Korean distributors fell 33%."
+  ],
+  "reviewed": "2026-10-01"
+}
