@@ -240,6 +240,7 @@ const DART_KOREA: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 888_418, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260316000985 note 7 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20251114001449 note 4 (당기 col)", derivation: "12M 4,221,809 − 9M 3,333,391" },
   { q: "2026-Q1", krwMn: 1_024_822, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)" },
   { q: "2026-Q2", krwMn: 1_105_928, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)", derivation: "6M 2,130,750 − 3M 1,024,822" },
+  { q: "2026-Q3", krwMn: 1_153_544, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001266 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col)", derivation: "9M 3,284,294 − 6M 2,130,750" },
 ];
 const DART_KOREA_ANCHORS: HistoryAnchor[] = [
   { label: "FY2017 (restated for IFRS 15)", krwMn: 4_985_029, sumOf: ["2017-Q1", "2017-Q2", "2017-Q3", "2017-Q4"], source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20190401004774 note 8.4 (전기 col)" },
@@ -292,6 +293,7 @@ const DART_CHINA: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 209_191, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260316000985 note 7 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20251114001449 note 4 (당기 col)", derivation: "12M 681,813 − 9M 472,622" },
   { q: "2026-Q1", krwMn: 180_658, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)" },
   { q: "2026-Q2", krwMn: 142_995, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)", derivation: "6M 323,653 − 3M 180,658" },
+  { q: "2026-Q3", krwMn: 102_310, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001266 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col)", derivation: "9M 425,963 − 6M 323,653" },
 ];
 const DART_CHINA_ANCHORS: HistoryAnchor[] = [
   { label: "FY2017 (restated for IFRS 15)", krwMn: 488_250, sumOf: ["2017-Q1", "2017-Q2", "2017-Q3", "2017-Q4"], source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20190401004774 note 8.4 (전기 col)" },
@@ -345,6 +347,7 @@ const DART_JAPAN: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 109_407, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260316000985 note 7 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20251114001449 note 4 (당기 col)", derivation: "12M 429,711 − 9M 320,304" },
   { q: "2026-Q1", krwMn: 100_449, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)" },
   { q: "2026-Q2", krwMn: 102_828, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)", derivation: "6M 203,277 − 3M 100,449" },
+  { q: "2026-Q3", krwMn: 100_341, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001266 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col)", derivation: "9M 303,618 − 6M 203,277" },
 ];
 const DART_JAPAN_ANCHORS: HistoryAnchor[] = [
   { label: "FY2017 (restated for IFRS 15)", krwMn: 253_063, sumOf: ["2017-Q1", "2017-Q2", "2017-Q3", "2017-Q4"], source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20190401004774 note 8.4 (전기 col)" },
@@ -398,6 +401,7 @@ const DART_OTHER_ASIA: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 80_214, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260316000985 note 7 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20251114001449 note 4 (당기 col)", derivation: "12M 308,339 − 9M 228,125" },
   { q: "2026-Q1", krwMn: 70_476, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)" },
   { q: "2026-Q2", krwMn: 75_060, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)", derivation: "6M 145,536 − 3M 70,476" },
+  { q: "2026-Q3", krwMn: 60_780, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001266 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col)", derivation: "9M 206,316 − 6M 145,536" },
 ];
 const DART_OTHER_ASIA_ANCHORS: HistoryAnchor[] = [
   { label: "FY2017 (restated for IFRS 15)", krwMn: 261_654, sumOf: ["2017-Q1", "2017-Q2", "2017-Q3", "2017-Q4"], source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20190401004774 note 8.4 (전기 col)" },
@@ -449,6 +453,7 @@ const DART_NORTH_AMERICA: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 171_359, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260316000985 note 7 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20251114001449 note 4 (당기 col)", derivation: "12M 639,388 − 9M 468,029" },
   { q: "2026-Q1", krwMn: 180_760, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)" },
   { q: "2026-Q2", krwMn: 214_824, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)", derivation: "6M 395,584 − 3M 180,760" },
+  { q: "2026-Q3", krwMn: 144_174, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001266 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col)", derivation: "9M 539,758 − 6M 395,584" },
 ];
 const DART_NORTH_AMERICA_ANCHORS: HistoryAnchor[] = [
   { label: "FY2017 (restated for IFRS 15)", krwMn: 77_385, sumOf: ["2017-Q1", "2017-Q2", "2017-Q3", "2017-Q4"], source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20190401004774 note 8.4 (전기 col)" },
@@ -502,6 +507,7 @@ const DART_LATIN_AMERICA: HistoryPoint[] = [
   { q: "2026-Q1", krwMn: 1_391, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)" },
   // Research flag (skeptic-confirmed arithmetic): negative derived quarter (H1 2026 below 1Q26); immaterial
   { q: "2026-Q2", krwMn: -188, how: "derived", flag: "suspect", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)", derivation: "6M 1,203 − 3M 1,391", note: "Negative derived quarter (H1 2026 below 1Q26); immaterial. Held." },
+  { q: "2026-Q3", krwMn: 716, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001266 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col)", derivation: "9M 1,919 − 6M 1,203" },
 ];
 const DART_LATIN_AMERICA_ANCHORS: HistoryAnchor[] = [
   { label: "FY2017 (restated for IFRS 15)", krwMn: 2_304, sumOf: ["2017-Q1", "2017-Q2", "2017-Q3", "2017-Q4"], source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20190401004774 note 8.4 (전기 col)" },
@@ -555,6 +561,7 @@ const DART_EUROPE: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 10_797, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260316000985 note 7 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20251114001449 note 4 (당기 col)", derivation: "12M 50,130 − 9M 39,333" },
   { q: "2026-Q1", krwMn: 14_404, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)" },
   { q: "2026-Q2", krwMn: 13_393, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)", derivation: "6M 27,797 − 3M 14,404" },
+  { q: "2026-Q3", krwMn: 12_257, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001266 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col)", derivation: "9M 40,054 − 6M 27,797" },
 ];
 const DART_EUROPE_ANCHORS: HistoryAnchor[] = [
   { label: "FY2017 (restated for IFRS 15)", krwMn: 19_567, sumOf: ["2017-Q1", "2017-Q2", "2017-Q3", "2017-Q4"], source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20190401004774 note 8.4 (전기 col)" },
@@ -608,6 +615,7 @@ const DART_OTHER: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 2_531, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260316000985 note 7 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20251114001449 note 4 (당기 col)", derivation: "12M 13,560 − 9M 11,029" },
   { q: "2026-Q1", krwMn: 3_633, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)" },
   { q: "2026-Q2", krwMn: 2_578, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)", derivation: "6M 6,211 − 3M 3,633" },
+  { q: "2026-Q3", krwMn: 3_243, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001266 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col)", derivation: "9M 9,454 − 6M 6,211" },
 ];
 const DART_OTHER_ANCHORS: HistoryAnchor[] = [
   { label: "FY2017 (restated for IFRS 15)", krwMn: 17_885, sumOf: ["2017-Q1", "2017-Q2", "2017-Q3", "2017-Q4"], source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20190401004774 note 8.4 (전기 col)" },
@@ -659,6 +667,7 @@ const DART_TOTAL: HistoryPoint[] = [
   { q: "2025-Q4", krwMn: 1_472_790, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260316000985 note 7 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20251114001449 note 4 (당기 col)", derivation: "12M 6,355,490 − 9M 4,882,700" },
   { q: "2026-Q1", krwMn: 1_576_593, how: "printed", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)" },
   { q: "2026-Q2", krwMn: 1_657_418, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260515001540 note 4 (당기 col)", derivation: "6M 3,234,011 − 3M 1,576,593" },
+  { q: "2026-Q3", krwMn: 1_577_365, how: "derived", source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116001266 note 4 (당기 col) minus https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412 note 4 (당기 col)", derivation: "9M 4,811,376 − 6M 3,234,011" },
 ];
 const DART_TOTAL_ANCHORS: HistoryAnchor[] = [
   { label: "FY2017 (restated for IFRS 15)", krwMn: 6_105_137, sumOf: ["2017-Q1", "2017-Q2", "2017-Q3", "2017-Q4"], source: "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20190401004774 note 8.4 (전기 col)" },
@@ -797,7 +806,7 @@ function lgSeries(run: "pre" | "dart", l: (typeof LINES)[number] | { line: "tota
     compared: l.compared,
     ...(l.notCompared ? { notCompared: l.notCompared } : {}),
     note: pre ? `${l.note} Original basis, before the IFRS 15 restatement: comparable only within 2015 to the original 2017.` : l.note,
-    throughQuarter: (pre ? "2017-Q4" : "2026-Q2") as QuarterKey,
+    throughQuarter: (pre ? "2017-Q4" : "2026-Q3") as QuarterKey,
     points: pre ? pts.pre : pts.dart,
     ...((pre ? pts.preA : pts.dartA) ? { anchors: pre ? pts.preA : pts.dartA } : {}),
   };
@@ -811,7 +820,7 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
   companyId: "lg-hnh",
   name: "LG H&H",
   ticker: "051900.KS",
-  throughQuarter: "2026-Q2",
+  throughQuarter: "2026-Q3",
   defaultBasis: "dart_consolidated",
   header:
     "Whole company — Beauty, Home Care & Daily Beauty and Refreshment; no Beauty-only regional split is disclosed. Only China and Other Asia are set against exports.",
@@ -1189,7 +1198,7 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       // split is disclosed and the filing gives the brand a global purpose (II.7: 글로벌 시장의 니즈; the business
       // section lists the Pra.L acquisition with the growth beyond China into North America, Japan and Southeast
       // Asia), so — as with Euthymol's global rights — no line can be shown clear of it. It withholds China's and
-      // Other Asia's latest five quarters (2Q25–2Q26); narrowing it needs a filing that limits it.
+      // Other Asia's five quarters 2Q25–2Q26; narrowing it needs a filing that limits it.
       date: { from: "2025-06-01", to: "2025-06-30" },
       precision: "month",
       lines: [...ALL_LINES("dart")],
@@ -1302,9 +1311,12 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
     "No combined China + Other Asia line: no like-for-like quarter in 4Q17–4Q20 survives the 2017–2020 events (Questeam, MILLE, Malaysia Whoo, Avon Guangzhou, Physiogel).",
     "The IR deck's five regions are another allocation, re-cut every deck. Beauty by region is not disclosed, and IR percentages are never turned into amounts.",
   ],
-  // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d).
+  // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d);
+  // the 3Q26 points added 2026-11-21 (`reviewed` stays the date of the full re-derivation) (3Q26 report note 4 less the H1 2026 report's, each total equal to the income
+  // statement's three months within ₩1mn).
   reviewed: "2026-10-03",
   sources: [
+    { what: "Consolidated revenue by customer location, nine months 2026 and 2025 (3Q26 is nine months less the half-year)", url: DART("20261116001266"), where: "3Q26 quarterly report, consolidated note 4" },
     { what: "Consolidated revenue by customer location, H1 2026 and H1 2025", url: DART("20260814002412"), where: "H1 2026 half-year report, consolidated note 4" },
     { what: "Customer-location basis sentence; subsidiary revenues (note 5.2)", url: DART("20260316000985"), where: "FY2025 annual report, notes 5.2 and 7" },
     { what: "Every 2016–2026 periodic report's geographic note", url: DART("20170331004790"), where: "FY2016 annual report note 8.5 (earliest annual)" },

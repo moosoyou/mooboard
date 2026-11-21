@@ -11,27 +11,17 @@ import {
   foldCompany,
   marketContext,
   monthRuns,
-  nowcast,
-  nowcastAsOf,
-  registerAsOf,
   odmComparator,
-  quarterAfter,
-  quarterBeforeMethod,
   quarterMonths,
-  quarterWindow,
   sparkWindow,
   stockExcess,
   stockSpark,
-  trackRecordMonths,
-  applyRegister,
-  isCompared,
   type CompaniesParts,
 } from "../companyFold";
 import { recordOnBoard } from "../companyDriversArchive";
-import type { HistoryEvent } from "../companyHistory/types";
 import { PERIOD_IDS, computeEquityIndex, type DailyBar, type EquityIndexResult, type MemberIn } from "../equityIndex";
 import { BASES } from "../tradeCodes";
-import { NAMED_PARTNERS, regionByKey, regionsOn } from "../tradeRegions";
+import { NAMED_PARTNERS } from "../tradeRegions";
 import type { TradeVintage } from "../tradeTypes";
 import { BASE, H1_25, H1_26, ROW_BASE, fxAt, line, syntheticCells, testDriver } from "./companyFixtures";
 
@@ -240,13 +230,6 @@ describe("which months are compared", () => {
     expect(f.lines[0].market!.growth).toBeCloseTo(3.9 / 5 - 1, 12);
   });
 
-  it("sets the quarter not yet filed against the same months twelve months earlier", () => {
-    const n = nowcast(testDriver(us()), ctxOf(g, undefined, "2026-08"))!;
-    expect(n.monthsIn).toEqual(["2026-07", "2026-08"]);
-    // Jul–Aug 2025: 5 + 7 = 12 units; Jul–Aug 2026: 2 × 1.3 = 2.6.
-    expect(n.marketGrowth).toBeCloseTo(2.6 / 12 - 1, 12);
-  });
-
   it("divides the small-base bar by the period's months: ₩3bn for a quarter, ₩6bn for a half", () => {
     // ₩4bn of prior revenue is ₩1.33bn a month over a quarter, ₩0.67bn over a half.
     const quarter = foldCompany({ driver: testDriver([line("us", ["US"], 4_000, 5_000)], { current: Q2_26, prior: Q2_25 }), market: ctxOf(g), fx: Q_FX });
@@ -257,19 +240,6 @@ describe("which months are compared", () => {
     expect(half.lines[0].krw.growth).toBeNull();
   });
 
-  it("weighs categories by the PRIOR split in the quarter not yet filed, exactly as in the mix", () => {
-    const cats: CategoryBasis = {
-      groups: [
-        { id: "skin", label: "Skin", buckets: ["skincare"], compared: true, weight: { prior: 1, current: 3 } },
-        { id: "colour", label: "Colour", buckets: ["makeup"], compared: true, weight: { prior: 3, current: 1 } },
-      ],
-      rationale: "test",
-    };
-    const ctx = ctxOf({ bucket: { skincare: 1.5 } }, undefined, "2026-08");
-    // Skincare +50%, makeup flat. Prior split 0.25 / 0.75 in both; the current split (0.75 / 0.25) is in neither.
-    expect(nowcast(testDriver(us(), { categories: cats }), ctx)!.marketGrowth).toBeCloseTo(0.25 * 0.5, 12);
-    expect(foldCompany({ driver: testDriver(us(), { categories: cats }), market: ctx, fx: FLAT_FX }).mix!.marketGrowth).toBeCloseTo(0.25 * 0.5, 12);
-  });
 });
 
 describe("category weights", () => {
@@ -356,7 +326,8 @@ describe("the ODM path", () => {
   });
 
   it("World growth equals the growth of every named partner plus Rest of world", () => {
-    const f = foldCompany({ driver: driverById("kolmar-korea")!, market: ctxOf({ region: { US: 2 } }), fx: FLAT_FX });
+    // The H1 2026 record, as it was on the board on 6 Oct 2026 (archived since its 3Q26 record shipped).
+    const f = foldCompany({ driver: recordOnBoard("kolmar-korea", "2026-10-06")!, market: ctxOf({ region: { US: 2 } }), fx: FLAT_FX });
     const named = NAMED_PARTNERS.length;
     const lines = BASES.all.buckets.flatMap((b) => b.codes).length;
     const prior = lines * (named * BASE + ROW_BASE);
@@ -365,7 +336,8 @@ describe("the ODM path", () => {
   });
 
   it("carries C&C's Makeup comparison as a labelled secondary beside the default", () => {
-    const f = foldCompany({ driver: driverById("cnc-intl")!, market: ctxOf({ bucket: { makeup: 1.1, skincare: 1.4, functional: 1.4, sheet_masks: 1.4, other: 1.4 } }), fx: FLAT_FX });
+    // The H1 2026 record, as it was on the board on 6 Oct 2026 (archived since its 3Q26 record shipped).
+    const f = foldCompany({ driver: recordOnBoard("cnc-intl", "2026-10-06")!, market: ctxOf({ bucket: { makeup: 1.1, skincare: 1.4, functional: 1.4, sheet_masks: 1.4, other: 1.4 } }), fx: FLAT_FX });
     expect(f.mix!.marketGrowth).toBeGreaterThan(0.3);
     expect(f.secondary!.label).toMatch(/Makeup/);
     expect(f.secondary!.mix!.marketGrowth).toBeCloseTo(0.1, 12);
@@ -374,7 +346,8 @@ describe("the ODM path", () => {
 
   it("carries Genic's Skincare + Functional & sun care + Sheet masks comparison as a labelled secondary beside the default", () => {
     const g = { bucket: { skincare: 1.2, functional: 1.2, sheet_masks: 1.2, makeup: 2.0, other: 2.0 } };
-    const f = foldCompany({ driver: driverById("genic")!, market: ctxOf(g), fx: FLAT_FX });
+    // The H1 2026 record, as it was on the board on 6 Oct 2026 (archived since its 3Q26 record shipped).
+    const f = foldCompany({ driver: recordOnBoard("genic", "2026-10-06")!, market: ctxOf(g), fx: FLAT_FX });
     // The default stays all cosmetics to the World — here pulled up by makeup and other.
     expect(f.mix!.marketGrowth).toBeGreaterThan(0.3);
     expect(f.readsAs!.text).toMatch(/^Genic's Korea-entity revenue .*Korea's total cosmetics exports to the World/);
@@ -393,8 +366,9 @@ describe("the ODM path", () => {
 });
 
 describe("iFamily SC — not disclosed", () => {
-  it("shows its own growth with no market comparison, no mix and no nowcast", () => {
-    const d = driverById("ifamily-sc")!;
+  it("shows its own growth with no market comparison and no mix", () => {
+    // The H1 2026 record, as it was on the board on 6 Oct 2026 (archived since its 3Q26 record shipped).
+    const d = recordOnBoard("ifamily-sc", "2026-10-06")!;
     const ctx = ctxOf();
     const f = foldCompany({ driver: d, market: ctx, fx: FLAT_FX });
     expect(f.disclosure).toBe("not_disclosed");
@@ -404,9 +378,6 @@ describe("iFamily SC — not disclosed", () => {
     expect(f.lines.find((l) => l.id === "exports")!.notCompared).toMatch(/No destination is disclosed/);
     expect(f.total.krw.growth).toBeCloseTo(113_507.4 / 112_053.4 - 1, 12);
     expect(f.state).toBe("complete");
-    const n = nowcast(d, ctx)!;
-    expect(n.state).toBe("not_disclosed");
-    expect(n.marketGrowth).toBeNull();
   });
 });
 
@@ -444,163 +415,14 @@ describe("every declared company folds", () => {
   });
 });
 
-describe("the quarter not yet filed", () => {
-  const d = testDriver([line("us", ["US"], 100_000, 300_000), line("jp", ["JP"], 100_000, 100_000), line("korea", [], 500_000, 500_000)]);
-  const g = { region: { US: 1.2, JP: 1.4 } };
-  const Q2_26 = { label: "2Q26", from: "2026-04", to: "2026-06" };
-  const Q2_25 = { label: "2Q25", from: "2025-04", to: "2025-06" };
-  const Q3_26 = { label: "3Q26", from: "2026-07", to: "2026-09" };
-  const Q3_25 = { label: "3Q25", from: "2025-07", to: "2025-09" };
-
-  it("reads the oldest quarter not yet filed at the filed comparison's BASE mix", () => {
-    const n = nowcast(d, ctxOf(g, undefined, "2026-08"))!;
-    expect(n.quarter).toBe("2026-Q3");
-    expect(n.label).toBe("3Q26");
-    expect([n.months, n.of]).toEqual([2, 3]);
-    expect(n.monthsIn).toEqual(["2026-07", "2026-08"]);
-    expect(n.weights).toBe("prior");
-    expect(n.base).toBe("H1 2025");
-    expect(n.weightsLabel).toBe("H1 2025 revenue shares");
-    // Base shares 0.5 / 0.5 (the latest mix, 0.75 / 0.25, would give 25%).
-    expect(n.lines.map((l) => l.weight)).toEqual([0.5, 0.5]);
-    expect(n.marketGrowth).toBeCloseTo(0.5 * 0.2 + 0.5 * 0.4, 12);
-    expect(n.state).toBe("ok");
-    expect(n.linesDiffer).toBe(false);
-    // The months published lead: a fact for those months, never a projection of the quarter.
-    expect(n.note).toBe(
-      "3Q26, Jul–Aug 2026 (2 of 3 months): exports to the compared lines' regions against Jul–Aug 2025, weighted by H1 2025 revenue shares, as the filed comparison beside it is. A market reading, not a revenue estimate.",
-    );
-  });
-
-  it("weighs each line exactly as the filed column's mix does", () => {
-    const ctx = ctxOf(g, undefined, "2026-08");
-    const f = foldCompany({ driver: d, market: ctx, fx: FLAT_FX });
-    const n = nowcast(d, ctx)!;
-    const cmp = f.lines.filter((l) => l.compared);
-    const base = cmp.reduce((s, l) => s + l.krw.prior, 0);
-    expect(n.lines.map((l) => [l.id, l.weight])).toEqual(cmp.map((l) => [l.id, l.krw.prior / base]));
-    // And the contributions agree: each line's market pp is its weight × its own market growth.
-    for (const l of cmp) expect(l.contribution!.marketPp! / (l.market!.growth! * 100)).toBeCloseTo(n.lines.find((x) => x.id === l.id)!.weight, 12);
-  });
-
-  it("is, at all three months on the same lines and base revenue, the filed column's market term (the identity) — a real filing of the quarter brings its own base", () => {
-    // Months of different sizes and a weighted category split, so only the identical rule gives the identical number.
-    const cats: CategoryBasis = {
-      groups: [
-        { id: "skin", label: "Skin", buckets: ["skincare"], compared: true, weight: { prior: 1, current: 3 } },
-        { id: "colour", label: "Colour", buckets: ["makeup"], compared: true, weight: { prior: 3, current: 1 } },
-      ],
-      rationale: "test",
-    };
-    const lines = [line("us", ["US"], 120_000, 300_000), line("eu", ["EU27", "UK"], 80_000, 90_000), line("korea", [], 500_000, 500_000)];
-    const ctx = ctxOf({ region: { US: 1.3, EU27: 1.1, UK: 1.6 }, bucket: { skincare: 1.4 }, month: { "2025-07": 2, "2026-09": 3 } }, undefined, "2026-09");
-    const n = nowcast(testDriver(lines, { current: Q2_26, prior: Q2_25, categories: cats }), ctx)!;
-    expect([n.label, n.months]).toEqual(["3Q26", 3]);
-    const filed = foldCompany({ driver: testDriver(lines, { current: Q3_26, prior: Q3_25, categories: cats }), market: ctx, fx: { current: fxAt(1400, Q3_26), prior: fxAt(1400, Q3_25) } });
-    expect(n.marketGrowth).toBeCloseTo(filed.mix!.marketGrowth!, 12);
-  });
-
-  it("never shows a quarter the card already holds: a record on 3Q26 reads 4Q26, blank until a month of it is read", () => {
-    const filed = testDriver(d.lines, { current: Q3_26, prior: Q3_25 });
-    const n = nowcast(filed, ctxOf(g, undefined, "2026-09"))!;
-    expect(n.quarter).toBe("2026-Q4");
-    expect(n.state).toBe("no_data");
-    expect(n.note).toBe("No month of 4Q26 is read in full yet.");
-    // Pinned to the quarter it filed: no reading at all, not a second 3Q26.
-    expect(nowcast(filed, ctxOf(g, undefined, "2026-09"), { quarter: "2026-Q3" })).toBeNull();
-    // October read: 4Q26, one month.
-    expect(nowcast(filed, ctxOf(g, undefined, "2026-10"))!.monthsIn).toEqual(["2026-10"]);
-  });
-
-  it("keeps 3Q26 for a name still on H1 2026 after September — all three months — until its own card moves", () => {
-    const n = nowcast(d, ctxOf(g, undefined, "2026-10"))!;
-    expect(n.quarter).toBe("2026-Q3");
-    expect(n.monthsIn).toEqual(["2026-07", "2026-08", "2026-09"]);
-    expect(n.state).toBe("ok");
-    expect(n.note).toMatch(/^3Q26, Jul–Sep 2026 \(all 3 months\): exports .* against Jul–Sep 2025,/);
-  });
-
-  it("names the first quarter after a filed period", () => {
-    expect(quarterAfter("2026-06")).toBe("2026-Q3");
-    expect(quarterAfter("2026-09")).toBe("2026-Q4");
-    expect(quarterAfter("2026-12")).toBe("2027-Q1");
-    // A period ending mid-quarter: the quarter it touches is not "not yet filed".
-    expect(quarterAfter("2026-05")).toBe("2026-Q3");
-    expect(quarterWindow("2026-Q3")).toEqual({ from: "2025-07", to: "2026-09" });
-  });
-
-  it("can be pinned to a quarter not yet filed, never to one already filed", () => {
-    const n = nowcast(d, ctxOf(g, undefined, "2026-10"), { quarter: "2026-Q4" })!;
-    expect(n.monthsIn).toEqual(["2026-10"]);
-    expect(nowcast(d, ctxOf(g, undefined, "2026-08"), { quarter: "2026-Q2" })).toBeNull();
-  });
-
-  it("stops at the board month: a partner's newest month not read moves the quarter back a month", () => {
-    const n = nowcast(d, ctxOf(g, (p, _h, period) => p === "JP" && period === "2026-08", "2026-08"))!;
-    expect(n.monthsIn).toEqual(["2026-07"]);
-    expect(n.state).toBe("ok");
-  });
-
-  it("has no reading (partial) when an older month of the quarter is not fully read", () => {
-    const n = nowcast(d, ctxOf(g, (p, _h, period) => p === "JP" && period === "2026-07", "2026-08"))!;
-    expect(n.monthsIn).toEqual(["2026-07", "2026-08"]);
-    expect(n.state).toBe("partial");
-    expect(n.marketGrowth).toBeNull();
-    expect(n.gaps).toEqual([expect.stringMatching(/^Line jp: .* Japan: 0 of 1 read in Jul 2026\.$/)]);
-  });
-
-  it("has a no_lines state — never 'ok' with no figure — when no line is compared", () => {
-    const none = testDriver([line("kr", [], 100_000, 120_000, "none")]);
-    const n = nowcast(none, ctxOf(g, undefined, "2026-08"))!;
-    expect(n.state).toBe("no_lines");
-    expect(n.marketGrowth).toBeNull();
-    expect(n.lines).toEqual([]);
-    expect(n.note).toBe("No revenue line is compared for 3Q26, so there is no mix to weigh exports by.");
-  });
-
-  it("says so when nothing of the quarter is read", () => {
-    const n = nowcast(d, ctxOf(g, undefined, "2026-06"))!;
-    expect(n.quarter).toBe("2026-Q3");
-    expect(n.state).toBe("no_data");
-    expect(n.note).toBe("No month of 3Q26 is read in full yet.");
-  });
-
-  it("applies the register on the quarter's own window — the same quarter a year earlier through the quarter", () => {
-    const withSeries = testDriver([line("us", ["US"], 100_000, 300_000, undefined, { historySeries: "t.us" }), line("jp", ["JP"], 300_000, 100_000, undefined, { historySeries: "t.jp" })]);
-    const ev = (id: string, day: string, series: string) =>
-      ({ id, marker: "X", date: { from: day, to: day }, precision: "day", lines: [series], kind: "perimeter_in", effect: "withhold", label: id, text: id, source: "test" }) as unknown as HistoryEvent;
-    const ctx = ctxOf(g, undefined, "2026-08");
-    // In H1 2025–H1 2026, not in 3Q25–3Q26: out of the filed comparison, in the quarter — and the quarter says its lines differ.
-    const early = nowcast(withSeries, ctx, { events: [ev("early", "2025-05-15", "t.us")] })!;
-    expect(early.lines.map((l) => l.id)).toEqual(["us", "jp"]);
-    expect(early.linesDiffer).toBe(true);
-    expect(applyRegister(withSeries, [ev("early", "2025-05-15", "t.us")]).lines.filter(isCompared).map((l) => l.id)).toEqual(["jp"]);
-    // In 3Q25–3Q26 only: the quarter drops the line, and reweighs the rest over their own base revenue.
-    const late = nowcast(withSeries, ctx, { events: [ev("late", "2026-08-01", "t.jp")] })!;
-    expect(late.lines.map((l) => [l.id, l.weight])).toEqual([["us", 1]]);
-    expect(late.marketGrowth).toBeCloseTo(0.2, 12);
-    expect(late.linesDiffer).toBe(true);
-    // Nothing touched: the same lines as the filed comparison.
-    expect(nowcast(withSeries, ctx)!.linesDiffer).toBe(false);
-  });
-
+describe("quarters", () => {
   it("knows its quarters", () => {
     expect(quarterMonths("2026-Q4")).toEqual(["2026-10", "2026-11", "2026-12"]);
     expect(() => quarterMonths("2026-Q5")).toThrow();
   });
 });
 
-describe("the rule before the change (the one-time What changed line only)", () => {
-  it("read the board month's quarter at the LATEST disclosed mix", () => {
-    const d = testDriver([line("us", ["US"], 100_000, 300_000), line("jp", ["JP"], 100_000, 100_000), line("korea", [], 500_000, 500_000)]);
-    const ctx = ctxOf({ region: { US: 1.2, JP: 1.4 } }, undefined, "2026-08");
-    expect(quarterBeforeMethod(d, ctx)).toEqual({ quarter: "2026-Q3", marketGrowth: expect.closeTo(0.75 * 0.2 + 0.25 * 0.4, 12) });
-    expect(quarterBeforeMethod(driverById("ifamily-sc")!, ctx)).toBeNull();
-  });
-});
-
-describe("nowcastAsOf — a past day's reading from banked vintages", () => {
-  const d = testDriver([line("us", ["US"], 100_000, 300_000), line("jp", ["JP"], 100_000, 100_000)]);
+describe("cellsAsOf — the cells as banked by a past day", () => {
   const cells = syntheticCells("2025-01", "2026-08", { region: { US: 1.2, JP: 1.4 } });
   // Everything banked on 1 Oct except Aug 2026, banked on 2 Oct; on 5 Oct
   // Korea Customs revised the US's July 2026 to 1.5× (from 1.2×).
@@ -621,132 +443,13 @@ describe("nowcastAsOf — a past day's reading from banked vintages", () => {
     expect(usJul.vintages).toBe(2);
   });
 
-  it("says what the board could have known on each day", () => {
-    // 1 Oct: only July banked. Base shares 0.5 / 0.5.
-    const n1 = nowcastAsOf(d, vintages, "2026-10-01")!;
-    expect(n1.asOf).toBe("2026-10-01");
-    expect(n1.monthsIn).toEqual(["2026-07"]);
-    expect(n1.marketGrowth).toBeCloseTo(0.5 * 0.2 + 0.5 * 0.4, 12);
-    // 2 Oct: August in, July as first read.
-    expect(nowcastAsOf(d, vintages, "2026-10-02")!.monthsIn).toEqual(["2026-07", "2026-08"]);
-    // 5 Oct: the US July revision moves the US to (1.5 + 1.2) / 2 − 1.
-    const n5 = nowcastAsOf(d, vintages, "2026-10-05")!;
-    expect(n5.marketGrowth).toBeCloseTo(0.5 * 0.35 + 0.5 * 0.4, 12);
-    // Pinning the quarter gives the same answer here; pinning a filed one gives none.
-    expect(nowcastAsOf(d, vintages, "2026-10-05", { quarter: "2026-Q3" })!.marketGrowth).toBeCloseTo(n5.marketGrowth!, 12);
-    expect(nowcastAsOf(d, vintages, "2026-10-05", { quarter: "2026-Q2" })).toBeNull();
-  });
-
-  it("reproduces a past day with the record that was on the board that day — the archive's, not today's", () => {
-    // The record on the board until 3 Oct weighed US and JP 1 : 3; a re-transcription then replaced it.
+  it("reads the record that was on the board that day — the archive's, not today's", () => {
+    const d = testDriver([line("us", ["US"], 100_000, 300_000), line("jp", ["JP"], 100_000, 100_000)]);
     const old = testDriver([line("us", ["US"], 100_000, 300_000), line("jp", ["JP"], 300_000, 100_000)]);
     const archive = [{ record: old, until: "2026-10-03" }];
-    const on = (date: string) => recordOnBoard("test", date, [d], archive)!;
-    expect(on("2026-10-03")).toBe(old);
-    expect(on("2026-10-04")).toBe(d);
-    expect(nowcastAsOf(on("2026-10-02"), vintages, "2026-10-02")!.marketGrowth).toBeCloseTo(0.25 * 0.2 + 0.75 * 0.4, 12);
-    expect(nowcastAsOf(on("2026-10-05"), vintages, "2026-10-05")!.marketGrowth).toBeCloseTo(0.5 * 0.35 + 0.5 * 0.4, 12);
+    expect(recordOnBoard("test", "2026-10-03", [d], archive)).toBe(old);
+    expect(recordOnBoard("test", "2026-10-04", [d], archive)).toBe(d);
     expect(recordOnBoard("nobody", "2026-10-05", [d], archive)).toBeNull();
-  });
-
-  it("applies only the register events on the board that day: an event added later carries the day it joined (`declared`)", () => {
-    const withSeries = testDriver([line("us", ["US"], 100_000, 300_000, undefined, { historySeries: "t.us" }), line("jp", ["JP"], 100_000, 100_000, undefined, { historySeries: "t.jp" })]);
-    // A JP perimeter change in Aug 2026 (inside 3Q25–3Q26), added to the register on 4 Oct.
-    const ev = {
-      id: "late",
-      marker: "X",
-      date: { from: "2026-08-01", to: "2026-08-01" },
-      precision: "day",
-      lines: ["t.jp"],
-      kind: "perimeter_in",
-      effect: "withhold",
-      label: "late",
-      text: "late",
-      source: "test",
-      declared: "2026-10-04",
-    } as unknown as HistoryEvent;
-    const ids = (date: string, events: HistoryEvent[]) => nowcastAsOf(withSeries, vintages, date, { events })!.lines.map((l) => l.id);
-    // 2 Oct: not on the register yet, so JP was read; 5 Oct: it was, so JP was not.
-    expect(ids("2026-10-02", [ev])).toEqual(["us", "jp"]);
-    expect(ids("2026-10-05", [ev])).toEqual(["us"]);
-    expect(registerAsOf([ev], "2026-10-03")).toEqual([]);
-    expect(registerAsOf([ev], "2026-10-04")).toEqual([ev]);
-    // Undated: on the register from the start of the method.
-    const undated = { ...ev, declared: undefined };
-    expect(ids("2026-10-02", [undated])).toEqual(["us"]);
-    expect(registerAsOf(null, "2026-10-02")).toBeNull();
-  });
-
-  it("says nothing had been banked before the first read", () => {
-    const n = nowcastAsOf(d, vintages, "2026-09-30")!;
-    expect(n.state).toBe("no_data");
-    expect(n.note).toBe("Nothing for 3Q26 had been banked by the end of 2026-09-30 (KST).");
-  });
-
-  it("says no month was read in full — not 'nothing banked' — when a named partner was banked only later", () => {
-    // Live, 4 Oct 2026: every month was banked except the Russia–Central Asia partners, first read on 5 Oct, so
-    // no month had World and every named partner — the board month the quarter stops at.
-    const late = new Set(["RU", "KZ"]);
-    const v = vintages.map((x) => (late.has(x.partner) ? { ...x, firstSeen: "2026-10-05" } : x));
-    const n4 = nowcastAsOf(d, v, "2026-10-04")!;
-    expect(n4.state).toBe("no_data");
-    expect(n4.note).toBe("No month of 3Q26 was read in full (World and every named partner, every line) by the end of 2026-10-04 (KST).");
-    expect(n4.note).not.toMatch(/banked/);
-    // The next day the partners are in, and the quarter is there.
-    expect(nowcastAsOf(d, v, "2026-10-05")!.state).toBe("ok");
-  });
-
-  it("rebuilds a day before a destination was named on the regions then on the board (Australia, first read 15 Oct 2026, on the board from its `named` day)", () => {
-    // Live: every Australia cell, Jan 2002 on, was first seen on 15 Oct 2026; everything else earlier. Until it went
-    // live (`firstRead.named`, the deploy day) Australia was inside Rest of world: the board month did not wait for
-    // it, and a line naming it compared what the board then named.
-    const named = regionByKey("AU").firstRead!.named;
-    const eve = new Date(Date.parse(`${named}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-    expect(named > "2026-10-15").toBe(true);
-    const g = { region: { JP: 1.4, AU: 1.6, ME: 1.3, ROW: 1.1 } };
-    const au = syntheticCells("2025-01", "2026-08", g).map((c) => ({
-      partner: c.partner,
-      hs10: c.hs10,
-      period: c.period,
-      value: c.value,
-      qty: c.qty,
-      firstSeen: c.partner === "AU" ? "2026-10-15" : "2026-10-01",
-    }));
-    const rec = testDriver([line("apac", ["JP", "AU"], 100_000, 100_000), line("other", ["AU", "ME", "ROW"], 100_000, 100_000)]);
-    const before = nowcastAsOf(rec, au, "2026-10-10")!;
-    expect(before.state).toBe("ok");
-    expect(before.monthsIn).toEqual(["2026-07", "2026-08"]);
-    expect(before.lines.map((l) => l.regions.map((r) => r.key))).toEqual([["JP"], ["ME", "ROW"]]);
-    expect(before.lines[0].market.growth).toBeCloseTo(0.4, 12);
-    // Rest of world then held Australia: (ME 10 × 1.3 + ROW 5 × 1.1 + AU 1 × 1.6) ÷ (10 + 5 + 1) − 1.
-    expect(before.lines[1].market.growth).toBeCloseTo((13 + 5.5 + 1.6) / 16 - 1, 12);
-    // From 15 Oct, the day it was read, to the eve of `named`: banked, but the board still held it inside Rest of
-    // world — read as that day's board.
-    for (const day of ["2026-10-15", eve]) {
-      const read = nowcastAsOf(rec, au, day)!;
-      expect(read.lines.map((l) => l.regions.map((r) => r.key)), day).toEqual([["JP"], ["ME", "ROW"]]);
-      expect(read.lines.map((l) => l.market.growth), day).toEqual(before.lines.map((l) => l.market.growth));
-      expect(regionsOn(day).map((r) => r.key), day).not.toContain("AU");
-    }
-    expect(regionsOn(named).map((r) => r.key)).toContain("AU");
-    // From `named`: Australia is its own destination; the line that sums Rest of world keeps its sum.
-    const after = nowcastAsOf(rec, au, named)!;
-    expect(after.state).toBe("ok");
-    expect(after.lines.map((l) => l.regions.map((r) => r.key))).toEqual([["JP", "AU"], ["AU", "ME", "ROW"]]);
-    expect(after.lines[0].market.growth).toBeCloseTo(0.5, 12);
-    expect(after.lines[1].market.growth).toBeCloseTo(before.lines[1].market.growth!, 12);
-  });
-
-  it("reads the months the reconstruction needs, with the year before", () => {
-    expect(trackRecordMonths("2026-11-12", "2026-Q3")).toEqual(["2025-07", "2025-08", "2025-09", "2026-07", "2026-08", "2026-09"]);
-    const m = trackRecordMonths("2026-10-05");
-    expect(m).toContain("2026-05");
-    expect(m).toContain("2026-10");
-    expect(m).toContain("2025-05");
-    expect(m).toHaveLength(12);
-    // Each record's quarter not yet filed is read too, however far behind the date it lies.
-    const q = trackRecordMonths("2027-02-20", undefined, ["2026-Q3"]);
-    expect(q).toEqual(expect.arrayContaining(["2025-07", "2025-09", "2026-07", "2026-09", "2027-02", "2026-02"]));
   });
 });
 
@@ -916,7 +619,6 @@ describe("the payload", () => {
     expect(p.state).toBe("complete");
     expect(p.cacheKind).toBe("complete");
     expect(p.exports.latestBanked).toBe("2026-08");
-    expect(p.companies[0].nowcast!.quarter).toBe("2026-Q3");
     expect(p.fx.map((f) => f.label)).toEqual(["H1 2026", "H1 2025", "2Q26", "2Q25"]);
   });
 
@@ -948,7 +650,6 @@ describe("the payload", () => {
       parts({ exports: { ctx: null, source: "unavailable", banner: null, state: "failed", message: "Export store could not be read: timeout", behind: true, readFailed: true, unavailable: "Export store could not be read: timeout" } }),
     );
     expect(p.cacheKind).toBe("provider");
-    expect(p.companies.every((c) => c.nowcast === null)).toBe(true);
     expect(p.companies[0].gaps).toContain("Korea Customs exports: Export store could not be read: timeout.");
   });
 

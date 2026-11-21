@@ -194,8 +194,7 @@ const MAX_VINTAGE_PAGES = 80;
 /**
  * Every banked VINTAGE (not just the latest) of the cells in `periods`,
  * optionally for some lines and partners only, or only those first seen on
- * one KST day — what `nowcastAsOf` needs to rebuild what the board knew on a
- * past date, and what the Exports route needs to hold Rest of world and the
+ * one KST day — what the Exports route needs to hold Rest of world and the
  * blocs at the last complete release cycle (tradeCycle.ts). Read from
  * kb_trade_obs itself, because the packed view keeps only the first and
  * latest vintage.

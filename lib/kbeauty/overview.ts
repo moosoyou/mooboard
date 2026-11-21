@@ -1,7 +1,6 @@
 import { mixCell, regionsPhrase, shortLineLabel } from "./companiesView";
 import { filedMarks } from "./companyEntries";
 import type { CompaniesPayload } from "./companyFold";
-import { QUARTER_METHOD_FROM } from "./companyRules";
 import type { EquityIndexResult } from "./equityIndex";
 import { BARE_TOLERANCE, NO_TURNOVER, WINDOW_OK_DAYS, coverageSpan, spansTurnover, type BackdropDay, type MarketCalendar, type MarketEvent, type OwnerHistory, type ShelfHistory, type TurnoverLabel } from "./history";
 import { MARKETS } from "./marketplaces";
@@ -985,17 +984,15 @@ export const DEFAULT_WINDOW_DAYS = 7;
 /**
  * What the Overview remembers of the board as the reader last saw it — only
  * what a dated feed cannot answer by itself: which export month was newest,
- * which companies were compared and on which filed period, and which version
- * of the quarter-not-yet-filed method was on screen (`companies.method`, the
- * QUARTER_METHOD_FROM date; absent in a record stored before it, which is
- * what fires the one-time method line). (`withheld` fields are read from
- * older records and never written.)
+ * which companies were compared and on which filed period. (`withheld`
+ * fields are read from older records and never written; `companies.method`
+ * is left in older records and never read.)
  * (Shelf captures and KRX closes are dated, so their "since" is computed
  * from the dates, and needs nothing stored.)
  */
 export interface OverviewSnapshot {
   exports?: { latest: Period; withheld: SeriesKey[] };
-  companies?: { compared: string[]; withheld: string[]; periods: Record<string, string>; method?: string };
+  companies?: { compared: string[]; withheld: string[]; periods: Record<string, string> };
   /**
    * Release 2: destinations rising at the lede month — n of m read, and how
    * many slots were unread (so a change of denominator can say whether unread
@@ -1105,7 +1102,6 @@ export function snapshotOf(parts: { demand?: DemandRead | null; companies?: Comp
       compared: [...r.faster, ...r.slower, ...r.level].map((c) => c.companyId),
       withheld: [],
       periods: Object.fromEntries(parts.companies.companies.map((c) => [c.companyId, c.fold.current.label])),
-      method: QUARTER_METHOD_FROM,
     };
   }
   return out;

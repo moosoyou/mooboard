@@ -1,6 +1,5 @@
-import { andList, mixCell, nowcastCellOf, stop } from "./companiesView";
-import { isCompared, type CompaniesPayload, type CompanyEntry } from "./companyFold";
-import { QUARTER_METHOD_FROM, QUARTER_METHOD_MONTH, QUARTER_METHOD_QUARTER, dayLabel } from "./companyRules";
+import { andList, mixCell, stop } from "./companiesView";
+import type { CompaniesPayload, CompanyEntry } from "./companyFold";
 import { krxClosedThrough, niceDate, type EquityIndexResult } from "./equityIndex";
 import { BARE_TOLERANCE, NO_TURNOVER, WINDOW_OK_DAYS, spansTurnover, type MarketEvent, type ShelfHistory, type TurnoverLabel } from "./history";
 import { COMPARISON, PAIR, turnoverSentence, turnoverText } from "./historyText";
@@ -42,8 +41,8 @@ import { BLOCK_SLOTS_KEY, contributionsDrawn, hasBreadthReading } from "./tradeB
 import { formatPct, formatPp, formatUsd } from "./tradeFormat";
 import { markText } from "./tradeNotes";
 import { addMonths, dayMonthLabel, monthLabel, releaseDateOf, shortMonth, type Period } from "./tradePeriods";
-import { WORLD, regionsOn, theName, type SeriesKey } from "./tradeRegions";
-import { filedMarks, nowcastMarks, quarterBeforeLetters } from "./companyEntries";
+import { theName } from "./tradeRegions";
+import { filedMarks } from "./companyEntries";
 
 /**
  * The Overview's sentences — every "Reads as" line, its limit, the
@@ -558,72 +557,15 @@ export function filingLine(e: CompanyEntry): string {
   return stop(`${f.name} filed ${f.current.label}${parts.length ? `: ${parts.join("; ")}` : ""}`);
 }
 
-/** World, Rest of world and the destinations on the board on QUARTER_METHOD_FROM. */
-const METHOD_DAY_SERIES = new Set<SeriesKey>([WORLD, "ROW", ...regionsOn(QUARTER_METHOD_FROM).map((r) => r.key)]);
-
 /**
- * Whether a name's quarter reads only destinations that were on the board on
- * QUARTER_METHOD_FROM — on the filed comparison's lines (the old rule's) and
- * the quarter's own. A line that names one added later (Australia, from 16 Oct
- * 2026) is not the comparator any reader saw under the old rule.
- */
-const readsMethodDaySeries = (e: CompanyEntry) =>
-  e.record.lines.filter(isCompared).every((l) => l.regions.every((k) => METHOD_DAY_SERIES.has(k))) &&
-  (e.nowcast?.lines ?? []).every((l) => l.regions.every((r) => METHOD_DAY_SERIES.has(r.key)));
-
-/**
- * The one-time line for the quarter-not-yet-filed method change: the rename
- * and the rule, dated. While the board month is still the one it was when the
- * change shipped (QUARTER_METHOD_MONTH, Aug 2026), the line also gives its
- * quarter's figures under the old rule and the new, under that quarter's own
- * heading — only for the names whose cell reads THAT quarter (a name whose
- * card has moved past it reads a later quarter, and is left out), only where
- * the printed figure moved, and "now shown" only for a name the old rule had
- * no reading for in that quarter. The sentence alone once the board month has
- * moved on (the old rule never read a later month on the board), when no name
- * has a reading in that quarter, or when any of those names reads a
- * destination added after the change (`readsMethodDaySeries`): an old-rule
- * figure the board never showed is never printed.
- */
-export function quarterMethodLine(c: CompaniesPayload): string {
-  const q = QUARTER_METHOD_QUARTER;
-  const board = c.exports.latestBanked;
-  const moved: string[] = [];
-  const shown: string[] = [];
-  let when: string | null = null;
-  const read = board === QUARTER_METHOD_MONTH ? c.companies.filter((e) => e.nowcast?.quarter === q && nowcastCellOf(e)) : [];
-  if (board && read.every(readsMethodDaySeries)) {
-    for (const e of read) {
-      const now = nowcastCellOf(e);
-      if (!now) continue;
-      // Every name read on this quarter has the same months (the quarter's, through the board month): one heading.
-      when ??= now.period;
-      const was = e.quarterBefore?.quarter === q ? e.quarterBefore.marketGrowth : null;
-      // A figure that holds a lettered entry carries its letter, as on the Companies tab (companyEntries.ts).
-      const nowMark = markText(nowcastMarks(e, c.entries)?.value);
-      const wasMark = was == null ? "" : markText(quarterBeforeLetters(e.record, q, board, c.entries));
-      if (was == null) shown.push(`${e.fold.name} ${formatPct(now.value)}${nowMark}`);
-      else if (formatPct(was) !== formatPct(now.value)) moved.push(`${e.fold.name} ${formatPct(was)}${wasMark} → ${formatPct(now.value)}${nowMark}`);
-    }
-  }
-  const list = [moved.length ? andList(moved) : "", shown.length ? `now shown: ${andList(shown)}` : ""].filter(Boolean).join("; ");
-  return (
-    `Method (from ${dayLabel(QUARTER_METHOD_FROM)}): “Quarter so far” is now “Quarter not yet filed”, and weighs each line by the company's filed base period, ` +
-    `as the filed comparison does, not by the latest disclosed mix${when && list ? ` — ${when}: ${list}` : ""}.`
-  );
-}
-
-/**
- * Since the last visit: the method line once (a stored snapshot from before
- * QUARTER_METHOD_FROM), each new filing as its results-day line, and names
- * newly compared; nothing when none of these changed.
+ * Since the last visit: each new filing as its results-day line, and names
+ * newly compared; nothing when neither changed.
  */
 export function companiesChangeLines(c: CompaniesPayload | null, prev: OverviewSnapshot | null): ChangeLine[] {
   if (!c || !prev?.companies) return [];
   const r: CompaniesRead = companiesRead(c);
   const was = prev.companies;
   const out: ChangeLine[] = [];
-  if (was.method !== QUARTER_METHOD_FROM) out.push({ source: "companies", text: quarterMethodLine(c) });
   const filings = c.companies.filter((e) => was.periods[e.companyId] && was.periods[e.companyId] !== e.fold.current.label);
   for (const e of filings) out.push({ source: "companies", text: filingLine(e) });
   const cmp = [...r.faster, ...r.slower, ...r.level];

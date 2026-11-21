@@ -27,9 +27,8 @@ export interface TradeCell {
  * One banked VINTAGE of a cell, as kb_trade_obs holds it: the value Korea
  * Customs served for (partner, line, month) when it was read on `firstSeen`.
  * The store is append-only, so the vintages a cell had by any date are a
- * permanent record of what the board could have known then — the companies
- * nowcast's track record is rebuilt from them (companyFold.ts `nowcastAsOf`),
- * with no table of its own.
+ * permanent record of what the board could have known then (the Exports
+ * route's settled release cycle is read from them), with no table of its own.
  */
 export interface TradeVintage {
   partner: string;

@@ -32,7 +32,7 @@ import { LINK_NOTE } from "../companyHistoryFold";
 import { COMPANY_SHELF_NODES, nodeShortLabel } from "../companyShelf";
 import { formatPctUnits } from "../tradeFormat";
 import { COMPANY_HISTORIES } from "../companyHistory";
-import { QUARTER_LIMIT, QUARTER_METHOD_NOTE, SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
+import { SMALL_LINE_KRW_MN_PER_MONTH } from "../companyRules";
 import { COMPANIES_METHOD } from "../companyFold";
 import { FX_HISTORY_FROM } from "../fx";
 import { COMPANY_DRIVERS, driverById } from "../companyDrivers";
@@ -387,7 +387,7 @@ describe("the drawer's wiring", () => {
 
 describe("About the data", () => {
   it("has one entry per source, then the readings derived from them, each with what it measures, its cadence and lag, and its limits", () => {
-    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "imports", "silicon2", "yahoo", "filings", "revenue", "history", "signals"]);
+    expect(ABOUT_THE_DATA.map((s) => s.id)).toEqual(["amazon", "customs", "imports", "silicon2", "yahoo", "filings", "revenue", "history", "results", "signals"]);
     for (const s of ABOUT_THE_DATA) {
       expect(s.measures.length, s.id).toBeGreaterThan(40);
       expect(s.cadence.length, s.id).toBeGreaterThan(40);
@@ -605,7 +605,7 @@ describe("About the data", () => {
     // view that shows a figure holding it (the long run's complete years as a and b; Companies' quarter not yet
     // filed, in both views), on World or Rest of world only in a total or category holding one of its lines.
     expect(all).toContain(
-      "Aug 2026 to Canada under 3304991000 and 3304999000 is a single-month entry inside Rest of world (Canada is not a named destination), shown as published. While the stored month carries it, it is lettered c wherever a value or a change on World or Rest of world, in a total or category holding one of those lines, holds that month: in the Monthly view and the long run, on the Overview, and in Companies (Latest period's filed comparison and quarter not yet filed, and the 10-year view's quarter so far), on a line reading World or Rest of world. Its words give Rest of world's own figures under those lines.",
+      "Aug 2026 to Canada under 3304991000 and 3304999000 is a single-month entry inside Rest of world (Canada is not a named destination), shown as published. While the stored month carries it, it is lettered c wherever a value or a change on World or Rest of world, in a total or category holding one of those lines, holds that month: in the Monthly view and the long run, on the Overview, and in Companies (Latest period's filed comparison), on a line reading World or Rest of world. Its words give Rest of world's own figures under those lines.",
     );
     expect(all).toContain(
       "The stored month carries it while Rest of world's dollars per kilogram under one of those lines that month is at least 2 times its median over the 11 months before, so if Korea Customs restates the month below that, the letter goes by itself.",
@@ -1292,53 +1292,28 @@ describe("About the data", () => {
     for (const d of COMPANY_DRIVERS) (byPeriod[`${d.current.label} against ${d.prior.label}`] ??= []).push(d.companyId);
     expect(Object.keys(byPeriod).sort()).toEqual(["2Q26 against 2Q25", "3Q26 against 3Q25", "H1 2026 against H1 2025"]);
     expect(byPeriod["2Q26 against 2Q25"]).toEqual(["apr"]);
-    expect(byPeriod["3Q26 against 3Q25"]).toEqual(["dalba-global", "clio", "manyo", "silicon2", "amorepacific", "lg-hnh", "cosmax", "cosmecca"]);
-    expect(rev.measures).toContain("3Q26 against 3Q25 for d'Alba, CLIO, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax and Cosmecca; 2Q26 against 2Q25 for APR, which discloses regions by quarter; H1 2026 against H1 2025 for the rest");
+    expect(byPeriod["3Q26 against 3Q25"]).toEqual(["dalba-global", "clio", "ifamily-sc", "manyo", "silicon2", "amorepacific", "lg-hnh", "cosmax", "kolmar-korea", "cosmecca", "cnc-intl", "genic"]);
+    expect(rev.measures).toContain("3Q26 against 3Q25 for d'Alba, CLIO, iFamily SC, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax, Kolmar Korea, Cosmecca, C&C International and Genic; 2Q26 against 2Q25 for APR, which discloses regions by quarter; H1 2026 against H1 2025 for VT, which discloses regions only for the half-year");
     // The reviewed dates the cadence names: the second pass, and the 3Q26 re-derivation for exactly the 3Q26 records.
     const reviewed = (day: string) => COMPANY_DRIVERS.filter((d) => d.reviewed === day).map((d) => d.companyId);
     expect(new Set(COMPANY_DRIVERS.map((d) => d.reviewed))).toEqual(new Set(["2026-10-01", "2026-11-21"]));
     expect(reviewed("2026-11-21")).toEqual(byPeriod["3Q26 against 3Q25"]);
     expect(rev.cadence).toContain("re-derived independently from the same filings in a second pass on 2026-10-01");
-    expect(rev.cadence).toContain("the 3Q26 records (d'Alba, CLIO, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax, Cosmecca) were tied to each income statement and re-derived on 2026-11-21");
-    // Every record held off 3Q26 for a reason is named with it; the rest are said to wait for their 3Q26 filing to be transcribed.
+    expect(rev.cadence).toContain("the 3Q26 records (d'Alba, CLIO, iFamily SC, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax, Kolmar Korea, Cosmecca, C&C International, Genic) were tied to each income statement and re-derived on 2026-11-21");
+    // Every record held off 3Q26 is named with its reason; every other record is on 3Q26.
     const notMoved = rev.leavesOut.find((x) => x.startsWith("Periods not moved to 3Q26"))!;
-    // Every record still on H1 2026 is named, with what it waits for.
-    const h1 = COMPANY_DRIVERS.filter((d) => d.current.label === "H1 2026");
-    expect(h1.map((d) => d.companyId)).toEqual(["vt", "ifamily-sc", "kolmar-korea", "cnc-intl", "genic"]);
-    expect(notMoved).toContain("Kolmar Korea, C&C International, iFamily SC and Genic stay on H1 2026 until their 3Q26 filings are transcribed.");
+    expect(COMPANY_DRIVERS.filter((d) => d.current.label !== "3Q26").map((d) => d.companyId)).toEqual(["apr", "vt"]);
+    expect(notMoved).toContain("its 3Q26 quarterly report has no regional split, so APR stays on 2Q26");
+    expect(notMoved).toContain("VT discloses regions only for the half-year, so it stays on H1 2026. Every other company is on 3Q26.");
     for (const name of ["APR", "VT"]) expect(notMoved, name).toContain(name);
     for (const id of ["apr", "vt"]) expect(driverById(id)!.current.label, id).not.toBe("3Q26");
     // A record on 3Q26 is not named there.
     for (const d of COMPANY_DRIVERS.filter((x) => x.current.label === "3Q26")) expect(notMoved, d.companyId).not.toContain(d.name.split(" ")[0]);
-    // The quarter not yet filed: what it is, the dated method note — the Companies Method list's own sentence — and
-    // what a past day is rebuilt from (the vintaged bank, the archive, the first disclosure, the register's dates).
-    expect(rev.cadence).toContain("the quarter not yet filed — the oldest quarter not yet on a company's card — is a market reading for its months published through the board month");
-    expect(rev.cadence).toContain(QUARTER_METHOD_NOTE);
-    expect(QUARTER_METHOD_NOTE).toBe("From 7 Oct 2026, the quarter not yet filed weighs each line by the same base period as the filed comparison beside it; before, by the latest disclosed mix.");
-    expect(rev.cadence).toContain(
-      "Every export figure is stored with the day it was read, every revenue record is archived unchanged when a new filing replaces it, each record keeps the date of the company's first disclosure of its period, and each event added to the 10-year register keeps the day it was added; " +
-        "so the market side of a past day's reading is rebuilt exactly from the stored figures, and its lines and weights from the record and the register as they stood that day. " +
-        "A day before 7 Oct 2026 is rebuilt under the current method, not the one then on the board.",
-    );
+    // No quarter not yet filed: the cadence says what is kept, and nothing about reading a quarter a company has not filed.
+    expect(rev.cadence).toContain("Every revenue record is archived unchanged when a new filing replaces it, and each keeps the date of the company's first disclosure of its period.");
     expect(COMPANY_DRIVERS.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.firstDisclosure.date))).toBe(true);
-    expect(COMPANIES_METHOD).toEqual(expect.arrayContaining([QUARTER_METHOD_NOTE, QUARTER_LIMIT]));
-    expect(rev.limits).toContain(QUARTER_LIMIT);
-    expect(rev.cadence).not.toMatch(/not yet shown on the board|rebuild exactly what|any past day's reading/);
-    // Only the market side is exact by itself: no clause, here or in the code that makes the claim, says a reading is
-    // rebuilt "exactly" without saying it is the market side (the weights and lines need the archive and the register;
-    // a day before the method change is rebuilt under the new one).
-    const unqualified = (t: string) => [...t.matchAll(/([^.;:]*)\brebuil\w* exactly/g)].map((m) => m[0]).filter((c) => !/market side/i.test(c));
-    expect(unqualified(rev.cadence)).toEqual([]);
-    for (const f of ["lib/kbeauty/companyFold.ts", "lib/kbeauty/companyDriversArchive.ts", "app/api/kbeauty/companies/route.ts", "lib/kbeauty/companyDrivers.ts"]) {
-      const src = fs.readFileSync(path.join(__dirname, "../../..", f), "utf8").replace(/\n\s*(\*|\/\/)\s?/g, " ");
-      expect(unqualified(src), f).toEqual([]);
-      expect(src, f).not.toMatch(/any past day's reading can be rebuilt|whole capture/);
-    }
-    // The limit: the filing of the quarter brings its own base, so its market figure can differ with no restatement.
-    expect(QUARTER_LIMIT).toContain("When the company files that quarter, the filed comparison is weighed by that filing's own base period, so its market figure can differ from this one even at all 3 months.");
-    expect(QUARTER_LIMIT).not.toMatch(/restate/);
-    // One compared line has no weights: the limit says what it is weighed by in that case too.
-    expect(QUARTER_LIMIT).toContain("weighed by the base period of the filed comparison beside it (one compared line: its comparator alone).");
+    for (const t of [rev.measures, rev.cadence, ...rev.limits, ...COMPANIES_METHOD]) expect(t).not.toMatch(/not yet filed|so far|rebuil/i);
+    expect(rev.leavesOut).toContain("No reading of a quarter a company has not filed: every figure is of a filed period, and the export months after it are not set against any company.");
     // A DART receipt number starts with its filing date.
     const filed = COMPANY_DRIVERS.flatMap((d) => d.sources)
       .filter((x) => /H1 2026 half-year report/.test(x.where ?? "") && x.url.includes("dart.fss.or.kr"))
@@ -1783,9 +1758,9 @@ describe("About the data — the audit's wording", () => {
     expect(formatPctUnits(0)).toBe("0.00%");
   });
 
-  it("says a company with no filed compared line has no quarter not yet filed either", () => {
+  it("says a company with no filed compared line shows its total revenue only", () => {
     const rev = entry("revenue").leavesOut.join(" ");
-    expect(rev).toContain("shows its total revenue only there, has no quarter not yet filed, and is not in the Overview's count of companies compared.");
+    expect(rev).toContain("shows its total revenue only there and is not in the Overview's count of companies compared.");
     expect(rev).not.toMatch(/LG H&H: the LG Pra\.L acquisition of June 2025 sits inside/);
   });
 });

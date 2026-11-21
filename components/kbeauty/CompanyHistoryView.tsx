@@ -30,7 +30,6 @@ import {
 } from "@/lib/kbeauty/companyHistoryView";
 import { moveText, TICKER_CHIP } from "@/lib/kbeauty/signal";
 import { niceDate } from "@/lib/kbeauty/equityIndex";
-import type { EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { CompanyName, useReferenceApi } from "./ReferenceLinks";
 import { GrowthPairChart } from "./GrowthPairChart";
 import { HistoryTable } from "./HistoryTable";
@@ -171,7 +170,7 @@ function HistoryCard({ data, onSelect }: { data: CompanyHistoryPayload; onSelect
           {drawn.length > 0 && <Toggle label="Measure" value={measure} onChange={setMeasure} options={MEASURES.map((m) => ({ key: m.id, label: m.label, title: m.title }))} />}
         </div>
 
-        {line && <LineBody f={f} view={view} line={line} measure={measure} domain={domain} entries={data.entries ?? []} />}
+        {line && <LineBody f={f} view={view} line={line} measure={measure} domain={domain} />}
         {offered.length === 0 && <NotDrawn data={data} f={f} view={view} />}
 
         <section className="mt-4 border-t border-border pt-3">
@@ -267,15 +266,12 @@ function LineBody({
   line,
   measure,
   domain,
-  entries,
 }: {
   f: CompanyHistoryFold;
   view: HistoryViewFold;
   line: HistoryLineFold;
   measure: HistoryMeasure;
   domain: string[];
-  /** The payload's entries inside Rest of world (a payload cached before the field: none). */
-  entries: readonly EntryMark[];
 }) {
   const stats = statBoxes(f, line, measure);
   const mix = mixText(line);
@@ -296,7 +292,7 @@ function LineBody({
         </div>
       )}
 
-      {domain.length > 0 && <GrowthPairChart fold={f} line={line} measure={measure} domain={domain} entries={entries} />}
+      {domain.length > 0 && <GrowthPairChart fold={f} line={line} measure={measure} domain={domain} />}
 
       {mix && <p className="max-w-[110ch] text-label leading-snug text-text-dim">{mix.text}</p>}
       {summary && <p className="max-w-[110ch] text-data leading-snug text-text">{summary}</p>}

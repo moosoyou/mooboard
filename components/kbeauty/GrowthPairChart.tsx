@@ -9,16 +9,12 @@ import {
   exportsLegend,
   pct,
   readout,
-  runningText,
   sharePct,
   shareShown,
   type ChartModel,
   type HistoryMeasure,
 } from "@/lib/kbeauty/companyHistoryView";
-import { monthsSoFarLabel } from "@/lib/kbeauty/tradePeriods";
-import type { EntryMark } from "@/lib/kbeauty/tradeNotes";
 import { MOVEMENT_TONE, moveText } from "@/lib/kbeauty/signal";
-import { EntryList, Mark, Marked } from "./EntryMarks";
 import { Swatch, useWidth } from "./ExportsBits";
 
 /**
@@ -38,10 +34,6 @@ import { Swatch, useWidth } from "./ExportsBits";
  *
  * The readout above shows the hovered (tapped, arrow-keyed) quarter, and the
  * newest compared one otherwise; every value is also in "Show the numbers".
- * The running quarter's exports figure, and its legend line, carry the letter
- * of a single-month entry its months hold (`entries`, the payload's; neutral
- * ink, lower case, apart from the upper-case event letters), and the entry's
- * words are listed once under the legend.
  */
 
 const TOP = 16;
@@ -59,13 +51,11 @@ export function GrowthPairChart({
   line,
   measure,
   domain,
-  entries,
 }: {
   fold: CompanyHistoryFold;
   line: HistoryLineFold;
   measure: HistoryMeasure;
   domain: string[];
-  entries: readonly EntryMark[];
 }) {
   const model = useMemo(() => chartModel(line, measure, domain), [line, measure, domain]);
   const [ref, w] = useWidth<HTMLDivElement>();
@@ -75,7 +65,7 @@ export function GrowthPairChart({
   const withShare = shareShown(line);
   const H = TOP + MAIN + LANE + GAP + DIFF + (withShare ? GAP + SHARE : 0) + AXIS;
 
-  // The newest quarter compared (the stat boxes read the same one; the running quarter is one hover away).
+  // The newest quarter compared (the stat boxes read the same one).
   const latest = useMemo(() => {
     for (let k = model.slots.length - 1; k >= 0; k--) if (model.slots[k].diffPp != null) return k;
     for (let k = model.slots.length - 1; k >= 0; k--) if (model.slots[k].point) return k;
@@ -85,7 +75,7 @@ export function GrowthPairChart({
 
   return (
     <div className="min-w-0">
-      <Readout fold={fold} line={line} model={model} k={focus} measure={measure} hovered={hover != null} entries={entries} />
+      <Readout fold={fold} line={line} model={model} k={focus} measure={measure} hovered={hover != null} />
       <div ref={ref} className="mt-1.5 w-full" style={{ height: H }}>
         {w != null && w > 0 && model.slots.length > 0 && (
           <Plot
@@ -103,8 +93,7 @@ export function GrowthPairChart({
           />
         )}
       </div>
-      <Legend line={line} model={model} withShare={withShare} entries={entries} />
-      <EntryList entries={entries.filter((e) => model.running?.letters.includes(e.letter))} className="mt-1" />
+      <Legend model={model} line={line} withShare={withShare} />
     </div>
   );
 }
@@ -282,11 +271,6 @@ function Plot({
       )}
       {lastComp != null && <circle cx={cx(lastComp)} cy={y(comp(lastComp)!)} r={3.5} className="fill-text stroke-panel" strokeWidth={2} />}
 
-      {/* the market's quarter so far, for the months published: hollow, dashed, at the right edge */}
-      {model.running && (
-        <circle cx={cx(model.running.index)} cy={y(model.running.growth)} r={3.5} className="fill-panel stroke-faint-mark" strokeWidth={1.5} strokeDasharray="1.5 1.5" />
-      )}
-
       {/* edge arrows for rates beyond the clip */}
       {beyond.map((b) => {
         const up = b.v > 0;
@@ -385,7 +369,6 @@ function Readout({
   k,
   measure,
   hovered,
-  entries,
 }: {
   fold: CompanyHistoryFold;
   line: HistoryLineFold;
@@ -393,30 +376,22 @@ function Readout({
   k: number;
   measure: HistoryMeasure;
   hovered: boolean;
-  entries: readonly EntryMark[];
 }) {
   const s = model.slots[k];
   if (!s) return null;
-  const r = model.running && model.running.index === k && !s.point ? runningText(model.running) : null;
   const ro = readout(fold, line, s, measure);
   const share = model.share.find((x) => k >= x.from && k <= x.to);
   return (
     <p className="flex min-h-[2.6em] flex-wrap items-baseline gap-x-3 gap-y-0.5 text-label sm:min-h-[1.4em]" aria-live="polite">
       <b className="num font-semibold text-text">
-        {r ? `${model.running!.label} so far` : ro.head}
+        {ro.head}
         {!hovered && <span className="font-normal text-text-faint"> · newest shown</span>}
       </b>
-      {r ? (
-        <span className="text-text-dim">
-          <Marked text={r.text} entries={entries} />
+      {ro.parts.map((p, i) => (
+        <span key={i} className={p.tone === "diff" ? `font-semibold ${moveText(p.diffPp == null ? null : p.diffPp / 100)}` : p.tone === "faint" ? "text-text-faint" : "text-text"}>
+          {p.text}
         </span>
-      ) : (
-        ro.parts.map((p, i) => (
-          <span key={i} className={p.tone === "diff" ? `font-semibold ${moveText(p.diffPp == null ? null : p.diffPp / 100)}` : p.tone === "faint" ? "text-text-faint" : "text-text"}>
-            {p.text}
-          </span>
-        ))
-      )}
+      ))}
       {share?.share != null && shareShown(line) && (
         <span className="text-text-faint">
           {share.period} share of revenue {sharePct(share.share)}
@@ -426,7 +401,7 @@ function Readout({
   );
 }
 
-function Legend({ line, model, withShare, entries }: { line: HistoryLineFold; model: ChartModel; withShare: boolean; entries: readonly EntryMark[] }) {
+function Legend({ line, model, withShare }: { line: HistoryLineFold; model: ChartModel; withShare: boolean }) {
   const any = (f: (s: ChartModel["slots"][number]) => boolean) => model.slots.some(f);
   return (
     <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-micro text-text-faint">
@@ -444,13 +419,6 @@ function Legend({ line, model, withShare, entries }: { line: HistoryLineFold; mo
         below its market
       </span>
       {any((s) => s.markers.length > 0) && <span>letters: declared events, listed below</span>}
-      {model.running && (
-        <span>
-          <i aria-hidden className="mr-1 inline-block size-2 rounded-full border border-dashed border-faint-mark align-middle" />
-          exports, {monthsSoFarLabel(model.running.to, model.running.label).text}
-          <Mark letters={model.running.letters} entries={entries} />
-        </span>
-      )}
       {withShare && model.share.length > 0 && <span>bottom strip: the line’s share of revenue by year</span>}
       {any((s) => [s.company, s.market].some((v) => v != null && (v > model.y.hi + 1e-9 || v < model.y.lo - 1e-9))) && <span>▲ ▼ a rate beyond ±150%, at the edge with its number</span>}
     </p>

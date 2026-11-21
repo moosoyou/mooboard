@@ -1,33 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { companiesEntries, filedMarks, marketLetters, nowcastMarks, quarterBeforeLetters, readingLetters } from "../companyEntries";
-import { nowcastCell, nowcastCellOf } from "../companiesView";
+import { companiesEntries, filedMarks, marketLetters, readingLetters } from "../companyEntries";
 import { COMPANY_DRIVERS } from "../companyDrivers";
 import { COMPANY_HISTORIES } from "../companyHistory";
 import type { PointKey } from "../companyHistory/types";
-import { buildCompaniesPayload, isCompared, marketContext, quarterMonths, recordOnRegions, spanKey, type CompaniesPayload } from "../companyFold";
-import { QUARTER_METHOD_FROM } from "../companyRules";
-import { addQuarters, foldCompanyHistory, historyFxKeys, isQuarterKey, type CompanyHistoryFold } from "../companyHistoryFold";
-import { chartDomain, chartModel, runningText } from "../companyHistoryView";
+import { buildCompaniesPayload, marketContext, quarterMonths, spanKey, type CompaniesPayload } from "../companyFold";
+import { addQuarters, isQuarterKey } from "../companyHistoryFold";
 import { companiesRead } from "../overview";
-import { filingLine, quarterMethodLine } from "../overviewText";
-import { residualEntries } from "../trade";
+import { filingLine } from "../overviewText";
 import { MARK_SPLIT, RESIDUAL_ENTRIES, entryReadSpan, type EntryMark } from "../tradeNotes";
 import { makePeriod, periodRange } from "../tradePeriods";
-import { NAMED_PARTNERS, WORLD, regionsOn, type Region } from "../tradeRegions";
+import { NAMED_PARTNERS, WORLD } from "../tradeRegions";
 import type { FxAverage } from "../fx";
 import type { TradeCell } from "../tradeTypes";
 import { boardBefore3Q26, fxAt, syntheticCells } from "./companyFixtures";
 
 /**
  * Companies' market readings that hold the Aug 2026 entry inside Rest of world
- * (tradeNotes.RESIDUAL_ENTRIES, c): the quarter not yet filed is lettered
- * where one of its lines reads World or Rest of world in a category holding
- * 3304991000 or 3304999000 — the figures as without the letter.
+ * (tradeNotes.RESIDUAL_ENTRIES, c): a filed comparison is lettered where one
+ * of its lines reads World or Rest of world in a category holding 3304991000
+ * or 3304999000 — the figures as without the letter.
  */
 
 const C = RESIDUAL_ENTRIES[0];
 /** The records on the board whose filed comparison holds c (21 Nov 2026). */
-const LETTERED_FILED = ["cosmax", "cosmecca", "dalba-global"];
+const LETTERED_FILED = ["cnc-intl", "cosmax", "cosmecca", "dalba-global", "genic", "kolmar-korea"];
 const REGISTERS = new Map(COMPANY_HISTORIES.map((r) => [r.companyId, r.events] as const));
 const GROWTH = { region: { US: 1.3, EU27: 1.2, JP: 1.1, CN: 0.9, ASEAN: 1.15, UK: 1.6, ME: 1.2, RUCA: 1.1, HK: 1.05, TW: 1.1, ROW: 1.25 } };
 
@@ -41,13 +37,13 @@ function cellsWith(extra: number, kg: number): TradeCell[] {
 /** 6 Oct 2026, customs read through Aug 2026: the board as it stood then (before the 3Q26 re-transcription). */
 const BOARD_THEN = boardBefore3Q26(COMPANY_DRIVERS);
 
-function payloadOn(cells: TradeCell[], entryCells?: TradeCell[], regions?: Region[]): CompaniesPayload {
+function payloadOn(cells: TradeCell[], entryCells?: TradeCell[]): CompaniesPayload {
   const fx = new Map<string, FxAverage>();
   for (const d of BOARD_THEN) for (const sp of [d.current, d.prior]) fx.set(spanKey(sp), fxAt(1400, sp));
   return buildCompaniesPayload({
     now: new Date("2026-10-06T12:00:00Z"),
-    drivers: regions ? BOARD_THEN.map((d) => recordOnRegions(d, regions)) : BOARD_THEN,
-    exports: { ctx: marketContext(cells, { regions }), source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false },
+    drivers: BOARD_THEN,
+    exports: { ctx: marketContext(cells), source: "banked", banner: null, state: "current", message: "current", behind: false, readFailed: false },
     entryCells,
     fx,
     prices: { result: null, failed: [] },
@@ -94,59 +90,7 @@ describe("once the market read starts after the entry's year, the route reads th
   });
 });
 
-describe("the quarter not yet filed is lettered where a line reads World or Rest of world in a category holding the lines", () => {
-  const holds = (regions: string[], buckets: string[]) => regions.some((k) => k === "WORLD" || k === "ROW") && buckets.some((b) => b === "skincare" || b === "functional");
-
-  it("each line by its regions, categories and months; the figure by its lines", () => {
-    let lettered = 0;
-    let bare = 0;
-    for (const e of P.companies) {
-      const n = e.nowcast;
-      if (!n || !n.lines.length) continue;
-      expect(n.monthsIn, e.companyId).toEqual(["2026-07", "2026-08"]);
-      const buckets = e.record.categories.groups.filter((g) => g.compared && g.buckets.length).flatMap((g) => g.buckets);
-      const m = nowcastMarks(e, P.entries);
-      for (const l of n.lines) {
-        const want = holds(l.regions.map((r) => r.key), buckets) ? ["c"] : [];
-        expect(m?.lines[l.id] ?? [], `${e.companyId} ${l.id}`).toEqual(want);
-      }
-      const any = n.lines.some((l) => holds(l.regions.map((r) => r.key), buckets));
-      expect(m?.value ?? [], e.companyId).toEqual(any ? ["c"] : []);
-      if (any) lettered++;
-      else bare++;
-    }
-    // The World-only ODMs and the names with a Rest of world line are lettered; a name reading named destinations only is not.
-    expect(lettered).toBeGreaterThan(4);
-    expect(bare).toBeGreaterThan(0);
-    for (const id of ["cosmax", "kolmar-korea", "cnc-intl", "genic", "apr", "vt", "dalba-global"]) expect(nowcastMarks(P.companies.find((e) => e.companyId === id)!, P.entries)?.value, id).toEqual(["c"]);
-  });
-
-  it("goes with the entry: restated, nothing is lettered and nothing listed", () => {
-    for (const e of RESTATED.companies) expect(nowcastMarks(e, RESTATED.entries), e.companyId).toBeNull();
-    expect(companiesEntries(RESTATED.companies, RESTATED.entries)).toEqual([]);
-    expect(companiesEntries(P.companies, P.entries).map((e) => e.letter)).toEqual(["c"]);
-    // A payload cached before the field existed.
-    expect(companiesEntries(P.companies, undefined)).toEqual([]);
-    expect(nowcastMarks(P.companies[0], undefined)).toBeNull();
-  });
-
-  it("lists only what a shown quarter letters: a quarter left out beside a blank filed comparison names no entry", () => {
-    // LG H&H's quarter is left out while its filed comparison compares no line (companiesView.nowcastCellOf); were
-    // it the only one holding c, the tab's list would name an entry no figure on it carries.
-    const shown = P.companies.filter((e) => nowcastCellOf(e) != null);
-    const hidden = P.companies.filter((e) => nowcastCellOf(e) == null && nowcastMarks(e, P.entries)?.value.length);
-    expect(companiesEntries(shown, P.entries).map((e) => e.letter)).toEqual(["c"]);
-    expect(companiesEntries(hidden, P.entries)).toEqual([]);
-    // The same quarter, lettered, with its filed comparison blanked: dropped from the list.
-    const km = P.companies.find((e) => e.companyId === "kolmar-korea")!;
-    expect(nowcastMarks(km, P.entries)?.value).toEqual(["c"]);
-    expect(companiesEntries([km], P.entries).map((e) => e.letter)).toEqual(["c"]);
-    const blank = { ...km, fold: { ...km.fold, mix: km.fold.mix ? { ...km.fold.mix, comparedLines: 0 } : null } };
-    expect(nowcastCellOf(blank)).toBeNull();
-    expect(nowcastMarks(blank, P.entries)?.value).toEqual(["c"]);
-    expect(companiesEntries([blank], P.entries)).toEqual([]);
-  });
-
+describe("the reading rule (companyEntries.readingLetters)", () => {
   it("reads the months and the same months a year earlier, and only a category holding a line", () => {
     const cats = { groups: [{ id: "x", label: "x", buckets: ["skincare" as const], compared: true }], rationale: "t" };
     const makeup = { groups: [{ id: "x", label: "x", buckets: ["makeup" as const], compared: true }], rationale: "t" };
@@ -155,84 +99,6 @@ describe("the quarter not yet filed is lettered where a line reads World or Rest
     expect(readingLetters(P.entries, ["WORLD"], cats, ["2026-07"])).toEqual([]);
     expect(readingLetters(P.entries, ["US", "JP"], cats, ["2026-08"])).toEqual([]);
     expect(readingLetters(P.entries, ["WORLD"], makeup, ["2026-08"])).toEqual([]);
-  });
-
-  it("changes no figure: the method line reads as without its letters", () => {
-    for (const e of P.companies) {
-      const a = nowcastCell(e.nowcast);
-      if (a) expect(a.value).toBe(e.nowcast!.marketGrowth);
-    }
-    // The line gives figures only on the destinations of the day the method changed (Australia inside Rest of world).
-    const then = payloadOn(cellsWith(20_000_000, 50_000), undefined, regionsOn(QUARTER_METHOD_FROM));
-    expect(then.entries.map((e) => e.letter)).toEqual(["c"]);
-    const line = quarterMethodLine(then);
-    expect(line).toMatch(/APR Corp [+−]\d+\.\d%\[c\] → [+−]\d+\.\d%\[c\]/);
-    expect(strip(line)).toBe(quarterMethodLine({ ...then, entries: [] }));
-    const apr = P.companies.find((e) => e.companyId === "apr")!;
-    expect(quarterBeforeLetters(apr.record, "2026-Q3", "2026-08", P.entries)).toEqual(["c"]);
-  });
-});
-
-describe("the 10-year view's quarter so far is lettered by the same rule", () => {
-  // As the company-history route reads it: the entries from World and every named partner, the fold on the company's cells.
-  const ctx = marketContext(cellsWith(20_000_000, 50_000));
-  const restated = marketContext(cellsWith(1_000_000, 100_000));
-  const entries = residualEntries(ctx.idx);
-  const fold = (id: string, e: readonly EntryMark[] | undefined, market = ctx): CompanyHistoryFold => {
-    const record = COMPANY_HISTORIES.find((r) => r.companyId === id)!;
-    const fx = new Map(historyFxKeys(record).map((k) => [k, { rate: 1400 } as FxAverage]));
-    return foldCompanyHistory({ record, market, fx, entries: e });
-  };
-  const running = (f: CompanyHistoryFold) => f.views.flatMap((v) => v.lines.filter((l) => l.running).map((l) => ({ v, l })));
-
-  it("c on a line reading World or Rest of world in a category holding the lines; none elsewhere; the figures as without it", () => {
-    expect(entries.map((e) => e.letter)).toEqual(["c"]);
-    expect(residualEntries(restated.idx)).toEqual([]);
-    let lettered = 0;
-    let bare = 0;
-    for (const r of COMPANY_HISTORIES) {
-      const f = fold(r.companyId, entries);
-      const without = fold(r.companyId, []);
-      for (const { v, l } of running(f)) {
-        expect(l.running!.monthsIn, `${r.companyId} ${l.id}`).toEqual(["2026-07", "2026-08"]);
-        const s = r.series.find((x) => x.id === l.runs[l.runs.length - 1].series)!;
-        const holds = s.comparator.link !== "none" && s.comparator.regions.some((k) => k === "WORLD" || k === "ROW") && s.buckets.some((b) => b === "skincare" || b === "functional");
-        expect(l.running!.letters, `${r.companyId} ${v.basis} ${l.id}`).toEqual(holds ? ["c"] : []);
-        if (holds) lettered++;
-        else bare++;
-        // The figure is the one without the letter.
-        const twin = without.views.find((x) => x.basis === v.basis)!.lines.find((x) => x.id === l.id)!;
-        expect(l.running!.market).toEqual(twin.running!.market);
-        expect(twin.running!.letters).toEqual([]);
-      }
-    }
-    expect(lettered).toBeGreaterThan(1);
-    expect(bare).toBeGreaterThan(1);
-  });
-
-  it("Cosmax and Kolmar Korea (World) carry c in the readout and the chart model; Amorepacific's named regions do not", () => {
-    for (const id of ["cosmax", "kolmar-korea"]) {
-      const f = fold(id, entries);
-      const v = f.views.find((x) => x.isDefault)!;
-      const l = v.lines.find((x) => x.running)!;
-      expect(l.regions.map((r) => r.key), id).toEqual(["WORLD"]);
-      const model = chartModel(l, "quarter", chartDomain(v, "quarter"));
-      expect(model.running!.letters, id).toEqual(["c"]);
-      const text = runningText(model.running!).text;
-      expect(text, id).toMatch(/^Jul–Aug 2026 \(2 of 3 months of 3Q26\): exports [+−]\d+\.\d%\[c\] against Jul–Aug 2025; the company has not filed the quarter$/);
-      // Restated: the same words, no letter.
-      const r = fold(id, residualEntries(restated.idx), restated);
-      const rl = r.views.find((x) => x.isDefault)!.lines.find((x) => x.id === l.id)!;
-      expect(rl.running!.letters, id).toEqual([]);
-      expect(runningText(chartModel(rl, "quarter", chartDomain(r.views.find((x) => x.isDefault)!, "quarter")).running!).text).not.toMatch(MARK_SPLIT);
-    }
-    for (const { l } of running(fold("amorepacific", entries))) expect(l.running!.letters, l.id).toEqual([]);
-    // A payload cached before `letters` existed: nothing is lettered.
-    const f = fold("cosmax", entries);
-    const v = f.views.find((x) => x.isDefault)!;
-    const l = v.lines.find((x) => x.running)!;
-    const old = { ...l, running: { ...l.running!, letters: undefined } };
-    expect(chartModel(old, "quarter", chartDomain(v, "quarter")).running!.letters).toEqual([]);
   });
 });
 
@@ -274,7 +140,7 @@ describe("the filed comparison is lettered by the same rule", () => {
       for (const l of e.fold.lines.filter((x) => x.compared)) {
         const want = reaches && holdsC(l.regions.map((r) => r.key), buckets) ? ["c"] : [];
         expect(m?.lines[l.id] ?? [], `${e.companyId} ${l.id}`).toEqual(want);
-        // The rule the quarter not yet filed reads, on the filed comparison's own months.
+        // The reading rule, on the filed comparison's own months.
         expect(m?.lines[l.id] ?? [], `${e.companyId} ${l.id}`).toEqual(readingLetters(MARKS, l.regions.map((r) => r.key), d.categories, months).filter(() => reaches));
       }
       const any = Object.values(m?.lines ?? {}).some((x) => x.length);
@@ -285,9 +151,10 @@ describe("the filed comparison is lettered by the same rule", () => {
       if (ra && any) expect(ra.text, e.companyId).toMatch(/[+−]?\d+\.\d%\[c\] — a difference of [+−]\d+\.\dpp\[c\]\.$/);
       if (ra && !any) expect(ra.text, e.companyId).not.toMatch(MARK_SPLIT);
     }
-    // The 3Q26 records whose compared lines read World or Rest of world: d'Alba's Others (Rest of world) and
-    // Cosmecca's parent (World). CLIO's, Manyo's and Silicon2's 3Q26 lines read named destinations only; the records
-    // on H1 2026 or 2Q26 do not reach Aug 2026.
+    // The 3Q26 records whose compared lines read World or Rest of world: d'Alba's Others (Rest of world) and the ODM
+    // parents (World: Cosmax, Kolmar Korea, Cosmecca, C&C International, Genic). CLIO's, Manyo's, Silicon2's,
+    // Amorepacific's and LG H&H's 3Q26 lines read named destinations only, iFamily SC compares none; the records on
+    // H1 2026 or 2Q26 do not reach Aug 2026.
     expect(lettered.sort()).toEqual(LETTERED_FILED);
     // The records whose filed period reaches the entry's month.
     expect(NOW.companies.filter((e) => e.record.current.to >= C.period).map((e) => e.companyId).sort()).toEqual(
@@ -303,9 +170,8 @@ describe("the filed comparison is lettered by the same rule", () => {
     }
     expect(NOW_RESTATED.entries).toEqual([]);
     expect(companiesEntries(NOW_RESTATED.companies, NOW_RESTATED.entries)).toEqual([]);
-    // Listed once on the tab from the filed comparisons alone: a 3Q26 record's quarter not yet filed (4Q26) has no month in.
+    // Listed once on the tab, from the filed comparisons.
     const q3 = NOW.companies.filter((e) => e.record.current.label === "3Q26");
-    expect(q3.filter((e) => nowcastCellOf(e) != null)).toEqual([]);
     expect(companiesEntries(q3, NOW.entries).map((e) => e.letter)).toEqual(["c"]);
     expect(companiesEntries(q3.filter((e) => !LETTERED_FILED.includes(e.companyId)), NOW.entries)).toEqual([]);
     // A payload cached before the field existed letters nothing.
@@ -341,7 +207,7 @@ describe("the filed comparison is lettered by the same rule", () => {
 });
 
 describe("no 10-year point holds the entry yet", () => {
-  // The 10-year view letters only its quarter so far. A 3Q26 point transcribed into companyHistory/*.ts on a line
+  // The 10-year view letters nothing yet. A 3Q26 point transcribed into companyHistory/*.ts on a line
   // reading World or Rest of world brings the entry into a filed comparison — the quarter, the trailing four
   // quarters to it and the four after, the chart, stat boxes, table and "Reads as" — which must be lettered first.
   it("on every 10-year point's comparison: the quarter, the trailing four and a half year, each against a year earlier", () => {

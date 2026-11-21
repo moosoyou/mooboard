@@ -85,9 +85,8 @@ export function quarterShort(q: string): string {
 }
 
 /**
- * A quarter so far, for the months published — ONE wording on every surface
- * that shows one (the Exports quarter-to-date tile, the Companies quarter not
- * yet filed, the 10-year running point): "Jul–Aug 2026 · 2 of 3 months of
+ * A quarter so far, for the months published — ONE wording wherever exports
+ * show one (the Exports quarter-to-date tile): "Jul–Aug 2026 · 2 of 3 months of
  * 3Q26", and once the quarter is read in full "Jul–Sep 2026 · all 3 months of
  * 3Q26". It names the months first because they are the fact; it is never a
  * projection of the quarter. Month ranges always carry the year. `of` is the

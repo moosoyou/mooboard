@@ -1,5 +1,5 @@
 import { FX_HISTORY_FROM, FX_SYMBOL, MIN_CLOSES_PER_MONTH, SPIKE_GUARD } from "./fx";
-import { NOT_FULLY_READ_RULE, QUARTER_LIMIT, QUARTER_METHOD_FROM, QUARTER_METHOD_NOTE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE, dayLabel } from "./companyRules";
+import { NOT_FULLY_READ_RULE, REGISTER_RULE, SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL, WEAK_LINK_RULE, dayLabel } from "./companyRules";
 import { CUSTOMS_BANK_FROM, EARLIEST_HELD_NOTE, EARLIEST_RELEASE_HELD, EXPORT_GUARDRAILS, FLAT_YOY, RELEASE_CADENCE, REVISION_RULE, REVISION_SCOPE, SMALL_BASE_USD, UNWEIGHED_MAX, releaseLabel } from "./trade";
 import { BREADTH_WINDOW, BLOCK_SLOTS, MAX_UNIT_VALUE_LINES, MIN_READABLE_SLOTS, unitValueBasisReason } from "./tradeBreadth";
 import { BARE_TOLERANCE, DURABLE_RESIDENCY, TRANSIENT_RESIDENCY, TURNOVER_HORIZON_DAYS, WINDOW_OK_DAYS } from "./history";
@@ -27,6 +27,8 @@ import { YTD_ADDED_MOST } from "./tradeCountries";
 import { MIN_LADDER_COMPLETENESS, MOVE_THRESHOLD, SALE_QUORUM_MARKETS, TAXONOMY_BREAK_CHURN } from "./shelf";
 import { UNIT_VALUE_3M_NOTE } from "./signalsText";
 import { HELD_FLAGS } from "./companyHistoryView";
+import { COMPANY_RESULTS_3Q26 } from "./companyResults3Q26";
+import { actualsReferenceText } from "./companyResultsView";
 import { ABS_TOTAL_BAND, AU_MONTHS_FROM, AU_QUARTERS_CHECKED, AU_QUARTERS_OUTSIDE, AU_QUARTERS_OUTSIDE_RATIO, AU_QUARTERS_SHIPPED, AU_TABLE92_CHECKED_THROUGH, AU_THRESHOLD, AU_THRESHOLD_BEFORE, AU_TOTAL_CHECK, AU_WITHHELD_ITEM, CENSUS_NOTICE, FELL_MAX, FELL_MIN_PP, IMPORT_AMAZON_STORES, IMPORT_BREAKS, IMPORT_FIRST_MONTH, IMPORT_SCOPE_EXCLUDES, IMPORT_WITHHELD_MONTHS, NFDH_ATTRIBUTION, UNIT_VALUE_LIMIT, US_KG_FROM, US_UNIT_VALUE_SHIFT, WEIGHT_ROW_LABEL, fellReadsAs } from "./importRules";
 
 /**
@@ -62,7 +64,7 @@ import { ABS_TOTAL_BAND, AU_MONTHS_FROM, AU_QUARTERS_CHECKED, AU_QUARTERS_OUTSID
 /** The heading of each entry's fourth field. */
 export const LEAVES_OUT_HEADING = "What the board leaves out, and why";
 
-export type DataSourceId = "amazon" | "customs" | "imports" | "silicon2" | "yahoo" | "filings" | "revenue" | "history" | "signals";
+export type DataSourceId = "amazon" | "customs" | "imports" | "silicon2" | "yahoo" | "filings" | "revenue" | "history" | "results" | "signals";
 
 export interface DataSourceNote {
   id: DataSourceId;
@@ -103,7 +105,7 @@ function residualEntrySentence(e: (typeof RESIDUAL_ENTRIES)[number]): string {
   const cats = [...new Set(BASIS_KEYS.flatMap((k) => BASES[k].buckets.filter((b) => b.codes.some((c) => e.lines.includes(c))).map((b) => `${b.label}'s`)))];
   return (
     `${monthLabel(e.period)} to ${e.partnerName} under ${listJoin([...e.lines])} is a single-month entry inside Rest of world (${e.partnerName} is not a named destination), shown as published. ` +
-    `While the stored month carries it, it is lettered ${e.letter} wherever a value or a change on World or Rest of world, in a total or category holding one of those lines, holds that month: in the Monthly view and the long run, on the Overview, and in Companies (Latest period's filed comparison and quarter not yet filed, and the 10-year view's quarter so far), on a line reading World or Rest of world. Its words give Rest of world's own figures under those lines. ` +
+    `While the stored month carries it, it is lettered ${e.letter} wherever a value or a change on World or Rest of world, in a total or category holding one of those lines, holds that month: in the Monthly view and the long run, on the Overview, and in Companies (Latest period's filed comparison), on a line reading World or Rest of world. Its words give Rest of world's own figures under those lines. ` +
     `The stored month carries it while Rest of world's dollars per kilogram under one of those lines that month is at least ${ENTRY_SIGNATURE} times its median over the ${ENTRY_PRIOR_MONTHS} months before, so if Korea Customs restates the month below that, the letter goes by itself. ` +
     `A count of destinations or a direction is not lettered. A share is lettered only on a card whose own series holds the entry (Rest of world's, and World's own mix in What each market buys; in the long run also ${listJoin(cats)}). ` +
     `A named destination's contribution, in pp of a World total that holds it, carries it in a sentence (Breadth's and the Overview's); each mix view, the year-to-date table and Who added it say once which of their figures read a World total that holds it.`
@@ -556,6 +558,9 @@ function importStoresSentence(): string {
     .join("; ");
 }
 
+/** The 3Q26 actuals entry's words, with each company named as the Companies tab names it. */
+const RESULTS_TEXT = actualsReferenceText((id) => KBEAUTY_COMPANIES.find((c) => c.id === id)?.nameEn ?? id);
+
 /** The sources themselves; ABOUT_THE_DATA (end of file) adds the readings derived from them. */
 const SOURCE_NOTES: readonly DataSourceNote[] = [
   {
@@ -839,18 +844,14 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     name: "Company revenue by region",
     feeds: "Companies; the Overview's Companies tile",
     measures:
-      "Revenue by the regions each of the 14 core listed names discloses, against the same months a year earlier: 3Q26 against 3Q25 for d'Alba, CLIO, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax and Cosmecca; 2Q26 against 2Q25 for APR, which discloses regions by quarter; H1 2026 against H1 2025 for the rest. " +
+      "Revenue by the regions each of the 14 core listed names discloses, against the same months a year earlier: 3Q26 against 3Q25 for d'Alba, CLIO, iFamily SC, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax, Kolmar Korea, Cosmecca, C&C International and Genic; 2Q26 against 2Q25 for APR, which discloses regions by quarter; H1 2026 against H1 2025 for VT, which discloses regions only for the half-year. " +
       "Transcribed line by line from DART filings (half-year and quarterly report notes) and IR decks, in each company's own taxonomy (customer location, selling entity, shipping destination or management accounting); each record links its sources. " +
       "Each line is mapped to the Korea Customs export regions it sells into, or to none (domestic sales, overseas plants), and compared in the company's own customs categories; an ODM's Korea entity is compared with total cosmetics exports to the World, and Cosmecca's Englewood Lab Korea with exports to the United States. " +
       "Amounts are KRW as filed, converted to USD at each period's average USD/KRW.",
     cadence:
-      "Curated, not fetched: transcribed from the filings, then re-derived independently from the same filings in a second pass on 2026-10-01; the 3Q26 records (d'Alba, CLIO, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax, Cosmecca) were tied to each income statement and re-derived on 2026-11-21; every record links its sources. " +
-      "A quarter where a company discloses its regions for it — printed for three months (CLIO's and Amorepacific's decks, Manyo's note, Cosmax's parent), or nine months less the half-year on the lines both reports name (Silicon2, d'Alba, LG H&H, Cosmax, Cosmecca) — otherwise, or until that quarter's filing is transcribed, the half-year. The H1 2026 half-year reports were filed on DART on 11–14 August 2026 and the 3Q26 quarterly reports on 13–16 November 2026, about six weeks after each period ended; a record stands until the next filing is read. " +
-      "In between, the quarter not yet filed — the oldest quarter not yet on a company's card — is a market reading for its months published through the board month, which moves with each month of exports; when a company's card moves to that quarter, the cell moves to the next. " +
-      QUARTER_METHOD_NOTE +
-      " Every export figure is stored with the day it was read, every revenue record is archived unchanged when a new filing replaces it, each record keeps the date of the company's first disclosure of its period, and each event added to the 10-year register keeps the day it was added; " +
-      "so the market side of a past day's reading is rebuilt exactly from the stored figures, and its lines and weights from the record and the register as they stood that day. " +
-      `A day before ${dayLabel(QUARTER_METHOD_FROM)} is rebuilt under the current method, not the one then on the board.`,
+      "Curated, not fetched: transcribed from the filings, then re-derived independently from the same filings in a second pass on 2026-10-01; the 3Q26 records (d'Alba, CLIO, iFamily SC, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax, Kolmar Korea, Cosmecca, C&C International, Genic) were tied to each income statement and re-derived on 2026-11-21; every record links its sources. " +
+      "A quarter where a company discloses its regions for it — printed for three months (CLIO's and Amorepacific's decks, Manyo's and Genic's notes, the parents of Cosmax, Kolmar Korea and C&C International), or nine months less the half-year on the lines both reports name (Silicon2, d'Alba, LG H&H, Cosmax, Kolmar Korea, Cosmecca, C&C International, iFamily SC) — otherwise, or until that quarter's filing is transcribed, the half-year. The H1 2026 half-year reports were filed on DART on 11–14 August 2026 and the 3Q26 quarterly reports on 13–16 November 2026, about six weeks after each period ended; a record stands until the next filing is read. " +
+      "Every revenue record is archived unchanged when a new filing replaces it, and each keeps the date of the company's first disclosure of its period.",
     limits: [
       "Compared revenue is the lines with an export comparator — for an ODM its Korea entity — not total revenue; the filing's total is shown beside it.",
       "A line spanning several export regions in undisclosed proportions is compared with their sum, whose own country mix stands in for the company's (flagged composite); a line whose sales' final destinations are not disclosed (an ODM's Korea entity) is compared with a stand-in (proxy).",
@@ -858,17 +859,16 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Each of the identity's three figures (compared revenue growth, market growth, outgrowth) is rounded on its own, so as printed they add up only to within 0.1.",
       "iFamily SC discloses no regional split, so it has no market comparison; an ODM's overseas plants make and sell locally and are listed without one.",
       "Exports are Korea-reported shipments, not the company's sales: they include other companies' goods and miss output made abroad.",
-      QUARTER_LIMIT,
     ],
     leavesOut: [
       NOT_FULLY_READ_RULE,
       REGISTER_RULE + " The rule is computed from the dates, so it lifts once the window no longer holds the event; each company's profile lists its lines not compared, with the reason.",
       WEAK_LINK_RULE,
       `A line under ${SMALL_LINE_LABEL} a month (₩${(SMALL_LINE_KRW_MN_PER_MONTH * 6) / 1000}bn a half) in the prior period has no growth rate — its cell is blank — and still counts in the mix.`,
-      "A company with no compared line in its filed comparison (iFamily SC, which discloses no regional split) shows its total revenue only there, has no quarter not yet filed, and is not in the Overview's count of companies compared.",
-      "The quarter not yet filed is shown only for the months published through the board month, and only when every compared line's market is read for them; it is blank until a month of the quarter is read. The register applies on the quarter's own window (the same quarter a year earlier through the quarter), so its lines can differ from the filed comparison's, and the cell's tooltip names them.",
+      "A company with no compared line in its filed comparison (iFamily SC, which discloses no regional split) shows its total revenue only there and is not in the Overview's count of companies compared.",
+      "No reading of a quarter a company has not filed: every figure is of a filed period, and the export months after it are not set against any company.",
       "A sentence keeps only its complete clauses; the identity line and the totals row only when all three terms are complete.",
-      "Periods not moved to 3Q26: APR's 3Q26 deck gives its regions as rounded shares, not amounts, so APR stays on 2Q26; VT discloses regions only for the half-year, so it stays on H1 2026. Kolmar Korea, C&C International, iFamily SC and Genic stay on H1 2026 until their 3Q26 filings are transcribed.",
+      "Periods not moved to 3Q26: APR's 3Q26 deck, in Korean and in English, gives its regions as rounded shares, not amounts, and its 3Q26 quarterly report has no regional split, so APR stays on 2Q26; VT discloses regions only for the half-year, so it stays on H1 2026. Every other company is on 3Q26.",
     ],
   },
   {
@@ -881,7 +881,7 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "Each compared line is set against Korea Customs exports (all cosmetics, FOB USD) to the regions it maps to, over the same three months a year apart — or, in the trailing measure, the four quarters to a quarter against the four before; the company's USD growth less the market's is the difference, in pp. " +
       "Each line has a link class — shipment, market, proxy or none — which says what its revenue is next to the customs figure (below).",
     cadence:
-      "Curated, not fetched: transcribed from the quarterly, half-year and annual reports and checked against the same filings by an independent second pass, whose corrections win; figures last re-derived on 2026-10-03 (Cosmax's on 2026-10-02). Each new quarter is added after its filing. " +
+      "Curated, not fetched: transcribed from the quarterly, half-year and annual reports and checked against the same filings by an independent second pass, whose corrections win; figures last re-derived on 2026-10-03 (Cosmax's on 2026-10-02); Amorepacific's and LG H&H's 3Q26 quarters added on 2026-11-21, from their 3Q26 reports (and Amorepacific's 3Q26 deck). Each new quarter is added after its filing. " +
       "The market side moves with each new month of Korea Customs figures; a comparison needs both its windows among the months the board stores, so the first quarter compared is now 4Q17 (Kolmar Korea's, 3Q18). " +
       `The comparison reads Korea Customs figures from ${monthLabel(CUSTOMS_BANK_FROM)} only, the span it was reviewed for, even where the board stores earlier months.`,
     limits: [
@@ -899,10 +899,27 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       "A quarter that a declared event's window touches (the like-for-like rule above), or that lies in a declared quality window, is a plain gap: no tick, no rate in the table, no stat box.",
       `A held figure (${HELD_FLAGS.map((f) => f.replace(/_/g, " ")).join(", ")}) is left out of the table, and so is a quarter with no figure disclosed.`,
       `A quarter whose year-earlier figure is under the small-base bar (${SMALL_LINE_LABEL} a month) keeps its figures but has no rate.`,
-      "A quarter whose export months are not all read has no market rate; the running quarter is shown only for the months published through the board month, and only when every one is read.",
+      "A quarter whose export months are not all read has no market rate; a quarter the company has not filed is not shown.",
       "A quarter whose USD/KRW average is missing has no USD rate (KRW stays).",
       "The stat boxes and the default readout read the newest COMPARED quarter, however old; a line with none has no boxes, and a basis with no charted line is not offered.",
       "Which lines are not compared, and why, is each company's Long-run disclosure; so are the notes about what the card does not show.",
+      "Cosmax's and Kolmar Korea's 3Q26 quarters are not added yet: their lines are set against exports to the World, whose August 2026 holds a lettered customs entry, and the 10-year view does not yet letter a filed quarter. They stay through 2Q26 until it does.",
+    ],
+  },
+  {
+    id: "results",
+    name: "Company results, 3Q26",
+    feeds: "Companies — the 3Q26 actuals column (a block on each card on phones) and each driver card",
+    measures: RESULTS_TEXT.measures,
+    cadence:
+      "Curated, not fetched: read from the 3Q26 quarterly reports filed on DART on 13–16 November 2026 and checked figure by figure against each income statement on 21 November 2026; each company's block links its report, and every figure keeps the report's receipt number.",
+    limits: [
+      "Three months, consolidated: not the nine months to September that the same reports also print, and not the parent company alone.",
+      "Each company's revenue here is the total its regional record compares where that record is 3Q26 (a test ties the two); the regional columns keep each record's own period — APR 2Q26, VT H1 2026 — labelled beside it.",
+      ...RESULTS_TEXT.notes,
+    ],
+    leavesOut: [
+      `A figure that cannot be read from a filing is left out and named here; for 3Q26 every figure of all ${COMPANY_RESULTS_3Q26.length} names is read.`,
     ],
   },
 ];

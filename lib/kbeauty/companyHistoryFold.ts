@@ -14,13 +14,11 @@ import type {
   QuarterKey,
 } from "./companyHistory/types";
 import { MAPPING_NOTE } from "./companyDrivers";
-import { marketLetters } from "./companyEntries";
 import { codesFor, fmtPct, fmtPp, marketWindow, quarterMonths, readMonths, regionsInSentence, type MarketContext, type Withheld } from "./companyFold";
 import { SMALL_LINE_KRW_MN_PER_MONTH, SMALL_LINE_LABEL } from "./companyRules";
 import type { FxAverage } from "./fx";
 import { CUSTOMS_BANK_FROM } from "./trade";
 import { addMonths, makePeriod, monthLabel, periodRange, quarterKey, type Period } from "./tradePeriods";
-import type { EntryMark } from "./tradeNotes";
 import { NAMED_PARTNERS, REGIONS, WORLD, seriesLabel, type SeriesKey } from "./tradeRegions";
 
 /**
@@ -343,27 +341,6 @@ export interface HistoryCounts {
   latestFour: { q: string; label: string; diffPp: number }[];
 }
 
-/**
- * The running quarter's exports for the months published (through the board
- * month) — a complete fact for those months, never a projection; null when any
- * month is not read in full (or the market has no rate).
- */
-export interface HistoryRunning {
-  quarter: string;
-  label: string;
-  months: number;
-  of: 3;
-  monthsIn: Period[];
-  market: HistoryMarket & { growth: number };
-  /**
-   * The lettered entries inside Rest of world its market holds (the input's
-   * `entries`; companyEntries.marketLetters on the line's regions and buckets,
-   * its months and the same months a year earlier) — the Companies quarter not
-   * yet filed's rule. Empty when none; absent on a payload cached before it.
-   */
-  letters?: string[];
-}
-
 export interface HistoryMix {
   window: "first" | "last";
   from: Period;
@@ -387,7 +364,6 @@ export interface HistoryLineFold {
   quarters: HistoryPointFold[];
   trailing: HistoryPointFold[];
   halves: HistoryPointFold[];
-  running: HistoryRunning | null;
   /** For a composite comparator: each member's share of it at the first and last 12-month windows read in full. */
   mix: { windows: HistoryMix[]; note: string | null } | null;
   /** The line's share of total revenue by fiscal year (the latest year to date). */
@@ -459,12 +435,6 @@ export interface HistoryFoldInput {
   marketUnavailable?: string;
   /** USD/KRW averages by period key ("2026-Q2", "2023-H1"). */
   fx: Map<string, FxAverage>;
-  /**
-   * The declared entries inside Rest of world the stored month still carries
-   * (trade.residualEntries, read by the route on World and every named
-   * partner): the running quarter is lettered where its market holds one.
-   */
-  entries?: readonly EntryMark[];
 }
 
 // ─── Templated sentences ────────────────────────────────────────────────────
@@ -540,7 +510,6 @@ interface Ctx {
   /** Event id → its chart letter (eventLetters); an event on no drawn line has none. */
   letters: Map<string, string>;
   windows: QualityWindow[];
-  entries: readonly EntryMark[];
 }
 
 const rateOf = (fx: Map<string, FxAverage>, key: string) => {
@@ -995,23 +964,6 @@ function foldLine(c: Ctx, view: HistoryView, line: HistoryView["lines"][number])
   }
   const counts = { quarter: countsOf(quarters), trailing: countsOf(trailing) };
 
-  // The running quarter's market for the months published (single-quarter mode only), for a line still
-  // disclosed — through the board month, and only when every month is read in full and the market has a rate.
-  let running: HistoryRunning | null = null;
-  const ctx = c.market;
-  if (main.compared && main.comparator.link !== "none" && ctx?.boardMonth && main.throughQuarter === record.throughQuarter) {
-    const q = quarterKey(ctx.boardMonth) as QuarterKey;
-    if (q > main.throughQuarter) {
-      const monthsIn = quarterMonths(q).filter((p) => p <= ctx.boardMonth!);
-      const prior = monthsIn.map((p) => addMonths(p, -12));
-      const m = marketFor(c, main, monthsIn, prior)!;
-      if (m.growth != null && !m.withheld) {
-        const letters = marketLetters(c.entries, main.comparator.regions, main.buckets, monthsIn);
-        running = { quarter: q, label: pointLabel(q), months: monthsIn.length, of: 3, monthsIn, market: { ...m, growth: m.growth }, letters };
-      }
-    }
-  }
-
   const disclosed = quarters.filter((p) => p.krwMn != null && p.series === main.id);
   const lastPoint = disclosed[disclosed.length - 1] ?? null;
   const latest = lastPoint
@@ -1051,7 +1003,6 @@ function foldLine(c: Ctx, view: HistoryView, line: HistoryView["lines"][number])
       quarters,
       trailing,
       halves,
-      running,
       mix: mixOf(c, main),
       share: shareOf(series, totalFor),
       counts,
@@ -1108,7 +1059,6 @@ export function foldCompanyHistory(input: HistoryFoldInput): CompanyHistoryFold 
     events: record.events,
     letters: eventLetters(record),
     windows: record.windows,
-    entries: input.entries ?? [],
   };
   const gaps: string[] = [];
   if (!input.market) gaps.push(`Korea Customs exports: ${input.marketUnavailable ?? "not available"}.`);
