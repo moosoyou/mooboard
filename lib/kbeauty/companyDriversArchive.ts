@@ -50,14 +50,14 @@ export interface ArchivedDriver {
  * and Silicon2. (d'Alba's and Cosmecca's 3Q26 records were transcribed too but
  * held off the board, so their H1 2026 records are still live: each reads Aug
  * 2026 on World or Rest of world, where a lettered customs entry sits, and a
- * filed comparison is not lettered yet — companyEntries.ts.) `until` is the day the 3Q26 records were
- * prepared; if they ship later, it is moved to the day before they ship, in the
- * same change (and only then is the entry fixed for good).
+ * filed comparison is not lettered yet — companyEntries.ts.) The 3Q26 records
+ * shipped on 2026-11-21, so `until` is 2026-11-20, the last day the replaced
+ * records were on the board; these entries are now fixed for good.
  */
 export const COMPANY_DRIVERS_ARCHIVE: readonly ArchivedDriver[] = [
   // clio 2Q26: replaced by its 3Q26 record (transcribed 2026-11-21).
   {
-    until: "2026-11-21",
+    until: "2026-11-20",
     record: {
       "companyId": "clio",
       "name": "CLIO Cosmetics",
@@ -300,7 +300,7 @@ export const COMPANY_DRIVERS_ARCHIVE: readonly ArchivedDriver[] = [
   },
   // manyo H1 2026: replaced by its 3Q26 record (transcribed 2026-11-21).
   {
-    until: "2026-11-21",
+    until: "2026-11-20",
     record: {
       "companyId": "manyo",
       "name": "Manyo Factory",
@@ -489,7 +489,7 @@ export const COMPANY_DRIVERS_ARCHIVE: readonly ArchivedDriver[] = [
   },
   // silicon2 H1 2026: replaced by its 3Q26 record (transcribed 2026-11-21).
   {
-    until: "2026-11-21",
+    until: "2026-11-20",
     record: {
       "companyId": "silicon2",
       "name": "Silicon2",
