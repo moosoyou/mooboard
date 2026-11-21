@@ -5,6 +5,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["lib/**/*.test.ts"],
+    // Every test file runs with fetch fenced to this machine (test/setup/noNetwork.ts):
+    // a request to any other host throws before it is sent.
+    setupFiles: ["test/setup/noNetwork.ts"],
   },
   resolve: {
     alias: {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { LANE_DEADLINE_MS, MARKETS, collectMarket, refusalOf } from "@/lib/kbeauty/collector";
+import { FETCH_TIMEOUT_MS, LANE_DEADLINE_MS, MARKETS, collectMarket, refusalOf } from "@/lib/kbeauty/collector";
 import { collectedSince, nodeByKey, nodesInBatch, type CollectionBatch, type ShelfNode } from "@/lib/kbeauty/nodes";
 import {
   crossBatchApplies, crossBatchSkip, daysBefore, PAUSE_WINDOW_DAYS, pauseGuard, WESTERN_MARKETS, type RefusedAt0700,
@@ -49,7 +49,6 @@ const RUN_BUDGET_MS = 150_000;
 /** Past this, nothing but the response is attempted — not even a skipped-lane
  *  run row, which on a stalled store could itself outlive the function. */
 const HARD_STOP_MS = maxDuration * 1000 - 20_000;
-const FETCH_TIMEOUT_MS = 20_000;
 
 /** Local calendar date in Asia/Seoul — the operator's timezone, so a "day" in
  *  the banked history matches the day they think they collected. */

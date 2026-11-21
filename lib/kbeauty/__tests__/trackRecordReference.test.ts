@@ -159,6 +159,7 @@ describe("T12 — one name per concept across the board", () => {
       "lib/kbeauty/trackRecordText.ts", // the view's copy
       "lib/kbeauty/useTrackRecord.ts", // its request's error message
       "components/kbeauty/ShelfTrackRecord.tsx", // the view
+      "lib/kbeauty/badgeReport.ts", // the badge pilot's private report: "Track record #n" is the view's own rank (never on the board)
     ];
     expect(where.length).toBeGreaterThan(4);
     for (const f of where) expect(allowed, f).toContain(f);

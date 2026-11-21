@@ -102,8 +102,26 @@ const PAGE_BACKOFF_MS = [500, 1500];
  *  more than its share of the run, and the deadline clamps the fetch in
  *  flight rather than waiting for it. */
 export const LANE_DEADLINE_MS = 55_000;
+/** One request's ceiling, for the shelf cron's lanes and the badge pilot's
+ *  product pages alike (moved here from the shelf cron route, which a route
+ *  file cannot export from). */
+export const FETCH_TIMEOUT_MS = 20_000;
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
+
+/**
+ * The headers every Amazon request carries — the collector's best-seller
+ * pages and the badge pilot's product pages (badgeFetch.ts) alike: the one
+ * fixed desktop browser string, the market's language, and HTML. Fixed: no
+ * rotation, no variation, nothing changed in answer to a check.
+ */
+export function amazonRequestHeaders(cfg: MarketConfig): Record<string, string> {
+  return {
+    "User-Agent": UA,
+    "Accept-Language": `${cfg.locale},en;q=0.8`,
+    Accept: "text/html,application/xhtml+xml",
+  };
+}
 
 /**
  * Rating + ratings count from the faceout's aria-label, across the locales we
@@ -196,7 +214,7 @@ const DO_NOT_RETRY = new Set([403, 429, 503]);
 /** The interstitial's two markers: its form posts to /errors_page/validateCaptcha
  *  (older captcha pages: /errors/validateCaptcha), and it carries Amazon's
  *  "To discuss automated access to Amazon data" comment. */
-const BOT_CHECK_RE = /validateCaptcha|To discuss automated access to Amazon data/i;
+export const BOT_CHECK_RE = /validateCaptcha|To discuss automated access to Amazon data/i;
 
 /**
  * True when Amazon answered with its bot check rather than a best-seller page.
@@ -224,11 +242,7 @@ interface Fetched {
 async function fetchPage(cfg: MarketConfig, path: string, pg: number, timeoutMs: number): Promise<Fetched> {
   try {
     const res = await fetch(`https://www.${cfg.domain}/gp/bestsellers/${path}/?pg=${pg}`, {
-      headers: {
-        "User-Agent": UA,
-        "Accept-Language": `${cfg.locale},en;q=0.8`,
-        Accept: "text/html,application/xhtml+xml",
-      },
+      headers: amazonRequestHeaders(cfg),
       signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
     });

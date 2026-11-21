@@ -21,7 +21,7 @@ let client: SupabaseClient | null = null;
  * every store method's existing try/catch degrades gracefully. No legitimate query
  * approaches this bound.
  */
-const SUPABASE_FETCH_TIMEOUT_MS = 15_000;
+export const SUPABASE_FETCH_TIMEOUT_MS = 15_000;
 
 export function getSupabaseAdmin(): SupabaseClient | null {
   const url = process.env.SUPABASE_URL;
