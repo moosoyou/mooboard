@@ -27,10 +27,10 @@ import type { CompanyHistoryRecord, HistoryAnchor, HistoryPoint } from "./types"
  *    re-derivation of all 292 cumulative cells (2026-10-02) and again by an
  *    independent parser on 569 cells and 220 quarters (retry, 2026-10-03),
  *    so it ships as the default basis.
- *  · DART CONSOLIDATED — the consolidated geographic note, 3Q16–2Q26 plus H1
+ *  · DART CONSOLIDATED — the consolidated geographic note, 3Q16–3Q26 plus H1
  *    2016, H1 2022 and H1 2023 rows; basis not stated either.
  *  · IR REGIONS — the deck's Greater China / Other Asia / Americas / EMEA,
- *    1Q23–2Q26: Release 1's basis, so the Latest-period card and this view
+ *    1Q23–3Q26: Release 1's basis, so the Latest-period card and this view
  *    reconcile exactly.
  *
  * Not here (Reference only): IR 2015–2022 and the 2023-geography IR Asia, a
@@ -1346,7 +1346,7 @@ export const AMOREPACIFIC_HISTORY: CompanyHistoryRecord = {
     "The IR 2015–2022 regions and the 2023-geography IR Asia (another allocation of the same years), and the 2014–2016 DART taxonomy with China on its own (it predates the customs bank).",
   ],
   // Corrected against the filings again on 2026-10-03 (the retry skeptics and the Release 3 review; 323001d, f3c780d);
-  // the 3Q26 points added 2026-11-21 (`reviewed` stays the date of the full re-derivation): both notes print the quarter (three-month columns, their 3Q25 columns equal to
+  // the 3Q26 points added 2026-11-21 (`reviewed` stays the date of the full re-derivation): both notes print the quarter (three-month columns, their 3Q25 columns within ₩1mn of
   // the points already here), and the 3Q26 deck's p.5 (₩bn, one decimal).
   reviewed: "2026-10-03",
   sources: [

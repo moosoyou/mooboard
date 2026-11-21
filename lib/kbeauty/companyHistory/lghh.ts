@@ -1198,7 +1198,7 @@ export const LGHH_HISTORY: CompanyHistoryRecord = {
       // split is disclosed and the filing gives the brand a global purpose (II.7: 글로벌 시장의 니즈; the business
       // section lists the Pra.L acquisition with the growth beyond China into North America, Japan and Southeast
       // Asia), so — as with Euthymol's global rights — no line can be shown clear of it. It withholds China's and
-      // Other Asia's latest five quarters (2Q25–2Q26); narrowing it needs a filing that limits it.
+      // Other Asia's five quarters 2Q25–2Q26; narrowing it needs a filing that limits it.
       date: { from: "2025-06-01", to: "2025-06-30" },
       precision: "month",
       lines: [...ALL_LINES("dart")],
