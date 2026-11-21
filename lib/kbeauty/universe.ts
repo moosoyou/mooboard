@@ -94,7 +94,11 @@ export const UNIVERSE_CHANGES: readonly { on: string; what: string }[] = [
       "Hugel's share count after the 2026-11-11 cancellation (Aphrodite 45.57% of issued), LG H&H's purchase of the last 25% of hince's owner Viva Wave (100% from 2026-11-10), " +
       "the failed Marubeni tender for iFamily SC, VT's cancellation of its treasury shares, Goodai Global's KOSPI preliminary listing review (filed 2026-11-13), " +
       "Wonik's CMS Lab stake (90.47%), Vitzrosys's PFD stake (18.91%, carried at fair value, not equity-accounted), CJ Corp's Olive Young stake on both share bases " +
-      "and Cosmax BTI's history, and moved MEDITHERAPY and Dr.Melaxin from 'parent not established' to the companies that sell them",
+      "and Cosmax BTI's history, added APR's KRX unfaithful-disclosure designation (2026-11-12), Beauty Selection's controlling shareholder, " +
+      "PFD's FY2025 audited figures (the ₩27.3bn revenue it showed is FY2023's), the deferral of Craver Holdings' Tokyo listing (press), " +
+      "and LG H&H's preferred-bidder status for Haitai htb, added audited figures to Boosters and Hi Nature, raised the confidence of " +
+      "Pharma Research, It's Hanbul, Outin Futures, Aekyung, Wonik, Kolmar Holdings, CJ Corp and Beauty Selection on the filings read, " +
+      "removed Vitzrosys's Mizon distribution rights, which no filing states, and moved MEDITHERAPY and Dr.Melaxin from 'parent not established' to the companies that sell them",
   },
 ];
 
@@ -124,7 +128,8 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "basis. H1 2026 revenue ₩1,360.9bn, 90.5% exported (FY2025 ₩1,527.3bn). APR is absorbing its 100% " +
       "device-making subsidiary APR Factory ((주)에이피알팩토리; small-scale merger, merger date 2026-12-31, no new " +
       "shares) — no brand or consolidation change. KRX designated APR an unfaithful-disclosure company " +
-      "(불성실공시법인) on 2026-11-12 for not filing its Q3 2026 preliminary results on time: a ₩8mn fine, 0 " +
+      "(불성실공시법인) on 2026-11-12 for failing to make the fair disclosure of its Q3 2026 preliminary results " +
+      "(공정공시 불이행): a ₩8mn fine, 0 " +
       "penalty points, no listing-eligibility review (KRX notice, 2026-11-11). Corporate site apr-in.com — " +
       "aprbeauty.com is an UNRELATED Toronto firm.",
     // The APR Factory merger registration (2027-01-06) — the next structural checkpoint.
@@ -1084,8 +1089,8 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "to 12,215,173 and treasury to 1,185,098 (Q3 2026 quarterly report, 분기보고서), so the same stake is " +
       "45.57% of issued; the voting-basis figure does not move (5,566,791 of 11,030,075, 50.47%), as " +
       "treasury shares carried no vote. Once the staff shares are delivered, the same stake is ~48.5% of " +
-      "the shares that vote — no longer a majority. With special relations the group held 45.58% of " +
-      "issued before the cancellation. KOSDAQ since " +
+      "the shares that vote — no longer a majority. The Q3 report's holder table at 2026-09-30 lists " +
+      "Aphrodite alone, 44.48% of issued before the cancellation. KOSDAQ since " +
       "2015-12-24. A toxin company with a skincare line: Wellage cosmetics was ₩36.5bn, 14.35% of H1 2026 " +
       "consolidated revenue of ₩254.5bn (toxin 57.8%, filler/skinbooster 25.9%), so the Wellage line " +
       "is a small part of this ticker. Aphrodite's co-largest holders are CBC's C-Bridge V Investment Six " +
@@ -1610,10 +1615,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
     confidence: "verified",
     channelMateriality: "not_applicable",
     channelNote:
-      "Two different relations, and only one is brand-scoped. Its Mizon distribution rights cover six " +
-      "APAC markets — Indonesia, Malaysia, Singapore, Vietnam, Thailand, Australia — none of which is an " +
-      "Amazon marketplace this board reads, so any Mizon slot on this board's shelf is not distribution " +
-      "revenue for 054220. Its 18.91% equity stake is in PFD the company, so it moves with all three PFD " +
+      "Its 18.91% equity stake is in PFD the company, not in one brand, so it moves with all three PFD " +
       "brands, though only through the stake's fair value rather than revenue.",
     // FY2025 사업보고서 (filed 2026-03-16) — the 18.91% and no equity-method investee; the H1 2026 and
     // Q3 2026 reports carry the same.
@@ -1709,8 +1711,7 @@ export const KBEAUTY_COMPANIES: Company[] = [
         disclosedIn: "Vitzrosys disclosure 2024-12-12",
         note:
           "A MINORITY stake, neither consolidated nor equity-accounted (FY2025 annual report): PFD revenue " +
-          "does not enter 054220's top line, and the stake moves its P&L only at fair value. Vitzrosys separately distributes Mizon in six APAC markets (Indonesia, " +
-          "Malaysia, Singapore, Vietnam, Thailand, Australia) — none of which is an Amazon marketplace this board reads.",
+          "does not enter 054220's top line, and the stake moves its P&L only at fair value.",
       },
     ],
   },
@@ -2071,9 +2072,8 @@ export const KBEAUTY_COMPANIES: Company[] = [
       "English legal name is GOODAI — 'Gudai' fails entity matching. KOSPI IPO with Mirae Asset (lead), " +
       "NH, Citi and Morgan Stanley. It filed for the KOSPI preliminary listing review on 2026-11-13 (KRX " +
       "KIND; Mirae Asset named as the listing sponsor), after a September target lapsed; press targets a " +
-      "listing in early 2027. KRX's duplicate-listing (중복상장) concern over Craver Holdings' Tokyo listing " +
-      "(thebell 2026-07-23) led Goodai to put its own KOSPI listing first and defer Craver's (EBN " +
-      "2026-10-22). FY2025 consolidated revenue ₩1.4718tn (OP ₩273.4bn) vs ₩373.1bn (unaudited " +
+      "listing in early 2027. The press reports a KRX duplicate-listing (중복상장) concern over Craver " +
+      "Holdings' planned Tokyo listing (thebell 2026-07-23) — a reported risk, not a filed cause. FY2025 consolidated revenue ₩1.4718tn (OP ₩273.4bn) vs ₩373.1bn (unaudited " +
       "K-IFRS comparative) — overwhelmingly M&A consolidation (Craver from 2024-11-30, TIRTIR 2025-03-31, " +
       "Round Lab and Skinfood 2025-08-31), NOT organic. The founder (천주혁) holds 96.4% of the 61,000 issued " +
       "shares (FY2025 audit), BUT ₩800bn of private CBs issued 2025-08-21 (to 코리아뷰티 유한회사, a limited " +

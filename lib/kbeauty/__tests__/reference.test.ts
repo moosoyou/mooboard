@@ -2025,6 +2025,8 @@ describe("About the data — the agreed Amazon framing (21 Oct 2026)", () => {
       "Wonik's CMS Lab stake (90.47%)",
       "Vitzrosys's PFD stake (18.91%, carried at fair value, not equity-accounted)",
       "moved MEDITHERAPY and Dr.Melaxin from 'parent not established' to the companies that sell them",
+      "APR's KRX unfaithful-disclosure designation (2026-11-12)",
+      "removed Vitzrosys's Mizon distribution rights, which no filing states",
     ]) expect(nov.what).toContain(fact);
     const filings = ABOUT_THE_DATA.find((s) => s.id === "filings")!;
     expect(filings.cadence).toContain(`; on 2026-11-21, ${nov.what}`);

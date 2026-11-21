@@ -306,7 +306,7 @@ export const BASKET_EXCLUSIONS: BasketExclusion[] = [
   { companyId: "shinsegae-intl", rule: "diluted", reason: "Fashion plus cosmetics: cosmetics is 43.2% of H1 2026 continuing sales, but mostly imported luxury fragrance and makeup (Diptyque, Byredo, Hermès perfume) beside own lines such as VIDIVICI; AMUSE, the one K-beauty brand the universe maps, was ~9% of that line, ~4% of the company." },
   { companyId: "aekyung", rule: "diluted", reason: "Household and personal care (2080, Kerasys) sits beside cosmetics, and control changed hands in 2025-26 (universe)." },
   { companyId: "wonik", rule: "diluted", reason: "An industrial group; Cell Fusion C reaches it through a subsidiary, CMS Lab (universe)." },
-  { companyId: "vitzrosys", rule: "diluted", reason: `A power-systems and IT company; its K-beauty link is an ${PFD_STAKE_OF_VITZROSYS} minority stake in PFD, carried at fair value rather than equity-accounted, plus APAC distribution rights.` },
+  { companyId: "vitzrosys", rule: "diluted", reason: `A power-systems and IT company; its K-beauty link is an ${PFD_STAKE_OF_VITZROSYS} minority stake in PFD, carried at fair value rather than equity-accounted.` },
 
   // Rule 4 — not established
   // The brand link is filing-read since 2026-11-21 (universe confidence: verified), so the old reason
