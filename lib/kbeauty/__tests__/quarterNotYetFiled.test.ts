@@ -35,8 +35,8 @@ const REGISTERS = new Map(COMPANY_HISTORIES.map((r) => [r.companyId, r.events] a
 /** The records on the board on 6 Oct 2026 (before the 3Q26 re-transcription): the pinned reads are that day's. */
 const BOARD = boardBefore3Q26(COMPANY_DRIVERS);
 /** The records on 3Q26 since the 3Q26 re-transcription (21 Nov 2026), in board order, and the records they replaced, in archive order. */
-const ON_3Q26 = ["dalba-global", "clio", "manyo", "silicon2", "cosmecca"];
-const ARCHIVED = ["clio 2Q26", "manyo H1 2026", "silicon2 H1 2026", "dalba-global H1 2026", "cosmecca H1 2026"];
+const ON_3Q26 = ["dalba-global", "clio", "manyo", "silicon2", "amorepacific", "lg-hnh", "cosmax", "cosmecca"];
+const ARCHIVED = ["clio 2Q26", "manyo H1 2026", "silicon2 H1 2026", "dalba-global H1 2026", "cosmecca H1 2026", "amorepacific H1 2026", "lg-hnh H1 2026", "cosmax H1 2026"];
 const SPANS = [...new Map(BOARD.flatMap((d) => [d.current, d.prior]).map((s) => [spanKey(s), s])).values()];
 const FX = new Map<string, FxAverage>(SPANS.map((s) => [spanKey(s), fxAt(1400, s)]));
 

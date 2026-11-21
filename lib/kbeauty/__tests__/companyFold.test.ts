@@ -335,7 +335,8 @@ describe("category coverage in the sentence's limit", () => {
 
 describe("the ODM path", () => {
   it("compares the Korea parent with all-cosmetics exports to the World; overseas plants are not compared", () => {
-    const cosmax = driverById("cosmax")!;
+    // The H1 2026 record, as it was on the board on 6 Oct 2026 (archived since its 3Q26 record shipped).
+    const cosmax = recordOnBoard("cosmax", "2026-10-06")!;
     const f = foldCompany({ driver: cosmax, market: ctxOf({ region: { US: 1.3, CN: 1.3, ROW: 1.3, JP: 1.3 } }), fx: FLAT_FX });
     const parent = f.lines.find((l) => l.id === "parent")!;
     expect(parent.compared).toBe(true);
@@ -897,7 +898,8 @@ describe("the payload", () => {
   const spans = [H1_25, H1_26, { label: "2Q26", from: "2026-04", to: "2026-06" }, { label: "2Q25", from: "2025-04", to: "2025-06" }];
   const parts = (over: Partial<CompaniesParts> = {}): CompaniesParts => ({
     now: new Date("2026-10-02T12:00:00Z"),
-    drivers: [driverById("cosmax")!, driverById("apr")!],
+    // The records on the board on 2 Oct 2026 (Cosmax's H1 2026 record, archived since its 3Q26 record shipped).
+    drivers: [recordOnBoard("cosmax", "2026-10-02")!, recordOnBoard("apr", "2026-10-02")!],
     exports: { ctx: ctxOf({}, undefined, "2026-08"), source: "banked", banner: null, state: "current", message: "Through Aug 2026.", behind: false, readFailed: false },
     fx: new Map(spans.map((s) => [`${s.from}..${s.to}`, fxAt(1450, s)])),
     prices: { result: prices, failed: [] },

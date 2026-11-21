@@ -1,0 +1,203 @@
+{
+  "companyId": "amorepacific",
+  "name": "Amorepacific Corp",
+  "nameKo": "아모레퍼시픽",
+  "ticker": "090430.KS",
+  "exchange": "KOSPI",
+  "kind": "brand",
+  "current": {
+    "label": "H1 2026",
+    "from": "2026-01",
+    "to": "2026-06"
+  },
+  "prior": {
+    "label": "H1 2025",
+    "from": "2025-01",
+    "to": "2025-06"
+  },
+  "basis": "Company IR regional split, consolidated operating company, unaudited: each half is the sum of two quarterly deck tables (1Q26 deck with 1Q25 comparatives, 2Q26 deck with 2Q25 comparatives). Same definitions in both years: the 2Q26 relabels (Greater China → North Asia, Other Asia → Japan & APAC) keep the comparatives, and the prior Other Asia figures are the company's own restatement for a Japan revenue-recognition change. Chosen over the DART split because it isolates Greater China and EMEA; never mix the two series.",
+  "total": {
+    "current": 2311700,
+    "prior": 2072500
+  },
+  "regionalSplit": "disclosed",
+  "lines": [
+    {
+      "id": "korea",
+      "label": "Korea Business (Domestic Business in 1Q26)",
+      "current": 1237200,
+      "prior": 1130900,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "note": "Not purely domestic: Travel Retail & Cross-Border is 22-24% of the line, and travel retail includes global counters outside Korea (Western region, Japan). Cross-border shipments are in customs exports but without a destination split, so no comparison is drawn."
+    },
+    {
+      "id": "americas",
+      "label": "Americas",
+      "current": 385100,
+      "prior": 291600,
+      "mapping": "approximate",
+      "regions": [
+        "US"
+      ],
+      "exportLinked": true,
+      "historySeries": "amorepacific.ir.americas",
+      "outside": "Canada and Latin America (Sephora Mexico entry in 2Q26), in Rest of world; the US weight is not disclosed",
+      "note": "Contains COSRX (consolidated in both periods), Innisfree products sold through opco subsidiaries, and Tata Harper — a US brand made in the US (Tata's Natural Alchemy, ₩35.0bn in FY2025, about 5.6% of FY2025 Americas), never a Korean export."
+    },
+    {
+      "id": "emea",
+      "label": "EMEA",
+      "current": 136400,
+      "prior": 99400,
+      "mapping": "composite",
+      "regions": [
+        "EU27",
+        "UK",
+        "ME"
+      ],
+      "exportLinked": true,
+      "historySeries": "amorepacific.ir.emea",
+      "outside": "Africa and non-EU Europe, in Rest of world; whether Russia is here is not stated (Amorepacific Russia LLC, ₩5.9bn in FY2025, is immaterial either way)",
+      "note": "Europe, the Middle East and Africa are not split; the Middle East is inside (Ramadan sets under EMEA)."
+    },
+    {
+      "id": "greater_china",
+      "label": "Greater China / North Asia",
+      "current": 239400,
+      "prior": 265500,
+      "mapping": "composite",
+      "regions": [
+        "CN",
+        "HK",
+        "TW"
+      ],
+      "exportLinked": true,
+      "historySeries": "amorepacific.ir.greater_china",
+      "note": "Defined as Mainland China + Hong Kong SAR + Taiwan, so the three export regions match the definition exactly. Some revenue is made at the Shanghai plant and is never a Korean export."
+    },
+    {
+      "id": "japan_apac",
+      "label": "Other Asia / Japan & APAC",
+      "current": 287800,
+      "prior": 245700,
+      "mapping": "composite",
+      "regions": [
+        "JP",
+        "ASEAN",
+        "AU"
+      ],
+      "exportLinked": true,
+      "historySeries": "amorepacific.ir.other_asia",
+      "outside": "India, in Rest of world",
+      "note": "Prior restated by the company (Japan revenue-recognition change from Q3 2025). Japan is not split from APAC; named countries are Japan, India, Indonesia, Vietnam, Thailand and Australia."
+    },
+    {
+      "id": "residual",
+      "label": "Other subsidiaries and intercompany eliminations (derived)",
+      "current": 25800,
+      "prior": 39400,
+      "mapping": "none",
+      "regions": [],
+      "exportLinked": false,
+      "derived": "Total less Korea and the four overseas lines",
+      "note": "Nets eliminations and absorbs rounding, so its growth rate means nothing."
+    }
+  ],
+  "categories": {
+    "groups": [
+      {
+        "id": "all",
+        "label": "Cosmetics and Hair & Beauty (no category split disclosed)",
+        "buckets": [
+          "skincare",
+          "functional",
+          "makeup",
+          "sheet_masks",
+          "other"
+        ],
+        "compared": true,
+        "note": "Sun lines and masks are named in the decks but not sized; oral care and household items in Hair & Beauty fall outside the customs basket."
+      }
+    ],
+    "rationale": "The whole cosmetics basket: no split between skincare, makeup, sun care or masks is disclosed, so no single category is defensible."
+  },
+  "sources": [
+    {
+      "what": "2Q26 regional table with 2Q25 comparatives; North Asia definition",
+      "url": "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/07/29/AP_2Q26_EN.pdf",
+      "where": "2Q26 deck PDF p.5, p.4 footnote 3, p.6"
+    },
+    {
+      "what": "1Q26 regional table with 1Q25 comparatives",
+      "url": "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/05/28/AP_1Q26_EN_vf.pdf",
+      "where": "1Q26 deck PDF p.5, p.6"
+    },
+    {
+      "what": "Restatement of Other Asia for the Japan change; Goutal exit",
+      "url": "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/02/06/AP_4Q25_EN_vff.pdf",
+      "where": "4Q25 deck PDF p.4 footnote 3, p.3"
+    },
+    {
+      "what": "1Q25 deck: COSRX consolidation effect; Ramadan sets under EMEA",
+      "url": "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2025/04/29/AP_1Q25_EN_vF.pdf",
+      "where": "1Q25 deck PDF p.3, p.9"
+    },
+    {
+      "what": "DART geographic split (cross-check basis), H1 2026 and H1 2025",
+      "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002449&dcmNo=11533350&eleId=28&offset=484401&length=33629&dtd=dart4.xsd",
+      "where": "H1 2026 half-year report, consolidated note 4"
+    },
+    {
+      "what": "Shanghai output; sales channels",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002449",
+      "where": "H1 2026 half-year report, II.3, II.4"
+    },
+    {
+      "what": "2Q26 results release (Innisfree under opco Americas/EMEA)",
+      "url": "https://www.apgroup.com/int/en/news/2026-07-30-1.html"
+    }
+  ],
+  "firstDisclosure": {
+    "date": "2026-07-30",
+    "kind": "preliminary",
+    "what": "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))",
+    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260730800354"
+  },
+  "customers": {
+    "basis": "consolidated",
+    "measure": "each_at_10pct",
+    "current": {
+      "state": "below_threshold",
+      "period": "H1 2026"
+    },
+    "prior": {
+      "state": "below_threshold",
+      "period": "H1 2025"
+    },
+    "notes": [
+      "The same statement on the parent basis (separate note 4) in both halves."
+    ],
+    "sources": [
+      {
+        "what": "No external customer at 10% or more of consolidated revenue in H1 2026 or H1 2025",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002449",
+        "where": "H1 2026 half-year report: consolidated note 4 (부문별 정보); separate note 4; II.4 4)"
+      },
+      {
+        "what": "The same for H1 2025 and H1 2024",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814001993",
+        "where": "H1 2025 half-year report: consolidated note 4; separate note 4; II.4"
+      }
+    ]
+  },
+  "confidence": "verified",
+  "caveats": [
+    "DART's own split (Korea / Asia / North America / Other) differs: DART Korea is ₩40.2bn below IR Korea in H1 2026, and DART North America is above IR Americas although Americas is wider. Use one series per chart.",
+    "Innisfree, Etude and others are Holdings subsidiaries, but Innisfree products sold through the opco's overseas subsidiaries are in these lines.",
+    "Some overseas revenue is not Korean exports: Tata Harper (US-made), Shanghai output, and subsidiaries' local prices and inventory timing.",
+    "Halves are summed quarters converted at one half-year average rate; converting each quarter at its own rate would differ slightly."
+  ],
+  "reviewed": "2026-10-01"
+}

@@ -839,13 +839,13 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
     name: "Company revenue by region",
     feeds: "Companies; the Overview's Companies tile",
     measures:
-      "Revenue by the regions each of the 14 core listed names discloses, against the same months a year earlier: 3Q26 against 3Q25 for d'Alba, CLIO, Manyo, Silicon2 and Cosmecca; 2Q26 against 2Q25 for APR, which discloses regions by quarter; H1 2026 against H1 2025 for the rest. " +
+      "Revenue by the regions each of the 14 core listed names discloses, against the same months a year earlier: 3Q26 against 3Q25 for d'Alba, CLIO, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax and Cosmecca; 2Q26 against 2Q25 for APR, which discloses regions by quarter; H1 2026 against H1 2025 for the rest. " +
       "Transcribed line by line from DART filings (half-year and quarterly report notes) and IR decks, in each company's own taxonomy (customer location, selling entity, shipping destination or management accounting); each record links its sources. " +
       "Each line is mapped to the Korea Customs export regions it sells into, or to none (domestic sales, overseas plants), and compared in the company's own customs categories; an ODM's Korea entity is compared with total cosmetics exports to the World, and Cosmecca's Englewood Lab Korea with exports to the United States. " +
       "Amounts are KRW as filed, converted to USD at each period's average USD/KRW.",
     cadence:
-      "Curated, not fetched: transcribed from the filings, then re-derived independently from the same filings in a second pass on 2026-10-01; the 3Q26 records (d'Alba, CLIO, Manyo, Silicon2, Cosmecca) were tied to each income statement and re-derived on 2026-11-21; every record links its sources. " +
-      "A quarter where a company discloses its regions for it — printed for three months (CLIO's deck, Manyo's note), or nine months less the half-year on the lines both reports name (Silicon2, d'Alba, Cosmecca) — otherwise, or until that quarter's filing is transcribed, the half-year. The H1 2026 half-year reports were filed on DART on 11–14 August 2026 and the 3Q26 quarterly reports on 13–16 November 2026, about six weeks after each period ended; a record stands until the next filing is read. " +
+      "Curated, not fetched: transcribed from the filings, then re-derived independently from the same filings in a second pass on 2026-10-01; the 3Q26 records (d'Alba, CLIO, Manyo, Silicon2, Amorepacific, LG H&H, Cosmax, Cosmecca) were tied to each income statement and re-derived on 2026-11-21; every record links its sources. " +
+      "A quarter where a company discloses its regions for it — printed for three months (CLIO's and Amorepacific's decks, Manyo's note, Cosmax's parent), or nine months less the half-year on the lines both reports name (Silicon2, d'Alba, LG H&H, Cosmax, Cosmecca) — otherwise, or until that quarter's filing is transcribed, the half-year. The H1 2026 half-year reports were filed on DART on 11–14 August 2026 and the 3Q26 quarterly reports on 13–16 November 2026, about six weeks after each period ended; a record stands until the next filing is read. " +
       "In between, the quarter not yet filed — the oldest quarter not yet on a company's card — is a market reading for its months published through the board month, which moves with each month of exports; when a company's card moves to that quarter, the cell moves to the next. " +
       QUARTER_METHOD_NOTE +
       " Every export figure is stored with the day it was read, every revenue record is archived unchanged when a new filing replaces it, each record keeps the date of the company's first disclosure of its period, and each event added to the 10-year register keeps the day it was added; " +
@@ -865,10 +865,10 @@ const SOURCE_NOTES: readonly DataSourceNote[] = [
       REGISTER_RULE + " The rule is computed from the dates, so it lifts once the window no longer holds the event; each company's profile lists its lines not compared, with the reason.",
       WEAK_LINK_RULE,
       `A line under ${SMALL_LINE_LABEL} a month (₩${(SMALL_LINE_KRW_MN_PER_MONTH * 6) / 1000}bn a half) in the prior period has no growth rate — its cell is blank — and still counts in the mix.`,
-      "A company with no compared line in its filed comparison (iFamily SC, which discloses no regional split; LG H&H while the LG Pra.L acquisition sits in its H1 2025–H1 2026 window) shows its total revenue only there, has no quarter not yet filed, and is not in the Overview's count of companies compared.",
+      "A company with no compared line in its filed comparison (iFamily SC, which discloses no regional split) shows its total revenue only there, has no quarter not yet filed, and is not in the Overview's count of companies compared.",
       "The quarter not yet filed is shown only for the months published through the board month, and only when every compared line's market is read for them; it is blank until a month of the quarter is read. The register applies on the quarter's own window (the same quarter a year earlier through the quarter), so its lines can differ from the filed comparison's, and the cell's tooltip names them.",
       "A sentence keeps only its complete clauses; the identity line and the totals row only when all three terms are complete.",
-      "Periods not moved to 3Q26: APR's 3Q26 deck gives its regions as rounded shares, not amounts, so APR stays on 2Q26; VT discloses regions only for the half-year, so it stays on H1 2026. Every other company on H1 2026 stays there until its 3Q26 filing is transcribed.",
+      "Periods not moved to 3Q26: APR's 3Q26 deck gives its regions as rounded shares, not amounts, so APR stays on 2Q26; VT discloses regions only for the half-year, so it stays on H1 2026. Kolmar Korea, C&C International, iFamily SC and Genic stay on H1 2026 until their 3Q26 filings are transcribed.",
     ],
   },
   {

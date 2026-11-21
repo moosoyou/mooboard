@@ -27,7 +27,7 @@ import { boardBefore3Q26, fxAt, syntheticCells } from "./companyFixtures";
 
 const C = RESIDUAL_ENTRIES[0];
 /** The records on the board whose filed comparison holds c (21 Nov 2026). */
-const LETTERED_FILED = ["cosmecca", "dalba-global"];
+const LETTERED_FILED = ["cosmax", "cosmecca", "dalba-global"];
 const REGISTERS = new Map(COMPANY_HISTORIES.map((r) => [r.companyId, r.events] as const));
 const GROWTH = { region: { US: 1.3, EU27: 1.2, JP: 1.1, CN: 0.9, ASEAN: 1.15, UK: 1.6, ME: 1.2, RUCA: 1.1, HK: 1.05, TW: 1.1, ROW: 1.25 } };
 

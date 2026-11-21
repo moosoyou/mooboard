@@ -49,9 +49,10 @@ export interface ArchivedDriver {
  * transcribed 2026-11-21) archived the records it replaced: CLIO, Manyo and
  * Silicon2, shipped on 2026-11-21, so their `until` is 2026-11-20, the last
  * day they were on the board; those entries are now fixed for good. Its second
- * part archived d'Alba's and Cosmecca's H1 2026 records, held until a filed
- * comparison could carry the letter of the customs entry its months hold
- * (companyEntries.ts). Their `until` is the day before that part ships: set
+ * part archived d'Alba's and Cosmecca's H1 2026 records (held until a filed
+ * comparison could carry the letter of the customs entry its months hold,
+ * companyEntries.ts) and Amorepacific's, LG H&H's and Cosmax's H1 2026
+ * records. Their `until` is the day before that part ships: set
  * to 2026-11-20 for a ship on 2026-11-21, and moved to the day before the
  * real ship day, in the same change, if it ships later.
  */
@@ -1231,6 +1232,597 @@ export const COMPANY_DRIVERS_ARCHIVE: readonly ArchivedDriver[] = [
         "The consolidated US customer row is MIXED: New Jersey output plus Korean-made exports from the Incheon plant and the parent, so Korean exports to the US are a partial driver; the split is not disclosed.",
         "The parent's ₩51.2bn customer conflicts with II.4's statement that no customer is 10% of consolidated revenue.",
         "Cosmecca's own consolidated 'exports' figure is roughly the parent's direct exports and misses the Incheon plant's US shipments."
+      ],
+      "reviewed": "2026-10-01"
+    },
+  },
+  // amorepacific H1 2026: replaced by its 3Q26 record (transcribed 2026-11-21).
+  {
+    until: "2026-11-20",
+    record: {
+      "companyId": "amorepacific",
+      "name": "Amorepacific Corp",
+      "nameKo": "아모레퍼시픽",
+      "ticker": "090430.KS",
+      "exchange": "KOSPI",
+      "kind": "brand",
+      "current": {
+        "label": "H1 2026",
+        "from": "2026-01",
+        "to": "2026-06"
+      },
+      "prior": {
+        "label": "H1 2025",
+        "from": "2025-01",
+        "to": "2025-06"
+      },
+      "basis": "Company IR regional split, consolidated operating company, unaudited: each half is the sum of two quarterly deck tables (1Q26 deck with 1Q25 comparatives, 2Q26 deck with 2Q25 comparatives). Same definitions in both years: the 2Q26 relabels (Greater China → North Asia, Other Asia → Japan & APAC) keep the comparatives, and the prior Other Asia figures are the company's own restatement for a Japan revenue-recognition change. Chosen over the DART split because it isolates Greater China and EMEA; never mix the two series.",
+      "total": {
+        "current": 2311700,
+        "prior": 2072500
+      },
+      "regionalSplit": "disclosed",
+      "lines": [
+        {
+          "id": "korea",
+          "label": "Korea Business (Domestic Business in 1Q26)",
+          "current": 1237200,
+          "prior": 1130900,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "Not purely domestic: Travel Retail & Cross-Border is 22-24% of the line, and travel retail includes global counters outside Korea (Western region, Japan). Cross-border shipments are in customs exports but without a destination split, so no comparison is drawn."
+        },
+        {
+          "id": "americas",
+          "label": "Americas",
+          "current": 385100,
+          "prior": 291600,
+          "mapping": "approximate",
+          "regions": [
+            "US"
+          ],
+          "exportLinked": true,
+          "historySeries": "amorepacific.ir.americas",
+          "outside": "Canada and Latin America (Sephora Mexico entry in 2Q26), in Rest of world; the US weight is not disclosed",
+          "note": "Contains COSRX (consolidated in both periods), Innisfree products sold through opco subsidiaries, and Tata Harper — a US brand made in the US (Tata's Natural Alchemy, ₩35.0bn in FY2025, about 5.6% of FY2025 Americas), never a Korean export."
+        },
+        {
+          "id": "emea",
+          "label": "EMEA",
+          "current": 136400,
+          "prior": 99400,
+          "mapping": "composite",
+          "regions": [
+            "EU27",
+            "UK",
+            "ME"
+          ],
+          "exportLinked": true,
+          "historySeries": "amorepacific.ir.emea",
+          "outside": "Africa and non-EU Europe, in Rest of world; whether Russia is here is not stated (Amorepacific Russia LLC, ₩5.9bn in FY2025, is immaterial either way)",
+          "note": "Europe, the Middle East and Africa are not split; the Middle East is inside (Ramadan sets under EMEA)."
+        },
+        {
+          "id": "greater_china",
+          "label": "Greater China / North Asia",
+          "current": 239400,
+          "prior": 265500,
+          "mapping": "composite",
+          "regions": [
+            "CN",
+            "HK",
+            "TW"
+          ],
+          "exportLinked": true,
+          "historySeries": "amorepacific.ir.greater_china",
+          "note": "Defined as Mainland China + Hong Kong SAR + Taiwan, so the three export regions match the definition exactly. Some revenue is made at the Shanghai plant and is never a Korean export."
+        },
+        {
+          "id": "japan_apac",
+          "label": "Other Asia / Japan & APAC",
+          "current": 287800,
+          "prior": 245700,
+          "mapping": "composite",
+          "regions": [
+            "JP",
+            "ASEAN",
+            "AU"
+          ],
+          "exportLinked": true,
+          "historySeries": "amorepacific.ir.other_asia",
+          "outside": "India, in Rest of world",
+          "note": "Prior restated by the company (Japan revenue-recognition change from Q3 2025). Japan is not split from APAC; named countries are Japan, India, Indonesia, Vietnam, Thailand and Australia."
+        },
+        {
+          "id": "residual",
+          "label": "Other subsidiaries and intercompany eliminations (derived)",
+          "current": 25800,
+          "prior": 39400,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "derived": "Total less Korea and the four overseas lines",
+          "note": "Nets eliminations and absorbs rounding, so its growth rate means nothing."
+        }
+      ],
+      "categories": {
+        "groups": [
+          {
+            "id": "all",
+            "label": "Cosmetics and Hair & Beauty (no category split disclosed)",
+            "buckets": [
+              "skincare",
+              "functional",
+              "makeup",
+              "sheet_masks",
+              "other"
+            ],
+            "compared": true,
+            "note": "Sun lines and masks are named in the decks but not sized; oral care and household items in Hair & Beauty fall outside the customs basket."
+          }
+        ],
+        "rationale": "The whole cosmetics basket: no split between skincare, makeup, sun care or masks is disclosed, so no single category is defensible."
+      },
+      "sources": [
+        {
+          "what": "2Q26 regional table with 2Q25 comparatives; North Asia definition",
+          "url": "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/07/29/AP_2Q26_EN.pdf",
+          "where": "2Q26 deck PDF p.5, p.4 footnote 3, p.6"
+        },
+        {
+          "what": "1Q26 regional table with 1Q25 comparatives",
+          "url": "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/05/28/AP_1Q26_EN_vf.pdf",
+          "where": "1Q26 deck PDF p.5, p.6"
+        },
+        {
+          "what": "Restatement of Other Asia for the Japan change; Goutal exit",
+          "url": "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2026/02/06/AP_4Q25_EN_vff.pdf",
+          "where": "4Q25 deck PDF p.4 footnote 3, p.3"
+        },
+        {
+          "what": "1Q25 deck: COSRX consolidation effect; Ramadan sets under EMEA",
+          "url": "https://www.apgroup.com/int/en/investors/amorepacific-corporation/ir-reports/quarterly-results/__icsFiles/afieldfile/2025/04/29/AP_1Q25_EN_vF.pdf",
+          "where": "1Q25 deck PDF p.3, p.9"
+        },
+        {
+          "what": "DART geographic split (cross-check basis), H1 2026 and H1 2025",
+          "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002449&dcmNo=11533350&eleId=28&offset=484401&length=33629&dtd=dart4.xsd",
+          "where": "H1 2026 half-year report, consolidated note 4"
+        },
+        {
+          "what": "Shanghai output; sales channels",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002449",
+          "where": "H1 2026 half-year report, II.3, II.4"
+        },
+        {
+          "what": "2Q26 results release (Innisfree under opco Americas/EMEA)",
+          "url": "https://www.apgroup.com/int/en/news/2026-07-30-1.html"
+        }
+      ],
+      "firstDisclosure": {
+        "date": "2026-07-30",
+        "kind": "preliminary",
+        "what": "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260730800354"
+      },
+      "customers": {
+        "basis": "consolidated",
+        "measure": "each_at_10pct",
+        "current": {
+          "state": "below_threshold",
+          "period": "H1 2026"
+        },
+        "prior": {
+          "state": "below_threshold",
+          "period": "H1 2025"
+        },
+        "notes": [
+          "The same statement on the parent basis (separate note 4) in both halves."
+        ],
+        "sources": [
+          {
+            "what": "No external customer at 10% or more of consolidated revenue in H1 2026 or H1 2025",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002449",
+            "where": "H1 2026 half-year report: consolidated note 4 (부문별 정보); separate note 4; II.4 4)"
+          },
+          {
+            "what": "The same for H1 2025 and H1 2024",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814001993",
+            "where": "H1 2025 half-year report: consolidated note 4; separate note 4; II.4"
+          }
+        ]
+      },
+      "confidence": "verified",
+      "caveats": [
+        "DART's own split (Korea / Asia / North America / Other) differs: DART Korea is ₩40.2bn below IR Korea in H1 2026, and DART North America is above IR Americas although Americas is wider. Use one series per chart.",
+        "Innisfree, Etude and others are Holdings subsidiaries, but Innisfree products sold through the opco's overseas subsidiaries are in these lines.",
+        "Some overseas revenue is not Korean exports: Tata Harper (US-made), Shanghai output, and subsidiaries' local prices and inventory timing.",
+        "Halves are summed quarters converted at one half-year average rate; converting each quarter at its own rate would differ slightly."
+      ],
+      "reviewed": "2026-10-01"
+    },
+  },
+  // lg-hnh H1 2026: replaced by its 3Q26 record (transcribed 2026-11-21).
+  {
+    until: "2026-11-20",
+    record: {
+      "companyId": "lg-hnh",
+      "name": "LG H&H",
+      "nameKo": "LG생활건강",
+      "ticker": "051900.KS",
+      "exchange": "KOSPI",
+      "kind": "conglomerate",
+      "current": {
+        "label": "H1 2026",
+        "from": "2026-01",
+        "to": "2026-06"
+      },
+      "prior": {
+        "label": "H1 2025",
+        "from": "2025-01",
+        "to": "2025-06"
+      },
+      "basis": "K-IFRS geographic disclosure by CUSTOMER LOCATION (consolidated note 4; the basis sentence is printed in the FY2025 annual report). WHOLE COMPANY — Beauty, Home Care & Daily Beauty and Refreshment; no Beauty-only regional split exists. The prior column equals the H1 2025 report as filed. The IR split diverges materially; never mix the two.",
+      "total": {
+        "current": 3234011,
+        "prior": 3302750
+      },
+      "regionalSplit": "disclosed",
+      "lines": [
+        {
+          "id": "korea",
+          "label": "Korea (한국)",
+          "current": 2130750,
+          "prior": 2243418,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "Mostly household goods and beverages (non-Beauty is about 68% of gross Korea revenue). Includes duty-free sales to Korea-located customers, with no destination split."
+        },
+        {
+          "id": "china",
+          "label": "China (중국)",
+          "current": 323653,
+          "prior": 341587,
+          "mapping": "approximate",
+          "regions": [
+            "CN"
+          ],
+          "exportLinked": true,
+          "historySeries": "lghh.dart.china",
+          "outside": "Hong Kong, if Hong Kong customers are booked here (not disclosed; Hong Kong is in neither comparator)",
+          "note": "Provisional match: an LG H&H HK LIMITED sits under the Shanghai trading subsidiary, and the table has no Hong Kong line. Some China revenue is made locally (Avon Guangzhou plant). IR 'China' is larger in both years."
+        },
+        {
+          "id": "japan",
+          "label": "Japan (일본)",
+          "current": 203277,
+          "prior": 219706,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": true,
+          "historySeries": "lghh.dart.japan",
+          "notComparedWhy": "Not compared: the Ginza Stefany and Everlife groups had entity revenue equal to 94.5% of FY2025 Japan revenue (an entity-to-region ratio, not a composition), so a comparison would read the Japanese subsidiaries' sales as a share of Korea's exports to Japan.",
+          "note": "Close to the IR figure. Local brands and a Saitama plant; the Korean-made share is not disclosed."
+        },
+        {
+          "id": "other_asia",
+          "label": "Other Asia (기타 아시아)",
+          "current": 145536,
+          "prior": 159448,
+          "mapping": "composite",
+          "regions": [
+            "TW",
+            "ASEAN"
+          ],
+          "exportLinked": true,
+          "historySeries": "lghh.dart.other_asia",
+          "outside": "Hong Kong, India and Oceania, if booked here (placement not disclosed). Hong Kong and Australia are destinations of their own; India and the rest of Oceania are in Rest of world",
+          "note": "Taiwan, Vietnam and Thailand subsidiaries; the Vietnam plant (about 22% of FY2025 Other Asia by entity revenue) makes product locally."
+        },
+        {
+          "id": "north_america",
+          "label": "North America (북미)",
+          "current": 395584,
+          "prior": 297549,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": true,
+          "historySeries": "lghh.dart.north_america",
+          "notComparedWhy": "Not compared: The Avon Company, Avon Canada, The Creme Shop and the Boinca group had entity revenue equal to 63.2% of FY2025 North America (Avon US alone 42.1%) — an entity-to-region ratio.",
+          "note": "Slide 6 says overseas growth was led by North America and that Dr.Groot grew at a triple-digit rate (geography not stated); slide 7 places Dr.Groot's push in North America (Sephora, Costco). Boinca Distribution Canada was newly set up in FY2025, not acquired."
+        },
+        {
+          "id": "latin_america",
+          "label": "Latin America (중남미)",
+          "current": 1203,
+          "prior": 7577,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "Immaterial (0.04% of revenue); it falls inside Rest of world, which is far wider, so no comparison."
+        },
+        {
+          "id": "europe",
+          "label": "Europe (유럽)",
+          "current": 27797,
+          "prior": 26336,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": true,
+          "historySeries": "lghh.dart.europe",
+          "notComparedWhy": "Not compared: under 1% of revenue and UK-weighted; it holds REACH/Euthymol oral care (outside the cosmetics basket) from Nov 2020, and the 1H25 Europe/Other re-allocation leaves no like-for-like quarter after 4Q24.",
+          "note": "EU and UK not split; LG H&H UK LTD's FY2025 revenue was about 52% of FY2025 Europe (an entity-to-region ratio), so the line is UK-weighted. Small: 0.9% of revenue."
+        },
+        {
+          "id": "other",
+          "label": "Other countries (기타 국가)",
+          "current": 6211,
+          "prior": 7129,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "Undefined residual; immaterial (0.2%), so no comparison."
+        }
+      ],
+      "categories": {
+        "groups": [
+          {
+            "id": "all",
+            "label": "Beauty plus HDB personal care (no category split disclosed)",
+            "buckets": [
+              "skincare",
+              "functional",
+              "makeup",
+              "sheet_masks",
+              "other"
+            ],
+            "compared": true,
+            "note": "Overseas revenue is mostly Beauty (gross H1 2026: Beauty ₩1.11tn, HDB ₩0.29tn, Refreshment ₩0.01tn). Toothpaste and detergent fall outside the basket; Pra.L devices are not sized, so the device line is not used."
+          }
+        ],
+        "rationale": "The whole cosmetics basket: no skincare/makeup split is disclosed, and the regional table covers the whole company."
+      },
+      "sources": [
+        {
+          "what": "Geographic table, H1 2026 and H1 2025; segments",
+          "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002412&dcmNo=11533203&eleId=29&offset=574447&length=76262&dtd=dart4.xsd",
+          "where": "H1 2026 half-year report, consolidated note 4"
+        },
+        {
+          "what": "H1 2025 geographic table as filed (identical prior figures)",
+          "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250814002650&dcmNo=10768659&eleId=29&offset=550241&length=76327&dtd=dart4.xsd",
+          "where": "H1 2025 half-year report, consolidated note 4"
+        },
+        {
+          "what": "Customer-location basis sentence",
+          "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260316000985&dcmNo=11126592&eleId=32&offset=760550&length=88978&dtd=dart4.xsd",
+          "where": "FY2025 annual report, consolidated note 7"
+        },
+        {
+          "what": "Subsidiary revenues (Avon, Ginza Stefany, Everlife, The Creme Shop, LG H&H UK, LG Vina)",
+          "url": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260316000985&dcmNo=11126592&eleId=30&offset=679717&length=55635&dtd=dart4.xsd",
+          "where": "FY2025 annual report, note 5.2"
+        },
+        {
+          "what": "Brands, plants, overseas revenue by segment",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412",
+          "where": "H1 2026 half-year report, II.2-II.4"
+        },
+        {
+          "what": "Avon US disposal closed 2026-09-01; Avon Canada to be transferred for USD 1",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260901800452",
+          "where": "[기재정정] 타법인주식및출자증권처분결정"
+        },
+        {
+          "what": "IR regional split (cross-check only)",
+          "url": "https://www.lghnh.com/ir/download.jsp?seq=1521&kind=ir",
+          "where": "2Q26 deck PDF p.7 (slide 5)"
+        }
+      ],
+      "firstDisclosure": {
+        "date": "2026-07-29",
+        "kind": "preliminary",
+        "what": "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260729800683"
+      },
+      "customers": {
+        "basis": "consolidated",
+        "measure": "each_at_10pct",
+        "current": {
+          "state": "below_threshold",
+          "period": "H1 2026"
+        },
+        "prior": {
+          "state": "below_threshold",
+          "period": "H1 2025"
+        },
+        "notes": [
+          "The whole company, Beauty, Home Care & Daily Beauty and Refreshment together. No parent-basis statement is made."
+        ],
+        "sources": [
+          {
+            "what": "No customer at 10% or more of consolidated revenue in H1 2026 or H1 2025",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002412",
+            "where": "H1 2026 half-year report, consolidated note 4 (영업부문)"
+          },
+          {
+            "what": "The same for H1 2025 and H1 2024",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814002650",
+            "where": "H1 2025 half-year report, consolidated note 4"
+          }
+        ]
+      },
+      "confidence": "verified",
+      "caveats": [
+        "Whole company: the 66-68% Korea weight is driven by household goods and beverages; Beauty fell 4.7% YoY on the restated basis.",
+        "The IR split diverges from this one (IR North America +41.5% vs +32.9% here; the four smaller regions together move in opposite directions on the two bases).",
+        "Overseas plants (Vietnam, Avon Guangzhou, Saitama, the Dominican Republic) mean some overseas revenue is never a Korean export.",
+        "Watch whether Q3 or FY2026 re-presents Avon as a discontinued operation, which would restate the prior North America base."
+      ],
+      "reviewed": "2026-10-01"
+    },
+  },
+  // cosmax H1 2026: replaced by its 3Q26 record (transcribed 2026-11-21).
+  {
+    until: "2026-11-20",
+    record: {
+      "companyId": "cosmax",
+      "name": "Cosmax",
+      "nameKo": "코스맥스",
+      "ticker": "192820.KS",
+      "exchange": "KOSPI",
+      "kind": "odm",
+      "current": {
+        "label": "H1 2026",
+        "from": "2026-01",
+        "to": "2026-06"
+      },
+      "prior": {
+        "label": "H1 2025",
+        "from": "2025-01",
+        "to": "2025-06"
+      },
+      "basis": "Entity location. The Korea parent's separate revenue, plus the consolidated regional note (note 34, gross entity-location sums, reconciled to the won with each subsidiary's own revenue in note 1(3)) and its single inter-segment elimination. Lines sum to consolidated revenue.",
+      "total": {
+        "current": 1476914.5,
+        "prior": 1212134.8
+      },
+      "regionalSplit": "disclosed",
+      "lines": [
+        {
+          "id": "parent",
+          "label": "Korea parent, Cosmax Inc. (코스맥스㈜, separate)",
+          "current": 941655.4,
+          "prior": 783233.6,
+          "mapping": "proxy",
+          "regions": [
+            "WORLD"
+          ],
+          "exportLinked": true,
+          "historySeries": "cosmax.parent.revenue",
+          "note": "Sells mostly to Korean brand owners (medicube, Anua, Jung Saem Mool and Biodance named in the Q2'26 deck), plus direct exports; the domestic/export split and destinations are not disclosed. Includes ₩56.7bn (H1 2025 ₩37.4bn) of sales to overseas subsidiaries, which are Korean exports, and ₩5.5bn (₩7.5bn) to Korean subsidiaries; excluding all intra-group sales it grew +19.1% against +20.2%. Mix: skincare 61.0%, makeup 32.5%."
+        },
+        {
+          "id": "korea_other",
+          "label": "Other Korea-located entities (국내 less the parent; derived)",
+          "current": 77236.9,
+          "prior": 85560.1,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "derived": "Note 34 domestic row less the parent",
+          "note": "Not like-for-like: excluding two entities gone in 2026 and holding company 코스맥스이스트 (₩14.5bn in H1 2025, ₩0.16bn in H1 2026), ₩77.1bn vs ₩68.2bn (+13.0%). Mostly containers, from Cosmax Neo (코스맥스네오), and raw materials, not finished cosmetics."
+        },
+        {
+          "id": "asia",
+          "label": "Asia, overseas entities (아시아)",
+          "current": 548181.6,
+          "prior": 479507.9,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "Local-market line: mostly made and sold abroad, though the parent sold ₩34.2bn (H1 2025 ₩28.7bn) to its Asian subsidiaries (separate note 32) — Korean exports inside a local line. By entity (note 1(3), gross): China mainland ₩403.1bn vs ₩339.4bn (+18.8%); Hong Kong-registered entities ₩26.4bn vs ₩24.8bn, of which ₩24.8bn in each half is China business booked through COS HONGKONG BUSINESS, the Shanghai subsidiary's entity renamed from COSMAX HONGKONG in Q1 2025 (the IR deck's Shanghai revenue equals the two combined) — not the Customs Hong Kong market — and ₩1.5bn in H1 2026 is COSGZ(HK), a sales subsidiary of Cosmax Guangzhou set up in 2025, customer location not disclosed; ASEAN ₩114.0bn vs ₩108.8bn, Japan ₩4.7bn vs ₩6.5bn."
+        },
+        {
+          "id": "us",
+          "label": "United States entities (미국)",
+          "current": 119118.7,
+          "prior": 79317.5,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "Local-market line: the gross sum of Cosmax USA (New Jersey plant) and Cosmax California (distribution). The parent sold ₩22.6bn (H1 2025 ₩8.7bn) to these entities — Korean exports inside a local line."
+        },
+        {
+          "id": "elimination",
+          "label": "Inter-segment elimination (부문간 제거)",
+          "current": -209278,
+          "prior": -215484.3,
+          "mapping": "none",
+          "regions": [],
+          "exportLinked": false,
+          "note": "One column in note 34, not allocated to regions."
+        }
+      ],
+      "categories": {
+        "groups": [
+          {
+            "id": "all",
+            "label": "All cosmetics",
+            "buckets": [
+              "skincare",
+              "functional",
+              "makeup",
+              "sheet_masks",
+              "other"
+            ],
+            "compared": true
+          }
+        ],
+        "rationale": "The ODM rule, the board's default: the Korea entity is compared with Korea's total cosmetics exports to the World, because most of its sales go to brand owners whose onward export destinations are not disclosed. Its own direct exports, where disclosed, are named in the line note. Cosmax makes skincare, makeup, sun care and gel masks for many brand owners; no customer reaches 10%."
+      },
+      "sources": [
+        {
+          "what": "Parent separate revenue; consolidated regional note; subsidiaries' revenue; parent intra-group sales",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813001436",
+          "where": "H1 2026 half-year report: separate income statement (4-2), note 34, note 1(3), separate note 32"
+        },
+        {
+          "what": "COSMAX HONGKONG Limited renamed COS HONGKONG BUSINESS Limited",
+          "url": "https://kind.krx.co.kr/external/2025/05/14/001166/20250514002540/11013.htm",
+          "where": "Q1 2025 quarterly report (KIND copy), note 1, footnote (*3)"
+        },
+        {
+          "what": "Earnings by region (Korea, East, West, Indonesia, Thailand), Q2'25 vs Q2'26",
+          "url": "https://a.storyblok.com/f/288782/x/b44f620427/cosmax-q2-2026-earnings-en-f.pdf",
+          "where": "Q2 2026 deck PDF pp.5, 8, 12"
+        },
+        {
+          "what": "Earnings by region, Q1'25 vs Q1'26",
+          "url": "https://a.storyblok.com/f/288782/x/e5f6e1b072/cosmax-q1-2026-earnings-en-f.pdf",
+          "where": "Q1 2026 deck PDF p.5"
+        }
+      ],
+      "firstDisclosure": {
+        "date": "2026-08-11",
+        "kind": "preliminary",
+        "what": "Preliminary consolidated results (연결재무제표기준영업(잠정)실적(공정공시))",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260811800420"
+      },
+      "customers": {
+        "basis": "consolidated",
+        "measure": "each_at_10pct",
+        "current": {
+          "state": "below_threshold",
+          "period": "H1 2026"
+        },
+        "prior": {
+          "state": "below_threshold",
+          "period": "H1 2025"
+        },
+        "notes": [
+          "No parent-basis statement is made."
+        ],
+        "sources": [
+          {
+            "what": "No external customer at 10% or more of consolidated revenue in H1 2026 or H1 2025",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260813001436",
+            "where": "H1 2026 half-year report, consolidated note 34 (영업부문)"
+          },
+          {
+            "what": "The same for H1 2025 and H1 2024",
+            "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814000437",
+            "where": "H1 2025 half-year report, consolidated note 37"
+          }
+        ]
+      },
+      "confidence": "verified",
+      "caveats": [
+        "Only the parent line has an export comparison, and an indirect one: its customers' destinations are not disclosed.",
+        "Korean exports to China, ASEAN or the US are not the driver of the overseas lines, which make product locally — except the parent's sales to its overseas subsidiaries (₩56.7bn vs ₩37.4bn: ₩22.6bn to the US entities, ₩34.2bn to the Asian ones).",
+        "The group's 'exports' figure in II.4 includes overseas subsidiaries' cross-border sales, so it is not exports from Korea."
       ],
       "reviewed": "2026-10-01"
     },

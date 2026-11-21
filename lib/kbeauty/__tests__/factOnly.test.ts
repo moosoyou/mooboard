@@ -381,10 +381,12 @@ describe("the Reference states every omission once, from the constants that deci
   it("names exactly the companies left with no compared line on the declared records and the register", () => {
     const registers = new Map(COMPANY_HISTORIES.map((h) => [h.companyId, h.events] as const));
     const none = COMPANY_DRIVERS.filter((d) => !applyRegister(d, registers.get(d.companyId)).lines.some(isCompared)).map((d) => d.name);
-    expect(none.sort()).toEqual(["LG H&H", "iFamily SC"].sort());
+    // LG H&H compared none while LG Pra.L (June 2025) sat in its H1 2025–H1 2026 window; its 3Q26 record's window
+    // (Jul 2025 – Sep 2026) is clear of it, so China and Other Asia are compared.
+    expect(none.sort()).toEqual(["iFamily SC"]);
     const sentence = entry("revenue").leavesOut.find((x) => x.startsWith("A company with no compared line"))!;
     for (const n of none) expect(sentence, n).toContain(n);
-    expect(sentence).toContain("LG Pra.L");
+    expect(sentence).not.toContain("LG H&H");
   });
 });
 

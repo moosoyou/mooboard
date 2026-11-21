@@ -20,7 +20,7 @@ const BUCKET_KEYS = new Set(BASES.all.buckets.map((b) => b.key));
 const universe = new Map(KBEAUTY_COMPANIES.map((c) => [c.id, c]));
 const all = (f: (d: CompanyDriver) => void) => COMPANY_DRIVERS.forEach(f);
 /** The records on 3Q26 since the 3Q26 re-transcription (21 Nov 2026). */
-const ON_3Q26 = ["dalba-global", "clio", "manyo", "silicon2", "cosmecca"];
+const ON_3Q26 = ["dalba-global", "clio", "manyo", "silicon2", "amorepacific", "lg-hnh", "cosmax", "cosmecca"];
 
 describe("the declared company set", () => {
   it("is the 14 core listed names — the equity basket's members, one record each", () => {
@@ -772,12 +772,78 @@ describe("the 3Q26 re-transcription (2026-11-21): every line from the filings, r
     for (const p of ["current", "prior"] as const) expect(Math.abs(cm.lines.reduce((a, l) => a + l[p], 0) - cm.total[p]), p).toBeLessThanOrEqual(0.21);
   });
 
+  it("Amorepacific: the 3Q26 deck's p.5 table, both quarters, tied to the income statement's three months", () => {
+    // 3Q26 IR deck p.5 (₩bn): [3Q26, 3Q25]. Revenue includes other subsidiaries and intercompany (footnote 1).
+    const deck: Record<string, [number, number]> = { korea: [620.5, 556.6], americas: [183.2, 156.8], emea: [57.9, 52.7], greater_china: [104.4, 106.0], japan_apac: [149.9, 125.4] };
+    const ap = driverById("amorepacific")!;
+    for (const [id, [c, p]] of Object.entries(deck)) expect([ap.lines.find((l) => l.id === id)!.current, ap.lines.find((l) => l.id === id)!.prior], id).toEqual([Math.round(c * 1000), Math.round(p * 1000)]);
+    expect(ap.total).toEqual({ current: 1_129_500, prior: 1_016_900 });
+    // The residual is the total less the five lines; the lines sum to the total.
+    for (const k of ["current", "prior"] as const) expect(ap.lines.reduce((x, l) => x + l[k], 0), k).toBe(ap.total[k]);
+    // Income statement, three months (₩1,129,492,646,397 and ₩1,016,903,549,806): within the deck's ₩0.1bn rounding.
+    expect(Math.abs(ap.total.current - mn(1_129_492_646_397))).toBeLessThan(50);
+    expect(Math.abs(ap.total.prior - mn(1_016_903_549_806))).toBeLessThan(50);
+    // 3Q25 Japan & APAC is the restated Other Asia (4Q25 deck p.4 footnote 3: ₩125.4bn).
+    expect(ap.lines.find((l) => l.id === "japan_apac")!.prior).toBe(125_400);
+  });
+
+  it("LG H&H: every line nine months less the half-year from note 4, tied to the income statement's three months", () => {
+    // Note 4 (₩mn): [9M 2026, H1 2026, 9M 2025, H1 2025].
+    const n: Record<string, [number, number, number, number]> = {
+      korea: [3_284_294, 2_130_750, 3_333_391, 2_243_418],
+      china: [425_963, 323_653, 472_622, 341_587],
+      japan: [303_618, 203_277, 320_304, 219_706],
+      other_asia: [206_316, 145_536, 228_125, 159_448],
+      north_america: [539_758, 395_584, 468_029, 297_549],
+      latin_america: [1_919, 1_203, 9_867, 7_577],
+      europe: [40_054, 27_797, 39_333, 26_336],
+      other: [9_454, 6_211, 11_029, 7_129],
+    };
+    const lg = driverById("lg-hnh")!;
+    expect(lg.lines.map((l) => l.id)).toEqual(Object.keys(n));
+    for (const l of lg.lines) {
+      const [c9, c6, p9, p6] = n[l.id];
+      expect([l.current, l.prior], l.id).toEqual([c9 - c6, p9 - p6]);
+    }
+    // Income statement, three months (₩1,577,365,237,343 and ₩1,579,950,874,205), within the table's ₩1mn rounding.
+    expect(Math.abs(lg.total.current - mn(1_577_365_237_343))).toBeLessThanOrEqual(1);
+    expect(Math.abs(lg.total.prior - mn(1_579_950_874_205))).toBeLessThanOrEqual(1);
+    for (const k of ["current", "prior"] as const) expect(lg.lines.reduce((x, l) => x + l[k], 0), k).toBe(lg.total[k]);
+  });
+
+  it("Cosmax: the parent's printed quarter, note 34 nine months less the half-year, tied to the income statement to the won", () => {
+    // ₩: [9M 2026, H1 2026, 9M 2025, H1 2025].
+    const parent = [1_557_804_565_960, 941_655_358_865, 1_166_727_152_481, 783_233_590_160];
+    const dom = [1_684_708_479_780, 1_018_892_306_270, 1_286_424_984_516, 868_793_677_863];
+    const n: Record<string, number[]> = {
+      asia: [805_386_210_516, 548_181_586_775, 683_691_810_036, 479_507_866_459],
+      us: [200_829_013_116, 119_118_661_839, 125_240_204_678, 79_317_540_858],
+      elimination: [-338_232_018_178, -209_278_025_756, -297_605_571_096, -215_484_329_995],
+    };
+    const cx = driverById("cosmax")!;
+    const line = (id: string) => cx.lines.find((l) => l.id === id)!;
+    // The parent's three months are printed (₩616,149,207,095 and ₩383,493,562,321) and equal 9M less H1.
+    expect(parent[0] - parent[1]).toBe(616_149_207_095);
+    expect(parent[2] - parent[3]).toBe(383_493_562_321);
+    expect([line("parent").current, line("parent").prior]).toEqual([mn(616_149_207_095), mn(383_493_562_321)]);
+    expect([line("korea_other").current, line("korea_other").prior]).toEqual([mn(dom[0] - dom[1] - (parent[0] - parent[1])), mn(dom[2] - dom[3] - (parent[2] - parent[3]))]);
+    for (const [id, [c9, c6, p9, p6]] of Object.entries(n)) expect([line(id).current, line(id).prior], id).toEqual([mn(c9 - c6), mn(p9 - p6)]);
+    // Consolidated three months (₩875,777,156,106 and ₩585,616,672,949) = the note's lines, to the won.
+    const q = (i: number) => dom[i] + Object.values(n).reduce((x, r) => x + r[i], 0);
+    expect(q(0) - q(1)).toBe(875_777_156_106);
+    expect(q(2) - q(3)).toBe(585_616_672_949);
+    expect(cx.total).toEqual({ current: mn(875_777_156_106), prior: mn(585_616_672_949) });
+  });
+
   it("dates each 3Q26 record by its first disclosure, and archives the record it replaced", () => {
     expect(ON_3Q26.map((id) => [id, driverById(id)!.firstDisclosure.date, driverById(id)!.firstDisclosure.kind])).toEqual([
       ["dalba-global", "2026-11-12", "preliminary"],
       ["clio", "2026-11-12", "preliminary"],
       ["manyo", "2026-11-16", "report"],
       ["silicon2", "2026-11-11", "preliminary"],
+      ["amorepacific", "2026-10-29", "preliminary"],
+      ["lg-hnh", "2026-11-03", "preliminary"],
+      ["cosmax", "2026-11-11", "preliminary"],
       ["cosmecca", "2026-11-06", "preliminary"],
     ]);
   });
